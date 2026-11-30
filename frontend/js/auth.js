@@ -1,7 +1,10 @@
 (function () {
   const params = new URLSearchParams(location.search);
   let mode = params.get("mode") === "login" ? "login" : "register";
-  let role = params.get("role") === "RECRUTEUR" ? "RECRUTEUR" : "CANDIDAT";
+  /** Rôle demandé par le lien (insensible à la casse) ; « EXPERT » correspond au rôle FORMATEUR. */
+  const ROLE_ALIASES = { CANDIDAT: "CANDIDAT", RECRUTEUR: "RECRUTEUR", EXPERT: "FORMATEUR", FORMATEUR: "FORMATEUR" };
+  const urlRole = ROLE_ALIASES[String(params.get("role") || "").trim().toUpperCase()] || null;
+  let role = urlRole || "CANDIDAT";
   let pendingEmail = "";
   let otpPurpose = "REGISTER";
   let viaGoogle = false;
@@ -111,24 +114,22 @@
     return el ? String(el.value || "").replace(/\s+/g, " ").trim() : "";
   }
 
-  function filled(id) {
-    return fieldValue(id).length > 0;
-  }
-
   function selectedMissions() {
     return Array.from(document.querySelectorAll(".mission-card.is-on")).map((btn) => btn.dataset.contract);
   }
 
   function paintProfile() {
     const recruiter = role === "RECRUTEUR";
+    const expert = role === "FORMATEUR";
     const onSheet = profileStep !== "role";
     document.getElementById("profile-role").classList.toggle("is-hidden", onSheet);
     document.getElementById("profile-sheet").classList.toggle("is-hidden", !onSheet);
     document.getElementById("sheet-identity").classList.toggle("is-hidden", profileStep === "missions");
     document.getElementById("sheet-missions").classList.toggle("is-hidden", profileStep !== "missions");
     document.getElementById("fields-recruteur").classList.toggle("is-hidden", !recruiter);
-    document.getElementById("field-nationality").classList.toggle("is-hidden", recruiter);
-    document.getElementById("field-birth").classList.toggle("is-hidden", recruiter);
+    document.getElementById("fields-expert").classList.toggle("is-hidden", !expert);
+    document.getElementById("field-nationality").classList.toggle("is-hidden", role !== "CANDIDAT");
+    document.getElementById("field-birth").classList.toggle("is-hidden", role !== "CANDIDAT");
     document.getElementById("step-kicker").classList.toggle("is-hidden", !recruiter);
     document.getElementById("sheet-label").classList.toggle("is-hidden", !recruiter);
     document.getElementById("field-password").classList.toggle("is-hidden", viaGoogle || profileStep === "missions");
@@ -141,25 +142,18 @@
     if (profileStep === "missions") {
       title.textContent = "Types de mission proposés";
       sub.textContent = "Sélectionnez un ou plusieurs types de contrats que vous proposez.";
-      document.getElementById("progress-label").textContent = "Sélection des missions";
-      const n = selectedMissions().length;
-      document.getElementById("progress-pct").textContent = n + (n > 1 ? " sélectionnés" : " sélectionné");
-      document.getElementById("progress-bar").style.width = Math.min(100, Math.max(8, n * 18)) + "%";
       document.getElementById("btn-profile-save").textContent = "Suivant";
       return;
     }
     title.textContent = "Complétez votre profil";
-    sub.textContent = recruiter
-      ? "Ces informations nous aideront à personnaliser votre expérience."
-      : "Ces informations nous aideront à vous proposer les meilleures opportunités.";
-    document.getElementById("progress-label").textContent = "Progression du profil";
-    const keys = recruiter
-      ? ["reg-first", "reg-last", "reg-phone", "reg-city", "companyName", "reg-job"]
-      : ["reg-first", "reg-last", "reg-phone", "reg-city", "reg-nationality", "reg-birth"];
-    const pct = Math.round((keys.filter(filled).length / keys.length) * 100);
-    document.getElementById("progress-pct").textContent = pct + "%";
-    document.getElementById("progress-bar").style.width = pct + "%";
-    document.getElementById("btn-profile-save").textContent = recruiter ? "Enregistrer" : "Accéder au dashboard";
+    sub.textContent = expert
+      ? "Votre profil sera vérifié par l’équipe HireLink avant d’être visible des candidats."
+      : recruiter
+        ? "Ces informations nous aideront à personnaliser votre expérience."
+        : "Ces informations nous aideront à vous proposer les meilleures opportunités.";
+    document.getElementById("btn-profile-save").textContent = expert
+      ? "Envoyer mon profil"
+      : recruiter ? "Enregistrer" : "Accéder au dashboard";
   }
 
   function selectRole(r) {
@@ -296,11 +290,12 @@
     if (!/^[a-z0-9][a-z0-9./_-]*\.html([?#].*)?$/i.test(n)) return null;
     if (n.indexOf("://") >= 0 || n.indexOf("//") === 0 || n.indexOf("..") >= 0) return null;
     const file = n.split(/[?#]/)[0].toLowerCase().replace(/^app\//, "");
-    const prefix = authRole === "RECRUTEUR" ? "recruiter" : authRole === "ADMINISTRATEUR" ? "admin" : "candidate";
+    const prefix = authRole === "RECRUTEUR" ? "recruiter" : authRole === "ADMINISTRATEUR" ? "admin" : authRole === "FORMATEUR" ? "trainer" : "candidate";
     const shared = {
       RECRUTEUR: ["notifications.html", "security.html"],
       CANDIDAT: ["notifications.html", "security.html"],
       ADMINISTRATEUR: ["account.html", "security.html"],
+      FORMATEUR: ["notifications.html", "security.html", "trainer.html"],
     };
     // Pages publiques sûres (fiche entreprise, offres landing) — retour après login « Suivre », etc.
     const publicOk = ["company.html", "index.html", "about.html", "help.html", "support.html"];
@@ -326,7 +321,9 @@
 
   function openProfile(auth) {
     HireLinkAPI.setAuth(auth);
-    if (auth.role === "RECRUTEUR" || auth.role === "CANDIDAT") selectRole(auth.role);
+    // Le rôle choisi via le lien (ou d'un clic) prime : un nouveau compte Google arrive toujours en CANDIDAT.
+    if (!urlRole && (auth.role === "RECRUTEUR" || auth.role === "CANDIDAT" || auth.role === "FORMATEUR")) selectRole(auth.role);
+    else selectRole(role);
     const parts = (auth.fullName || "").trim().split(/\s+/).filter(Boolean);
     const first = document.getElementById("reg-first");
     const last = document.getElementById("reg-last");
@@ -715,13 +712,27 @@
     }
   });
 
+  function checkedValues(name) {
+    return Array.from(document.querySelectorAll('input[name="' + name + '"]:checked')).map((el) => el.value);
+  }
+
   function identityReady() {
     const need = ["reg-first", "reg-last", "reg-phone", "reg-city"];
     if (role === "CANDIDAT") need.push("reg-nationality", "reg-birth");
-    else need.push("companyName", "reg-job");
+    else if (role === "RECRUTEUR") need.push("companyName", "reg-job");
     if (need.some((id) => !filled(id))) {
       HireLink.toast("Profil incomplet", "Les champs marqués d'une étoile sont requis.", "warn");
       return false;
+    }
+    if (role === "FORMATEUR") {
+      if (!checkedValues("xp-domain").length || !checkedValues("xp-method").length) {
+        HireLink.toast("Profil expert", "Choisissez au moins un pack et une façon d’accompagner.", "warn");
+        return false;
+      }
+      if (fieldValue("xp-bio").length < 40) {
+        HireLink.toast("Profil expert", "Présentez-vous en 40 caractères minimum.", "warn");
+        return false;
+      }
     }
     const digits = document.getElementById("reg-phone").value.replace(/\D/g, "").replace(/^0/, "");
     if (digits.length < 6 || digits.length > 12) {
@@ -772,9 +783,13 @@
           city: fieldValue("reg-city"),
           nationality: role === "CANDIDAT" ? fieldValue("reg-nationality") : null,
           birthDate: role === "CANDIDAT" ? document.getElementById("reg-birth").value : null,
-          jobTitle: role === "RECRUTEUR" ? fieldValue("reg-job") : null,
+          jobTitle: role === "RECRUTEUR" ? fieldValue("reg-job") : role === "FORMATEUR" ? (fieldValue("xp-job") || null) : null,
           company: role === "RECRUTEUR" ? fieldValue("companyName") : null,
           contracts: role === "RECRUTEUR" ? selectedMissions().join(", ") : null,
+          expertDomains: role === "FORMATEUR" ? checkedValues("xp-domain") : null,
+          expertMethods: role === "FORMATEUR" ? checkedValues("xp-method") : null,
+          expertBio: role === "FORMATEUR" ? document.getElementById("xp-bio").value.trim() : null,
+          expertProfileUrl: role === "FORMATEUR" ? (fieldValue("xp-url") || null) : null,
           password: viaGoogle ? null : document.getElementById("reg-password").value,
         }, consents),
       });
@@ -910,6 +925,12 @@
       const fallback = document.getElementById("btn-google");
       if (hint) hint.textContent = "";
       if (cfg.googleConfigured && cfg.googleClientId) {
+        // Google n'accepte pas 127.0.0.1 comme origine JavaScript : même page, servie sur localhost.
+        if (location.hostname === "127.0.0.1") {
+          location.replace(location.protocol + "//localhost" + (location.port ? ":" + location.port : "") +
+            location.pathname + location.search + location.hash);
+          return;
+        }
         try {
           await mountGoogleButton(cfg.googleClientId);
         } catch (err) {

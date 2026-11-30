@@ -3,7 +3,9 @@ package ma.ensat.hirelink.integration;
 import com.sun.net.httpserver.HttpServer;
 import ma.ensat.hirelink.model.Application;
 import ma.ensat.hirelink.model.ExternalJobOffer;
+import ma.ensat.hirelink.model.InAppNotification;
 import ma.ensat.hirelink.model.JobOffer;
+import ma.ensat.hirelink.model.JobAlertSubscription;
 import ma.ensat.hirelink.model.PlanTier;
 import ma.ensat.hirelink.model.Role;
 import ma.ensat.hirelink.model.User;
@@ -11,6 +13,8 @@ import ma.ensat.hirelink.model.WorkMode;
 import ma.ensat.hirelink.repository.ApplicationRepository;
 import ma.ensat.hirelink.repository.CatalogListingRepository;
 import ma.ensat.hirelink.repository.ExternalJobOfferRepository;
+import ma.ensat.hirelink.repository.InAppNotificationRepository;
+import ma.ensat.hirelink.repository.JobAlertSubscriptionRepository;
 import ma.ensat.hirelink.repository.JobOfferRepository;
 import ma.ensat.hirelink.repository.UserRepository;
 import ma.ensat.hirelink.security.ClientInfo;
@@ -30,6 +34,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.core.io.ClassPathResource;
@@ -48,6 +53,7 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.List;
@@ -59,19 +65,18 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Phase 3 — catalogue unifie + Jooble (fixtures) sur hirelink_ext_phase03 uniquement.
+ * Phase 3 — catalogue unifie + Jooble (fixtures) sur le schema temporaire phase 3.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         // Pipeline d'import conservé (désactivé par défaut) : ce test vérifie son comportement quand il est rétabli.
         "hirelink.catalog.include-imported=true",
-        "spring.datasource.url=jdbc:mysql://127.0.0.1:3306/hirelink_ext_phase03?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&connectTimeout=8000",
+        "spring.datasource.url=jdbc:mysql://127.0.0.1:3306/${HIRELINK_TEST_DB_EXT_PHASE03}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&connectTimeout=8000",
         "spring.datasource.username=root",
         "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "hirelink.seed.enabled=false",
         "hirelink.scheduling.enabled=false",
         "hirelink.external-jobs.startup-sync=false",
-        "hirelink.external-jobs.maroc.enabled=false",
         "hirelink.external-jobs.remoteok.enabled=false",
         "hirelink.external-jobs.greenhouse.enabled=false",
         "hirelink.external-jobs.lever.enabled=false",
@@ -79,7 +84,7 @@ import static org.junit.jupiter.api.Assertions.*;
         "hirelink.external-jobs.jooble.enabled=false",
         "hirelink.external-jobs.jooble.api-key=",
         "hirelink.catalog.for-you-threshold=50",
-        "hirelink.catalog.exclude-sources=MAROC_EMPLOI",
+        "hirelink.catalog.exclude-sources=SAMPLE_EXCLUDED",
         "hirelink.jwt.secret=hirelink-phase3-isolation-test-key-not-for-real-use-00000",
         "hirelink.security.bcrypt-strength=4",
         "hirelink.swagger.enabled=false"
@@ -98,12 +103,15 @@ class CatalogPhase3IsolationTest {
     @Autowired CatalogOfferService catalog;
     @Autowired CatalogListingRepository listings;
     @Autowired ExternalJobOfferRepository externalOffers;
+    @Autowired JobAlertSubscriptionRepository jobAlerts;
+    @Autowired InAppNotificationRepository notifications;
     @Autowired ExternalJobImportService imports;
     @Autowired ExternalJobSyncFacade sync;
     @Autowired ExternalSourceCatalog sources;
     @Autowired JobOfferRepository jobOffers;
     @Autowired ApplicationRepository applications;
     @Autowired UserRepository users;
+    @Autowired JdbcTemplate jdbc;
     @Autowired SessionService sessions;
     @Autowired JwtService jwt;
     @Autowired PasswordEncoder encoder;
@@ -133,8 +141,12 @@ class CatalogPhase3IsolationTest {
     @BeforeEach
     void clean() {
         applications.deleteAll();
+        notifications.deleteAll();
+        jobAlerts.deleteAll();
         listings.deleteAll();
         externalOffers.deleteAll();
+        jdbc.update("UPDATE applications SET pipeline_stage_id = NULL");
+        jdbc.update("DELETE FROM offer_pipeline_stages");
         jobOffers.deleteAll();
         joobleHits.set(0);
         joobleStatus = 200;
@@ -160,13 +172,13 @@ class CatalogPhase3IsolationTest {
                         "Casablanca", "CDI", "d", "Java", null, null, Instant.now())
         ));
         // sample exclu
-        imports.importSnapshot("MAROC_EMPLOI", List.of(
+        imports.importSnapshot("SAMPLE_EXCLUDED", List.of(
                 deep("m1", "Sample", "Fake", "https://example.com/jobs/sample-1", "Casablanca", "Java")
         ));
 
         int indexed = catalog.rebuildIndex();
         assertTrue(indexed >= 27);
-        assertEquals(0, listings.findAll().stream().filter(l -> "MAROC_EMPLOI".equals(l.getSourceCode())).count());
+        assertEquals(0, listings.findAll().stream().filter(l -> "SAMPLE_EXCLUDED".equals(l.getSourceCode())).count());
         assertTrue(listings.findAll().stream().noneMatch(l ->
                 l.getOriginUrl() != null && l.getOriginUrl().contains("rekrute.com")));
 
@@ -228,6 +240,54 @@ class CatalogPhase3IsolationTest {
                 HttpMethod.GET, null, Map.class).getBody();
         assertTrue(((List<Map>) external.get("items")).stream().allMatch(i -> Boolean.TRUE.equals(i.get("external"))));
         assertTrue(((List<Map>) external.get("items")).stream().noneMatch(i -> i.get("matchScore") != null && !Boolean.TRUE.equals(i.get("matchAvailable"))));
+    }
+
+    @Test
+    void filtresSourceEtTypeSeparantConcoursEtRemoteNonConfirme() {
+        User candidate = compte(Role.CANDIDAT);
+        JobAlertSubscription alert = new JobAlertSubscription();
+        alert.setUserId(candidate.getId());
+        alert.setKeywords("Administrateur");
+        alert.setCountryCode("MA");
+        jobAlerts.save(alert);
+
+        imports.importSnapshot("REMOTE_OK", List.of(new ParsedExternalJob(
+                "remote-eligibility-unknown", "Remote Engineer", "Remote Co",
+                "https://remoteok.com/remote-jobs/990001", "https://remoteok.com/remote-jobs/990001",
+                "Remote", null, "Remote role", "Java", null, null, Instant.now(), null, null,
+                "REMOTE", "JOB", "REMOTE", "UNKNOWN", null)));
+        LocalDate deadline = LocalDate.now().plusDays(10);
+        imports.importSnapshot("WADIFA_INFO", List.of(new ParsedExternalJob(
+                "public-competition-1", "Administrateur", "Administration publique",
+                "https://www.wadifa-info.com/concours/administrateur", null, "Maroc", null,
+                "Concours public", null, null, null, Instant.now(), null, "MA", "ONSITE",
+                "PUBLIC_COMPETITION", "MOROCCO", "NOT_APPLICABLE", deadline)));
+        catalog.rebuildIndex();
+
+        Map remotePage = http.exchange(catalogUrl(Map.of(
+                        "country", "ALL", "source", "REMOTE_OK", "opportunityType", "JOB")),
+                HttpMethod.GET, null, Map.class).getBody();
+        List<Map> remoteItems = (List<Map>) remotePage.get("items");
+        assertEquals(1, remoteItems.size());
+        assertEquals("REMOTE", remoteItems.get(0).get("geographyScope"));
+        assertEquals("UNKNOWN", remoteItems.get(0).get("remoteEligibility"));
+
+        Map competitionPage = http.exchange(catalogUrl(Map.of(
+                        "country", "ALL", "source", "WADIFA_INFO", "opportunityType", "PUBLIC_COMPETITION")),
+                HttpMethod.GET, null, Map.class).getBody();
+        List<Map> competitionItems = (List<Map>) competitionPage.get("items");
+        assertEquals(1, competitionItems.size());
+        assertEquals("CC-BY-4.0", competitionItems.get(0).get("sourceLicense"));
+        assertEquals(deadline.toString(), String.valueOf(competitionItems.get(0).get("applicationDeadline")));
+        assertNull(competitionItems.get(0).get("city"), "un concours national ne doit pas être présenté comme une ville");
+        List<InAppNotification> delivered = notifications.findByUserIdOrderByCreatedAtDescIdDesc(candidate.getId());
+        assertEquals(1, delivered.size());
+        assertEquals("JOB_ALERT", delivered.get(0).getKind());
+
+        Map jobsOnly = http.exchange(catalogUrl(Map.of("country", "ALL", "opportunityType", "JOB")),
+                HttpMethod.GET, null, Map.class).getBody();
+        assertTrue(((List<Map>) jobsOnly.get("items")).stream()
+                .noneMatch(item -> "PUBLIC_COMPETITION".equals(item.get("opportunityType"))));
     }
 
     @Test

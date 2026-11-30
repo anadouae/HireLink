@@ -98,6 +98,9 @@
     } catch (_) {}
 
     const hasProfileCv = !!(profile.cvFileName && String(profile.cvFileName).trim());
+    let library = [];
+    try { library = await HireLinkAPI.api("/me/cvs", { noDedupe: true }); } catch (_) {}
+    if (!Array.isArray(library)) library = [];
     const state = {
       step: 0,
       dir: "fwd",
@@ -105,7 +108,9 @@
       profile,
       onDone,
       hasProfileCv,
-      cvSource: hasProfileCv ? "PROFILE" : "UPLOAD",
+      cvLibrary: library,
+      cvId: null,
+      cvSource: hasProfileCv ? "PROFILE" : (library.length ? "LIBRARY" : "UPLOAD"),
       cvFileName: hasProfileCv ? profile.cvFileName : "",
       cvFile: null,
       coverLetter: "",
@@ -193,41 +198,37 @@
         );
       }
       if (state.step === 2) {
-        const skills = state.skillsCsv || "Aucune compétence sélectionnée";
+        const skills = state.skillsCsv || "Aucune comp�tence s�lectionn�e";
+        const libs = state.cvLibrary || [];
+        const libOpts = libs.map((c) =>
+          '<label class="hl-cv-opt' + (state.cvSource === "LIBRARY" && Number(state.cvId) === Number(c.id) ? " is-on" : "") +
+          '" data-src="LIBRARY" data-cvid="' + c.id + '"><input type="radio" name="cvsrc" value="LIBRARY"' +
+          (state.cvSource === "LIBRARY" && Number(state.cvId) === Number(c.id) ? " checked" : "") +
+          ' /><div><strong>' + esc(c.label || c.fileName) + '</strong><span>' +
+          esc(c.fileName) + (c.primary ? " � principal" : "") + "</span></div></label>"
+        ).join("");
         const profileHint = state.hasProfileCv
-          ? ("CV enregistré : " + (state.profile.cvFileName || "fichier") + " — compétences : " + skills)
-          : "Aucun CV dans votre profil. Déposez-en un dans Mon profil, ou choisissez « Nouveau CV ».";
+          ? ("CV principal : " + (state.profile.cvFileName || "fichier") + " � comp�tences : " + skills)
+          : "Aucun CV principal. Choisissez un CV de la biblioth�que ou t�l�versez-en un.";
         return (
-          '<div class="' +
-          anim +
-          '"><p class="muted" style="margin-top:0">Quel CV le recruteur verra-t-il ?</p>' +
+          '<div class="' + anim + '"><p class="muted" style="margin-top:0">Quel CV le recruteur verra-t-il ?</p>' +
           '<div class="hl-cv-choice">' +
-          '<label class="hl-cv-opt' +
-          (state.cvSource === "PROFILE" ? " is-on" : "") +
-          (state.hasProfileCv ? "" : " is-disabled") +
+          (libs.length ? ('<p class="muted" style="margin:0 0 .35rem;font-size:var(--text-sm);font-weight:700">Biblioth�que</p>' + libOpts) : "") +
+          '<label class="hl-cv-opt' + (state.cvSource === "PROFILE" ? " is-on" : "") + (state.hasProfileCv ? "" : " is-disabled") +
           '" data-src="PROFILE"><input type="radio" name="cvsrc" value="PROFILE"' +
-          (state.cvSource === "PROFILE" ? " checked" : "") +
-          (state.hasProfileCv ? "" : " disabled") +
-          " /><div><strong>Profil HireLink</strong><span>" +
-          esc(profileHint) +
-          "</span></div></label>" +
-          '<label class="hl-cv-opt' +
-          (state.cvSource === "UPLOAD" ? " is-on" : "") +
+          (state.cvSource === "PROFILE" ? " checked" : "") + (state.hasProfileCv ? "" : " disabled") +
+          ' /><div><strong>CV principal du profil</strong><span>' + esc(profileHint) + "</span></div></label>" +
+          '<label class="hl-cv-opt' + (state.cvSource === "UPLOAD" ? " is-on" : "") +
           '" data-src="UPLOAD"><input type="radio" name="cvsrc" value="UPLOAD"' +
           (state.cvSource === "UPLOAD" ? " checked" : "") +
-          " /><div><strong>Nouveau CV</strong><span>PDF ou TXT — analyse des compétences optionnelle</span></div></label>" +
+          ' /><div><strong>Nouveau CV</strong><span>PDF texte ou DOCX � ajout� � la biblioth�que</span></div></label>' +
           "</div>" +
-          '<div class="hl-file-row" id="hl-cv-upload"' +
-          (state.cvSource === "UPLOAD" ? "" : " hidden") +
-          ">" +
+          '<div class="hl-file-row" id="hl-cv-upload"' + (state.cvSource === "UPLOAD" ? "" : " hidden") + ">" +
           '<label class="btn btn-soft btn-sm" style="cursor:pointer">Choisir un fichier' +
-          '<input type="file" id="hl-cv-file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden /></label>' +
+          '<input type="file" id="hl-cv-file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden /></label>' +
           '<p class="muted" id="hl-cv-name" style="margin:.55rem 0 0">' +
-          (state.cvFileName ? "Fichier : " + esc(state.cvFileName) : "Aucun fichier") +
-          "</p></div>" +
-          '<button type="button" class="btn btn-soft btn-sm" id="hl-cv-preview" style="margin-top:.75rem"' +
-          (state.cvSource === "PROFILE" && !state.hasProfileCv ? " disabled" : "") +
-          ">Aperçu du CV</button></div>"
+          (state.cvFileName ? "Fichier : " + esc(state.cvFileName) : "Aucun fichier") + "</p></div>" +
+          '<button type="button" class="btn btn-soft btn-sm" id="hl-cv-preview" style="margin-top:.75rem">Aper�u du CV</button></div>'
         );
       }
       if (state.step === 3) {
@@ -240,14 +241,14 @@
           "</textarea>" +
           '<div class="hl-file-row" style="margin-top:.75rem">' +
           '<label class="btn btn-soft btn-sm" style="cursor:pointer">Importer une lettre' +
-          '<input type="file" id="hl-letter-file" accept=".pdf,.txt,.md,.text,application/pdf,text/plain,text/markdown" hidden /></label>' +
+          '<input type="file" id="hl-letter-file" accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown" hidden /></label>' +
           '<button type="button" class="btn btn-ghost btn-sm" id="hl-letter-preview" style="margin-left:.5rem"' +
           (state.letterFile || state.coverLetter ? "" : " disabled") +
           ">Aperçu</button>" +
           '<p class="muted" id="hl-letter-name" style="margin:.55rem 0 0">' +
           (state.letterFileName
             ? "Fichier : " + esc(state.letterFileName) + " (texte importé dans la zone ci-dessus)"
-            : "Formats : PDF, TXT, MD — ou rédigez directement") +
+            : "Formats : PDF texte, DOCX, TXT, MD — ou rédigez directement") +
           "</p></div></div>"
         );
       }
@@ -358,6 +359,17 @@
       showPreviewModal(title, body, url);
     }
 
+    async function previewLibraryCv(id) {
+      try {
+        const res = await HireLinkAPI.authFetch("/me/cvs/" + id + "/file");
+        if (!res.ok) throw new Error("Aper�u impossible");
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        showPreviewModal("Aper�u du CV", '<iframe src="' + url + '" style="width:100%;height:70vh;border:0" title="CV"></iframe>');
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      } catch (err) { HireLink.toast("Aper�u", err.message, "danger"); }
+    }
+
     async function previewProfileCv() {
       if (!state.hasProfileCv) {
         HireLink.toast("CV manquant", "Déposez d'abord un CV dans Mon profil.", "warn");
@@ -390,6 +402,20 @@
           );
           return;
         }
+        if (/\.docx$/i.test(name)) {
+          const fd = new FormData();
+          fd.append("file", new File([blob], name, { type: blob.type }));
+          const read = await HireLinkAPI.authFetch("/cv/read", { method: "POST", body: fd });
+          const data = await read.json().catch(() => ({}));
+          if (!read.ok) throw new Error(data.message || data.error || "Lecture du DOCX impossible");
+          showPreviewModal(
+            "Aperçu — " + name,
+            "<pre style='white-space:pre-wrap;max-height:420px;overflow:auto;margin:0;font:inherit'>" +
+              esc(String(data.textPreview || "").slice(0, 12000)) +
+              "</pre>"
+          );
+          return;
+        }
         showPreviewModal(
           "Aperçu — " + name,
           "<p>Fichier enregistré : <strong>" +
@@ -417,7 +443,7 @@
       try {
         const fd = new FormData();
         fd.append("file", f);
-        const res = await HireLinkAPI.authFetch("/ocr/cv?applySkills=false", { method: "POST", body: fd });
+        const res = await HireLinkAPI.authFetch("/cv/read", { method: "POST", body: fd });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.message || "Lecture impossible");
         const text = String(data.text || data.textPreview || "").replace(/…$/, "").trim();
@@ -462,6 +488,11 @@
               return;
             }
             state.cvSource = src;
+            state.cvId = src === "LIBRARY" ? Number(el.getAttribute("data-cvid")) : null;
+            if (src === "LIBRARY") {
+              const hit = (state.cvLibrary || []).find((c) => Number(c.id) === state.cvId);
+              state.cvFileName = hit ? (hit.fileName || hit.label) : state.cvFileName;
+            }
             if (src === "PROFILE" && state.hasProfileCv) {
               state.cvFileName = state.profile.cvFileName || state.cvFileName;
             }
@@ -473,6 +504,15 @@
           file.onchange = async () => {
             const f = file.files && file.files[0];
             if (!f) return;
+            const n = (f.name || "").toLowerCase();
+            const t = (f.type || "").toLowerCase();
+            if (!(n.endsWith(".pdf") || n.endsWith(".docx"))
+                || t.startsWith("image/")
+                || /\.(png|jpe?g|gif|webp|txt|doc)$/i.test(n) && !n.endsWith(".docx")) {
+              HireLink.toast("CV", "Format refusé. Seuls les fichiers PDF texte et DOCX sont acceptés.", "danger");
+              file.value = "";
+              return;
+            }
             state.cvFile = f;
             state.cvFileName = f.name;
             state.cvSource = "UPLOAD";
@@ -480,12 +520,15 @@
             try {
               const fd = new FormData();
               fd.append("file", f);
-              const res = await HireLinkAPI.authFetch("/ocr/cv?applySkills=false", {
+              const res = await HireLinkAPI.authFetch("/cv/read", {
                 method: "POST",
                 body: fd,
               });
               const data = await res.json().catch(() => ({}));
-              if (res.ok && data.suggestedSkills && data.suggestedSkills.length) {
+              if (!res.ok) {
+                throw new Error(data.message || data.error || "PDF texte ou DOCX requis.");
+              }
+              if (data.suggestedSkills && data.suggestedSkills.length) {
                 HireLink.toast("CV analysé", data.suggestedSkills.slice(0, 5).join(", "), "ok");
                 state.skillsCsv = HireLinkSkills.split(state.skillsCsv)
                   .concat(data.suggestedSkills)
@@ -495,7 +538,13 @@
                   )
                   .join(", ");
               }
-            } catch (_) {}
+            } catch (err) {
+              state.cvFile = null;
+              state.cvFileName = "";
+              state.cvSource = state.hasProfileCv ? "PROFILE" : "UPLOAD";
+              HireLink.toast("CV", err && err.message ? err.message : "PDF texte ou DOCX requis.", "danger");
+              paint();
+            }
           };
         }
         const prev = overlay.querySelector("#hl-cv-preview");
@@ -507,6 +556,10 @@
             }
             if (state.cvSource === "PROFILE") {
               previewProfileCv();
+              return;
+            }
+            if (state.cvSource === "LIBRARY" && state.cvId) {
+              previewLibraryCv(state.cvId);
               return;
             }
             HireLink.toast("Aperçu", "Choisissez un CV à prévisualiser", "info");
@@ -565,8 +618,12 @@
           );
           return false;
         }
+        if (state.cvSource === "LIBRARY" && !state.cvId) {
+          HireLink.toast("CV requis", "Choisissez un CV de votre biblioth�que", "warn");
+          return false;
+        }
         if (state.cvSource === "UPLOAD" && !state.cvFileName) {
-          HireLink.toast("CV requis", "Choisissez un fichier PDF ou TXT", "warn");
+          HireLink.toast("CV requis", "Choisissez un fichier PDF ou DOCX", "warn");
           return false;
         }
       }
@@ -588,6 +645,7 @@
           body: {
             jobOfferId: state.offer.id,
             cvSource: state.cvSource,
+            cvId: state.cvSource === "LIBRARY" ? state.cvId : null,
             cvFileName:
               state.cvSource === "UPLOAD"
                 ? state.cvFileName

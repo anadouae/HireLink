@@ -36,23 +36,16 @@ Ne copiez **pas** de dump SQL depuis une autre machine.
 
 1. Démarrez MySQL/MariaDB (XAMPP → Start MySQL).
 2. Compte attendu par défaut : utilisateur `root`, **mot de passe vide**.
-3. Si votre `root` a un mot de passe :
-   - Créez `backend\application-local.properties` (ce fichier est **gitignored**) :
+3. Si votre `root` a un mot de passe, fournissez `HIRELINK_REALDB_USERNAME` et `HIRELINK_REALDB_PASSWORD` dans le terminal de lancement :
 
-```properties
-spring.datasource.password=VOTRE_MOT_DE_PASSE
+```bat
+set HIRELINK_REALDB_USERNAME=root
+set HIRELINK_REALDB_PASSWORD=VOTRE_MOT_DE_PASSE
 ```
 
-4. La base `hirelink` est créée automatiquement au premier démarrage (`createDatabaseIfNotExist=true`).
-5. **Option schéma explicite** (recommandé pour coller à la prod) :
+4. L’application officielle utilise la base existante `hirelink`. Vérifiez-la avec `scripts\INSTALL-DB.bat`, qui est en lecture seule. Elle n’est jamais créée ni réinitialisée automatiquement.
+5. N’exécutez pas V000, `-Fresh`, `create-drop` ou `update` sur `hirelink`. V028 a été appliquée de façon additive après une sauvegarde complète. Les tests utilisent uniquement des schémas temporaires via `scripts\LANCER-BACKEND-TEST.bat`.
 
-```powershell
-cd database
-.\apply-migrations.ps1 -Database hirelink -Fresh
-```
-
-Cela applique **V000** puis **V001…V006** (catalogue, ATS boards, qualité URL, factures candidat).  
-Sans `-Fresh`, le script réapplique seulement V001…V006 de façon idempotente (pas de DROP).
 
 ---
 
@@ -71,14 +64,14 @@ Sans `-Fresh`, le script réapplique seulement V001…V006 de façon idempotente
 
 ## 5. Lancer le backend (port 8081)
 
-Double-clic ou :
+Dans une fenêtre `cmd.exe`, depuis la racine du dépôt :
 
 ```bat
+set HIRELINK_REALDB_CONFIRMATION=I_CONFIRM_HIRELINK_REALDB
 scripts\LANCER-BACKEND.bat
 ```
 
-Attendre le log : `Started HireLinkApplication`. Par défaut, le backend utilise `hirelink_test`
-et `ddl-auto=validate`; aucun seed, bootstrap ou import planifié ne s’exécute au démarrage.
+Le lanceur force le profil `realdb`, `ddl-auto=validate`, désactive le seed et les migrations de démarrage et affiche la base officielle. Les synchronisations autorisées démarrent en arrière-plan après le délai initial.
 
 Contrôle : ouvrir [http://127.0.0.1:8081/api/v1/health](http://127.0.0.1:8081/api/v1/health) → `status: UP`.
 Pour voir la base associée aux connexions MySQL actives :
@@ -103,7 +96,9 @@ Ouvrir [http://127.0.0.1:5500/](http://127.0.0.1:5500/) (pas `file://`).
 
 ---
 
-## 7. Comptes de démonstration (créés au premier seed)
+## 7. Comptes de démonstration (fixtures de test uniquement)
+
+Ces comptes ne sont pas garantis dans la base officielle `hirelink`. Le seed reste désactivé sur l’application officielle.
 
 | E-mail | Mot de passe | Rôle |
 |---|---|---|
@@ -118,11 +113,7 @@ Détail : `docs/GUIDE_INSTALLATION_ET_TEST.md`.
 
 ## 8. Catalogue d’offres (Phase 3)
 
-Sur une **base neuve**, le seed crée les offres internes puis **initialise automatiquement** `catalog_listings` si la projection est vide. Aucune action admin n’est requise.
-
-Les offres seedées sont des **offres internes HireLink**. Les connecteurs externes restent **OFF** (pas d’import fixture MAROC / RemoteOK / ATS).
-
-Un second démarrage **ne reconstruit pas** le catalogue s’il est déjà peuplé.
+Les offres existantes de `hirelink` sont préservées. Les imports persistants autorisés Wadifa Info et Remote OK sont actifs; les boards ATS, fixtures Maroc et Jooble restent désactivés.
 
 ---
 

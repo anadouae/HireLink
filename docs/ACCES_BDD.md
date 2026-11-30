@@ -32,28 +32,13 @@ SELECT id, title, published, response_sla_days, location FROM job_offers;
 SELECT id, status, match_score, job_offer_id, candidate_id FROM applications;
 ```
 
-### ⚠️ Reset complet (destructif — efface comptes, candidatures, offres, documents, historiques et audit)
-**Ne commencez jamais par cette commande.** Sauvegardez d'abord, puis vérifiez que le fichier est exploitable :
+### Protection de la base officielle
 
-```bat
-mkdir backup-db 2>nul
-C:\xampp\mysql\bin\mysqldump.exe -uroot hirelink > backup-db\hirelink-avant-reset.sql
-C:\xampp\mysql\bin\mysql.exe -uroot -e "SHOW CREATE DATABASE hirelink;"
-```
-
-Ce n'est qu'après avoir contrôlé le dump :
-
-```bat
-C:\xampp\mysql\bin\mysql.exe -uroot -e "DROP DATABASE IF EXISTS hirelink; CREATE DATABASE hirelink CHARACTER SET utf8mb4;"
-```
-
-Puis relancer le backend — le `DataSeeder` recrée comptes, offres et candidatures **uniquement parce que la base
-est vide** (`hirelink.seed.enabled=true` par défaut, `false` dans le profil `prod`). Le démarrage ne vide jamais
-une base contenant déjà des comptes : aucune purge silencieuse, aucune ré-initialisation automatique.
-
-**Avant de détruire quoi que ce soit**, sachez qu'il existe presque toujours une alternative non destructive :
-re-créer une base de test à côté (`hirelink_test`, voir `backend/src/test/resources/application.properties`) ou
-révoquer une session plutôt que de supprimer la ligne (`user_sessions` porte une chaîne de hachages).
+La base `hirelink` contient les données officielles. N’exécutez jamais `DROP DATABASE`, V000,
+`create-drop` ou une réinitialisation sur elle. Les migrations officielles nécessitent une sauvegarde
+complète, une autorisation explicite et une procédure additive. Pour les tests automatisés, utilisez
+`scripts\LANCER-BACKEND-TEST.bat`, qui crée puis supprime des schémas temporaires isolés. Il ne touche
+pas à `hirelink`.
 
 ## Comptes seedés
 

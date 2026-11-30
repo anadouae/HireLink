@@ -102,7 +102,7 @@ class BillingPaymentIntegrationTest {
         assertEquals("PROFESSIONNEL", paid.getBody().get("planTier"));
         assertEquals("PAYEE", ((Map<?, ?>) paid.getBody().get("invoice")).get("status"));
         String reference = String.valueOf(paid.getBody().get("reference"));
-        assertTrue(reference.startsWith("SIM-"));
+        assertTrue(reference.startsWith("PAY-"));
 
         ResponseEntity<Map> replay = http.exchange("/api/v1/billing/payments", HttpMethod.POST,
                 json(ownerToken, Map.of("invoiceId", invoiceId, "scenario", "SUCCESS", "idempotencyKey", "succes-123456")), Map.class);

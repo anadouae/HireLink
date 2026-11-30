@@ -65,7 +65,6 @@ hirelink.security.admin-mfa-required=false
 
 # --- Services externes : rester DÉSACTIVÉS par défaut en install propre ---
 hirelink.external-jobs.startup-sync=false
-hirelink.external-jobs.maroc.enabled=false
 hirelink.external-jobs.remoteok.enabled=false
 hirelink.external-jobs.greenhouse.enabled=false
 hirelink.external-jobs.lever.enabled=false

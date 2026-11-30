@@ -13,7 +13,7 @@ if "%HIRELINK_FE_PORT%"=="" set "HIRELINK_FE_PORT=5500"
 
 echo ============================================================
 echo   HireLink — Frontend
-echo   Adresse : http://127.0.0.1:%HIRELINK_FE_PORT%
+echo   Adresse : http://localhost:%HIRELINK_FE_PORT%
 echo   Arrêt : Ctrl+C dans cette fenêtre, ou scripts\ARRETER-HIRELINK.bat
 echo ============================================================
 echo.
@@ -31,7 +31,7 @@ for /f "tokens=1,2,3" %%A in ('netstat -ano') do (
 )
 if "!BUSY!"=="1" (
   echo Le port %HIRELINK_FE_PORT% est déjà utilisé : le frontend tourne peut-être déjà.
-  echo Ouvrez http://127.0.0.1:%HIRELINK_FE_PORT% ou lancez d'abord scripts\ARRETER-HIRELINK.bat.
+  echo Ouvrez http://localhost:%HIRELINK_FE_PORT% ou lancez d'abord scripts\ARRETER-HIRELINK.bat.
   pause
   exit /b 2
 )

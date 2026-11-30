@@ -1,0 +1,33 @@
+﻿<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <script src="js/public-theme.js?v=20261101r"></script>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https: http://localhost:8081 http://127.0.0.1:8081 http://localhost:18081 http://127.0.0.1:18081 http://localhost:18082 http://127.0.0.1:18082 http://localhost:8095 http://127.0.0.1:8095; connect-src 'self' http://localhost:8081 http://127.0.0.1:8081 http://localhost:18081 http://127.0.0.1:18081 http://localhost:18082 http://127.0.0.1:18082 http://localhost:8095 http://127.0.0.1:8095 https://accounts.google.com; frame-src https://accounts.google.com blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Accès expert — HireLink</title>
+  <link rel="icon" type="image/png" href="assets/logo-hirelink-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css?v=20261103a" />
+  <link rel="stylesheet" href="css/design-system.css?v=20261106b" />
+  <link rel="stylesheet" href="css/components.css?v=20261104h" />
+  <link rel="stylesheet" href="css/auth.css?v=20261130c" />
+</head>
+<body class="auth-body">
+  <main class="auth-panel auth-body">
+    <section class="auth-card fade-up">
+      <a class="brand" href="index.html"><span class="brand-mark"></span><span class="brand-name">HireLink</span></a>
+      <h1>Espace expert partenaire</h1>
+      <p class="muted" id="xa-info">Ouverture de votre espace…</p>
+      <a class="btn btn-ghost btn-block" href="auth.html?mode=login" id="xa-login" hidden>Se connecter avec mon adresse e-mail</a>
+    </section>
+  </main>
+  <script src="js/config.js?v=20261109a"></script>
+  <script src="js/api.js?v=20261130c"></script>
+  <script src="js/expert-access.js?v=20261130a"></script>
+</body>
+</html>

@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 
 /**
- * Page Support : tout visiteur ou utilisateur peut écrire (signalement, précision, question).
+ * Page Support : tout visiteur ou utilisateur peut écrire (question, compte, entreprise).
  * La lecture des demandes est réservée à l'administration.
  */
 @RestController

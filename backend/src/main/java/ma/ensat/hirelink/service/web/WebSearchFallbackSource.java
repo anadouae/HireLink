@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -81,17 +82,17 @@ public class WebSearchFallbackSource {
         String q = query.trim();
         String cacheKey = "WEB_FALLBACK|" + q.toLowerCase(Locale.ROOT) + "|"
                 + (countryCode == null ? "ALL" : countryCode) + "|" + (location == null ? "" : location);
-        List<DiscoveredJob> cached = cache.get(cacheKey);
-        if (cached != null) {
-            int cap = Math.min(limit, maxResults);
-            return cached.size() <= cap ? cached : cached.subList(0, cap);
-        }
+        List<DiscoveredJob> cached = cache.getOrLoad(cacheKey, cacheTtlSec,
+                () -> loadRemote(q, countryCode, location, limit));
+        int cap = Math.min(limit, maxResults);
+        return cached.size() <= cap ? cached : cached.subList(0, cap);
+    }
+
+    private List<DiscoveredJob> loadRemote(String q, String countryCode, String location, int limit) {
         try {
-            List<DiscoveredJob> out = !tavilyKey.isBlank()
+            return !tavilyKey.isBlank()
                     ? fetchTavily(q, countryCode, location, limit)
                     : fetchSerper(q, countryCode, location, limit);
-            cache.put(cacheKey, out, cacheTtlSec);
-            return out;
         } catch (Exception e) {
             throw new IllegalStateException("Repli Web indisponible : " + e.getMessage(), e);
         }
@@ -113,24 +114,11 @@ public class WebSearchFallbackSource {
         ObjectNode body = mapper.createObjectNode();
         body.put("q", buildSearchQuery(query, country, location));
         body.put("num", Math.min(maxResults, Math.max(limit, 5)));
-        // Serper attend la clé en header ; on l'envoie aussi via query param style body for simplicity —
-        // official API uses X-API-KEY header. Extend WebJobHttp would be heavier; use URL with key denied.
-        // Use a dedicated POST with header via local request here.
-        String json = mapper.writeValueAsString(body);
-        java.net.http.HttpRequest req = java.net.http.HttpRequest.newBuilder(java.net.URI.create("https://google.serper.dev/search"))
-                .timeout(java.time.Duration.ofSeconds(18))
-                .header("Accept", "application/json")
-                .header("Content-Type", "application/json")
-                .header("X-API-KEY", serperKey)
-                .header("User-Agent", "HireLink/1.0 (job-discovery; educational)")
-                .POST(java.net.http.HttpRequest.BodyPublishers.ofString(json))
-                .build();
-        java.net.http.HttpResponse<String> res = java.net.http.HttpClient.newHttpClient()
-                .send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
-        if (res.statusCode() < 200 || res.statusCode() >= 300) {
-            throw new IllegalStateException("HTTP " + res.statusCode() + " Serper");
-        }
-        JsonNode root = mapper.readTree(res.body());
+        String response = WebJobHttp.postJson(
+                "https://google.serper.dev/search",
+                mapper.writeValueAsString(body),
+                Map.of("X-API-KEY", serperKey));
+        JsonNode root = mapper.readTree(response);
         JsonNode results = root.path("organic");
         return parseGenericResults(results, "link", "title", "snippet", country, location, limit, "Serper", "https://serper.dev");
     }

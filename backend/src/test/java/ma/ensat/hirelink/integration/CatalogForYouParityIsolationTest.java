@@ -17,6 +17,7 @@ import ma.ensat.hirelink.service.WebJobDiscovery;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -34,17 +35,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Clôture vague 1 — parité OFF/ON + présence Web éphémère.
- * Base hirelink_foryou_parity_iso — hors démo.
+ * Base temporaire HIRELINK_TEST_DB_FORYOU_PARITY — hors démo.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "spring.datasource.url=jdbc:mysql://127.0.0.1:3306/hirelink_foryou_parity_iso?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&connectTimeout=8000",
+        "spring.datasource.url=jdbc:mysql://127.0.0.1:3306/${HIRELINK_TEST_DB_FORYOU_PARITY}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&connectTimeout=8000",
         "spring.datasource.username=root",
         "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "hirelink.seed.enabled=false",
         "hirelink.scheduling.enabled=false",
         "hirelink.external-jobs.startup-sync=false",
-        "hirelink.external-jobs.maroc.enabled=false",
         "hirelink.external-jobs.remoteok.enabled=false",
         "hirelink.external-jobs.greenhouse.enabled=false",
         "hirelink.external-jobs.lever.enabled=false",
@@ -97,6 +97,7 @@ class CatalogForYouParityIsolationTest {
     @Autowired CatalogListingRepository listings;
     @Autowired JobOfferRepository jobOffers;
     @Autowired UserRepository users;
+    @Autowired JdbcTemplate jdbc;
     @Autowired OrganizationRepository orgs;
     @Autowired PasswordEncoder encoder;
 
@@ -106,6 +107,8 @@ class CatalogForYouParityIsolationTest {
     void seed() {
         WEB_ON.set(false);
         listings.deleteAll();
+        jdbc.update("UPDATE applications SET pipeline_stage_id = NULL");
+        jdbc.update("DELETE FROM offer_pipeline_stages");
         jobOffers.deleteAll();
 
         Organization org = orgs.findAll().stream().findFirst().orElseGet(() -> {

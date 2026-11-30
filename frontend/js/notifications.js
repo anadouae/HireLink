@@ -26,7 +26,6 @@
     FOLLOW: "Offre d’une entreprise suivie",
     MODERATION: "Modération",
     SYSTEM: "Équipe",
-    HIRED: "Embauche",
     DECISION: "Décision",
     PIPELINE: "Pipeline",
     INFO: "Information",

@@ -1,5 +1,7 @@
 # HireLink — Rapport Phases 0 et 1 (agrégation mondiale)
 
+
+Note : source de démonstration retirée. Les mentions historiques ci-dessous décrivent un état antérieur.
 **Date :** 2026-11-13  
 **Autorisation :** phases 0 et 1 uniquement — **aucun** connecteur Greenhouse / Lever / Ashby  
 **Bases :** tests sur `hirelink_test` (Maven create-drop) + schéma isolé `hirelink_ext_phase01` (V002+V004)  

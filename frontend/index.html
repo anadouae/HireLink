@@ -19,10 +19,11 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400;1,9..144,600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/design-system.css?v=20261106b" />
   <link rel="stylesheet" href="css/offer-card.css?v=20261110g" />
-  <link rel="stylesheet" href="css/home.css?v=20261118v8" />
-  <link rel="stylesheet" href="css/public-dark.css?v=20261118v8" />
+  <link rel="stylesheet" href="css/home.css?v=20261130c" />
+  <link rel="stylesheet" href="css/public-dark.css?v=20261130c" />
   <link rel="stylesheet" href="css/premium.css?v=20261107b" />
   <link rel="stylesheet" href="css/landing-profile.css?v=20261118v8" />
+  <link rel="stylesheet" href="css/landing-experts.css?v=20261130c" />
 </head>
 <body class="home">
   <a class="skip-link" href="#contenu">Aller au contenu</a>
@@ -40,6 +41,7 @@
       <a href="#candidats">Dossiers</a>
       <a href="#parcours">Parcours</a>
       <a href="#tarifs">Formules</a>
+      <a href="#experts">Experts</a>
     </nav>
     <a class="btn btn-primary btn-sm" href="auth.html?mode=login">Se connecter</a>
   </header>
@@ -53,16 +55,29 @@
         <span class="hero-spot"></span>
       </div>
       <div class="hero-inner">
-        <p class="eyebrow" data-reveal>De la première opportunité au bon recrutement</p>
+        <p class="eyebrow" data-reveal>De la première opportunité au bon recrutement, avec des experts à vos côtés</p>
         <h1 class="hero-title" id="hero-title" data-split>Votre prochain défi commence ici.</h1>
-        <p class="hero-lead" data-reveal>Stage, premier emploi ou nouvelle étape : trouvez une opportunité claire et accompagnez chaque candidature jusqu’à la réponse.</p>
+        <div class="hero-rotator" data-reveal data-hero-rotator aria-label="Ce que HireLink vous apporte">
+          <ul>
+            <li class="is-on"><span>Candidats</span> Un CV qui se lit en dix secondes : votre transformation a commencé ici.</li>
+            <li><span>Candidats</span> Entretien en vue ? Répétez avec un expert et arrivez prêt.</li>
+            <li><span>Candidats</span> Du premier CV au premier contrat : un accompagnement complet, pas à pas.</li>
+            <li><span>Entreprises</span> Votre prochain talent vous attend déjà ici.</li>
+            <li><span>Entreprises</span> Publiez aujourd’hui, choisissez en confiance.</li>
+            <li><span>Experts</span> Votre expérience peut lancer une carrière.</li>
+            <li><span>Experts</span> Relisez un CV, préparez un entretien, guidez un premier emploi.</li>
+          </ul>
+        </div>
+        <p class="hero-lead" data-reveal>Stage, premier emploi ou nouvelle étape : trouvez une opportunité claire, préparez-vous avec un expert (CV, entretiens ou accompagnement complet) et suivez chaque candidature jusqu’à la réponse.</p>
         <ul class="hero-pitch" data-reveal>
-          <li><span>Candidats</span> Trouvez votre offre. Explorez large, affinez, postulez vers le poste qui vous fait avancer.</li>
+          <li><span>Candidats</span> Trouvez votre offre et préparez-la : un CV lisible, des entretiens répétés ou un accompagnement complet jusqu’au premier emploi.</li>
           <li><span>Entreprises</span> Pourvoyez plus vite. Publiez, recevez les dossiers, avancez chaque candidature jusqu’à votre choix.</li>
+          <li><span>Experts</span> Transmettez votre métier. Accompagnez des candidats sur leur CV, leurs entretiens ou leur premier emploi, et recevez 85 % de chaque séance.</li>
         </ul>
         <div class="hero-cta" data-reveal>
           <a class="btn btn-primary btn-lg" href="auth.html?mode=register&amp;role=CANDIDAT">Je cherche un poste</a>
           <a class="btn btn-ghost btn-lg" href="auth.html?mode=register&amp;role=RECRUTEUR">Je recrute</a>
+          <a class="btn btn-ghost btn-lg" href="auth.html?mode=register&amp;role=EXPERT">Je deviens expert</a>
           <a class="link-arrow" href="auth.html?mode=login">Déjà un compte ? Se connecter</a>
         </div>
       </div>
@@ -242,7 +257,7 @@
               <div class="step-text">
                 <p class="step-index" aria-hidden="true">02</p>
                 <h3>Dossiers reçus</h3>
-                <p>Chaque candidature arrive sur votre offre : étape, correspondance et délai de réponse, visibles pour toute l’équipe.</p>
+                <p>Chaque candidature arrive sur votre offre : étape et correspondance, visibles pour toute l’équipe.</p>
               </div>
               <figure class="frame step-media">
                 <div class="frame-bar" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -253,7 +268,7 @@
               <div class="step-text">
                 <p class="step-index" aria-hidden="true">03</p>
                 <h3>Étapes du dossier</h3>
-                <p>Reçue, présélection, shortlist, entretien. Un refus s’accompagne d’un motif. Le délai promis reste visible.</p>
+                <p>Reçue, présélection, shortlist, entretien. Un refus s’accompagne d’un motif.</p>
               </div>
               <figure class="frame step-media">
                 <div class="frame-bar" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -378,6 +393,27 @@
       <p class="pricing-footnote">Chaque espace entreprise a un seul Créateur ; les autres sièges sont des Recruteurs qui gèrent les offres et les candidatures. Une facture est disponible dans votre espace après chaque paiement.</p>
     </section>
 
+    <section class="block block--tint" id="experts" aria-labelledby="experts-title">
+      <header class="block-head">
+        <p class="eyebrow">Experts partenaires</p>
+        <h2 id="experts-title" data-split>Devenir expert partenaire</h2>
+        <p>Recruteurs, coachs, responsables RH : accompagnez des candidats sur leur CV, leurs entretiens ou leur premier emploi. Les prix des packs sont fixés par HireLink, vous recevez 85 % de chaque séance terminée.</p>
+      </header>
+      <div class="xp-layout">
+        <ol class="xp-steps">
+          <li><b>1</b><strong>Vous créez votre compte expert</strong><span>Packs proposés, façon d’accompagner et courte présentation.</span></li>
+          <li><b>2</b><strong>L’équipe vérifie votre profil</strong><span>Vous êtes prévenu dans votre espace dès que c’est fait.</span></li>
+          <li><b>3</b><strong>Vous choisissez vos packs et vos créneaux</strong><span>Les prix sont fixés par HireLink, vous gardez la main sur votre planning.</span></li>
+          <li><b>4</b><strong>Vous accompagnez et vous êtes payé</strong><span>85 % de chaque séance terminée, suivis dans votre espace.</span></li>
+        </ol>
+        <div class="xp-cta">
+          <p>Un compte suffit : messagerie avec les candidats, planning, avis et paiements au même endroit.</p>
+          <a class="btn btn-primary" href="auth.html?mode=register&amp;role=EXPERT">Créer mon compte expert</a>
+          <p class="xp-cta-note">Déjà inscrit ? <a href="auth.html?mode=login">Se connecter</a></p>
+        </div>
+      </div>
+    </section>
+
     <section class="finale" aria-labelledby="finale-title">
       <div class="finale-glow" aria-hidden="true"></div>
       <h2 id="finale-title" data-split>Trouvez votre offre. Pourvoyez votre poste.</h2>
@@ -424,6 +460,7 @@
           <a href="help.html">Help</a>
           <a href="support.html">Support</a>
           <a href="security.html">Vérification des entreprises</a>
+          <a href="#experts">Devenir expert partenaire</a>
         </div>
       </nav>
     </div>
@@ -445,6 +482,7 @@
   <script defer src="js/landing-offers.js?v=20261118v8"></script>
   <script defer src="js/footer-year.js?v=20261101r"></script>
   <script defer src="js/home-motion.js?v=20261118v8"></script>
+  <script defer src="js/hero-rotator.js?v=20261130a"></script>
   <script defer src="js/landing-profile.js?v=20261118v8"></script>
   <script defer src="js/premium.js?v=20261106g"></script>
 </body>

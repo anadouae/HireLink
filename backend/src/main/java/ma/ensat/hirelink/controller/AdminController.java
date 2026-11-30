@@ -9,10 +9,8 @@ import ma.ensat.hirelink.model.Role;
 import ma.ensat.hirelink.model.User;
 import ma.ensat.hirelink.model.BillingInvoice;
 import ma.ensat.hirelink.model.JobOffer;
-import ma.ensat.hirelink.model.OfferReport;
 import ma.ensat.hirelink.repository.AuditLogRepository;
 import ma.ensat.hirelink.repository.AiUsageLogRepository;
-import ma.ensat.hirelink.repository.OfferReportRepository;
 import ma.ensat.hirelink.service.AuditService;
 import ma.ensat.hirelink.service.AiCreditService;
 import ma.ensat.hirelink.service.JobOfferService;
@@ -60,7 +58,6 @@ public class AdminController {
     private final AuditLogRepository auditLogRepository;
     private final AiUsageLogRepository aiUsageLogRepository;
     private final AiCreditService aiCreditService;
-    private final OfferReportRepository offerReportRepository;
     private final JobOfferService jobOfferService;
     private final PaymentService paymentService;
     private final ma.ensat.hirelink.service.AdminInsightsService insights;
@@ -82,7 +79,6 @@ public class AdminController {
             AuditLogRepository auditLogRepository,
             AiUsageLogRepository aiUsageLogRepository,
             AiCreditService aiCreditService,
-            OfferReportRepository offerReportRepository,
             JobOfferService jobOfferService,
             PaymentService paymentService,
             ma.ensat.hirelink.service.AdminInsightsService insights,
@@ -95,7 +91,6 @@ public class AdminController {
         this.auditLogRepository = auditLogRepository;
         this.aiUsageLogRepository = aiUsageLogRepository;
         this.aiCreditService = aiCreditService;
-        this.offerReportRepository = offerReportRepository;
         this.jobOfferService = jobOfferService;
         this.paymentService = paymentService;
         this.organizationService = organizationService;
@@ -192,13 +187,6 @@ public class AdminController {
         return Map.of("id", u.getId(), "active", u.isActive());
     }
 
-    /** Déconnecte un compte de tous ses appareils (le compte reste actif). */
-    @PostMapping("/users/{id}/revoke-sessions")
-    public Map<String, Object> revokeUserSessions(@AuthenticationPrincipal User admin, @PathVariable Long id) {
-        requireAdmin(admin);
-        int n = orgAdmin.revokeSessions(admin, id);
-        return Map.of("id", id, "revoked", n);
-    }
 
     /**
      * Journal d'audit filtré côté serveur : actions (liste séparée par des virgules), période du/au
@@ -407,72 +395,9 @@ public class AdminController {
                 .body(body);
     }
 
-    /* ---------------------------------------------------------------- modération */
+    /* ---------------------------------------------------------------- offres */
 
-    /**
-     * File de modération : une ligne par offre signalée, avec ses alertes non tranchées.
-     * Le sujet à décider est l'offre — trois signalements sur la même annonce font une décision, pas trois.
-     */
-    @GetMapping("/reports")
-    @Transactional(readOnly = true)
-    public Map<String, Object> reports(@AuthenticationPrincipal User admin) {
-        requireAdmin(admin);
-        List<OfferReport> pending = offerReportRepository.findByStatusOrderByIdDesc("PENDING");
-        Map<Long, User> reporters = new LinkedHashMap<>();
-        userRepository.findAllById(pending.stream().map(OfferReport::getReporterUserId).toList()).forEach(u -> reporters.put(u.getId(), u));
-        Map<Long, JobOffer> offers = new LinkedHashMap<>();
-        jobOfferRepository.findAllById(pending.stream().map(OfferReport::getJobOfferId).toList()).forEach(o -> offers.put(o.getId(), o));
-        Map<Long, Integer> apps = applicationsByOffer();
-        Map<Long, String> orgNames = orgNamesByRecruiter();
-
-        Map<Long, List<Map<String, Object>>> grouped = new LinkedHashMap<>();
-        for (OfferReport r : pending) {
-            Map<String, Object> item = new LinkedHashMap<>();
-            item.put("id", r.getId());
-            item.put("reason", r.getReason());
-            item.put("at", r.getCreatedAt() == null ? "" : r.getCreatedAt().toString());
-            User rep = reporters.get(r.getReporterUserId());
-            item.put("reporter", rep == null ? "compte supprimé" : rep.getFullName() + " · " + rep.getEmail());
-            grouped.computeIfAbsent(r.getJobOfferId(), k -> new ArrayList<>()).add(item);
-        }
-
-        List<Map<String, Object>> queue = new ArrayList<>();
-        for (Map.Entry<Long, List<Map<String, Object>>> e : grouped.entrySet()) {
-            JobOffer o = offers.get(e.getKey());
-            if (o == null) continue;
-            Map<String, Object> row = offerRow(o, apps.getOrDefault(o.getId(), 0), orgNames);
-            row.put("reports", e.getValue());
-            queue.add(row);
-        }
-        queue.sort((a, b) -> Integer.compare(((List<?>) b.get("reports")).size(), ((List<?>) a.get("reports")).size()));
-
-        List<Map<String, Object>> handled = new ArrayList<>();
-        List<OfferReport> done = offerReportRepository.findByStatusInOrderByResolvedAtDesc(List.of("FONDE", "ECARTE"));
-        Map<Long, JobOffer> doneOffers = new LinkedHashMap<>();
-        jobOfferRepository.findAllById(done.stream().map(OfferReport::getJobOfferId).toList()).forEach(o -> doneOffers.put(o.getId(), o));
-        for (OfferReport r : done) {
-            if (handled.size() >= 30) break;
-            JobOffer o = doneOffers.get(r.getJobOfferId());
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("id", r.getId());
-            row.put("offerId", r.getJobOfferId());
-            row.put("offerTitle", o == null ? "offre supprimée" : o.getTitle());
-            row.put("reason", r.getReason());
-            row.put("decision", r.getStatus());
-            row.put("resolvedAt", r.getResolvedAt() == null ? "" : r.getResolvedAt().toString());
-            row.put("handledBy", r.getHandledByEmail() == null ? "" : r.getHandledByEmail());
-            handled.add(row);
-        }
-
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("queue", queue);
-        out.put("handled", handled);
-        out.put("pendingCount", pending.size());
-        out.put("suspendedOffers", jobOfferRepository.countBySuspendedTrue());
-        return out;
-    }
-
-    /** Toutes les offres de la plateforme, avec ce qui décide d'une sanction : état, signalements, dossiers. */
+    /** Toutes les offres de la plateforme, avec leur état et le nombre de dossiers. */
     @GetMapping("/offers")
     @Transactional(readOnly = true)
     public List<Map<String, Object>> offers(@AuthenticationPrincipal User admin) {
@@ -513,15 +438,6 @@ public class AdminController {
         ApiDtos.JobOfferResponse dto = jobOfferService.adminUnpublish(admin, id);
         audit.ok("OFFER_UNPUBLISHED", admin, "OFFER", id, dto.title());
         return dto;
-    }
-
-    /** Écarter = « hors sujet » : les signalements sont clos, l'offre n'est pas touchée. */
-    @PostMapping("/offers/{id}/dismiss-reports")
-    public Map<String, Object> dismissReports(@AuthenticationPrincipal User admin, @PathVariable Long id) {
-        requireAdmin(admin);
-        int handled = jobOfferService.adminDismissReports(admin, id);
-        audit.ok("OFFER_REPORTS_DISMISSED", admin, "OFFER", id, handled + " signalement(s) écarté(s)");
-        return Map.of("handled", handled);
     }
 
     /* ------------------------------------------------------------------ recherche */
@@ -668,8 +584,11 @@ public class AdminController {
         row.put("suspended", o.isSuspended());
         row.put("closedAt", o.getClosedAt() == null ? "" : o.getClosedAt().toString());
         row.put("archivedAt", o.getArchivedAt() == null ? "" : o.getArchivedAt().toString());
-        row.put("quarantineReason", o.getQuarantineReason() == null ? "" : o.getQuarantineReason());
-        row.put("reportCount", o.getReportCount());
+        String reason = o.getQuarantineReason() == null ? "" : o.getQuarantineReason();
+        if (reason.startsWith("SUSPENDED_BY_REPORTS")) {
+            reason = "Offre suspendue. Consultez l'Aide ou contactez le support : support@hirelink.ma";
+        }
+        row.put("quarantineReason", reason);
         row.put("applications", applications);
         row.put("deadline", o.getDeadline() == null ? "" : o.getDeadline().toString());
         row.put("createdAt", o.getCreatedAt() == null ? "" : o.getCreatedAt().toString());

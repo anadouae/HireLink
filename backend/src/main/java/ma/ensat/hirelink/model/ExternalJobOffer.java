@@ -2,6 +2,7 @@ package ma.ensat.hirelink.model;
 
 import jakarta.persistence.*;
 import java.time.Instant;
+import java.time.LocalDate;
 
 /**
  * Offre lue chez un diffuseur autorise. Elle n'est jamais une offre HireLink et n'ouvre pas de candidature.
@@ -23,6 +24,18 @@ public class ExternalJobOffer {
     @Column(nullable = false, length = 40)
     private String source;
 
+    @Column(name = "source_attribution", length = 160)
+    private String sourceAttribution;
+
+    @Column(name = "source_license", length = 40)
+    private String sourceLicense;
+
+    @Column(name = "source_license_url", length = 500)
+    private String sourceLicenseUrl;
+
+    @Column(name = "source_fetched_at")
+    private Instant sourceFetchedAt;
+
     @Column(name = "external_id", nullable = false, length = 160)
     private String externalId;
 
@@ -31,6 +44,21 @@ public class ExternalJobOffer {
 
     @Column(name = "country_code", length = 8)
     private String countryCode;
+
+    @Column(name = "work_mode", length = 24)
+    private String workMode;
+
+    @Column(name = "opportunity_type", nullable = false, length = 24)
+    private String opportunityType = "JOB";
+
+    @Column(name = "geography_scope", nullable = false, length = 24)
+    private String geographyScope = "UNKNOWN";
+
+    @Column(name = "remote_eligibility", nullable = false, length = 24)
+    private String remoteEligibility = "NOT_APPLICABLE";
+
+    @Column(name = "application_deadline")
+    private LocalDate applicationDeadline;
 
     @Column(name = "origin_url", nullable = false, length = 500)
     private String originUrl;
@@ -95,12 +123,30 @@ public class ExternalJobOffer {
     public Long getId() { return id; }
     public String getSource() { return source; }
     public void setSource(String source) { this.source = source; }
+    public String getSourceAttribution() { return sourceAttribution; }
+    public void setSourceAttribution(String sourceAttribution) { this.sourceAttribution = sourceAttribution; }
+    public String getSourceLicense() { return sourceLicense; }
+    public void setSourceLicense(String sourceLicense) { this.sourceLicense = sourceLicense; }
+    public String getSourceLicenseUrl() { return sourceLicenseUrl; }
+    public void setSourceLicenseUrl(String sourceLicenseUrl) { this.sourceLicenseUrl = sourceLicenseUrl; }
+    public Instant getSourceFetchedAt() { return sourceFetchedAt; }
+    public void setSourceFetchedAt(Instant sourceFetchedAt) { this.sourceFetchedAt = sourceFetchedAt; }
     public String getExternalId() { return externalId; }
     public void setExternalId(String externalId) { this.externalId = externalId; }
     public String getBoardKey() { return boardKey; }
     public void setBoardKey(String boardKey) { this.boardKey = boardKey; }
     public String getCountryCode() { return countryCode; }
     public void setCountryCode(String countryCode) { this.countryCode = countryCode; }
+    public String getWorkMode() { return workMode; }
+    public void setWorkMode(String workMode) { this.workMode = workMode; }
+    public String getOpportunityType() { return opportunityType; }
+    public void setOpportunityType(String opportunityType) { this.opportunityType = opportunityType; }
+    public String getGeographyScope() { return geographyScope; }
+    public void setGeographyScope(String geographyScope) { this.geographyScope = geographyScope; }
+    public String getRemoteEligibility() { return remoteEligibility; }
+    public void setRemoteEligibility(String remoteEligibility) { this.remoteEligibility = remoteEligibility; }
+    public LocalDate getApplicationDeadline() { return applicationDeadline; }
+    public void setApplicationDeadline(LocalDate applicationDeadline) { this.applicationDeadline = applicationDeadline; }
     public String getOriginUrl() { return originUrl; }
     public void setOriginUrl(String originUrl) { this.originUrl = originUrl; }
     public String getApplyUrl() { return applyUrl; }

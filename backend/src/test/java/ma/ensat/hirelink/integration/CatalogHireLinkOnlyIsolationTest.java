@@ -17,6 +17,7 @@ import ma.ensat.hirelink.service.ParsedExternalJob;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -31,10 +32,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Recherche candidat = offres HireLink + Web en direct : les annonces importées ne sont ni indexées ni lues,
- * mais leur table reste intacte (retrait réversible). Base isolée {@code hirelink_hlonly} (create-drop).
+ * mais leur table reste intacte (retrait réversible). Base temporaire HIRELINK_TEST_DB_HLONLY.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "spring.datasource.url=jdbc:mysql://127.0.0.1:3306/hirelink_hlonly?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&connectTimeout=8000",
+        "spring.datasource.url=jdbc:mysql://127.0.0.1:3306/${HIRELINK_TEST_DB_HLONLY}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&connectTimeout=8000",
         "spring.datasource.username=root",
         "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop",
@@ -42,7 +43,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
         "hirelink.scheduling.enabled=false",
         "hirelink.web-search.enabled=false",
         "hirelink.external-jobs.startup-sync=false",
-        "hirelink.external-jobs.maroc.enabled=false",
         "hirelink.external-jobs.remoteok.enabled=false",
         "hirelink.external-jobs.jooble.enabled=false",
         "hirelink.jwt.secret=hirelink-hlonly-isolation-test-key-not-for-real-use-000000",
@@ -58,12 +58,15 @@ class CatalogHireLinkOnlyIsolationTest {
     @Autowired CatalogListingRepository listings;
     @Autowired JobOfferRepository jobOffers;
     @Autowired UserRepository users;
+    @Autowired JdbcTemplate jdbc;
     @Autowired PasswordEncoder encoder;
 
     @BeforeEach
     void clean() {
         listings.deleteAll();
         externalOffers.deleteAll();
+        jdbc.update("UPDATE applications SET pipeline_stage_id = NULL");
+        jdbc.update("DELETE FROM offer_pipeline_stages");
         jobOffers.deleteAll();
     }
 

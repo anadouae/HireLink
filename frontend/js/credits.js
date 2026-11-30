@@ -5,17 +5,18 @@
 (function (global) {
   const FEATURES = {
     "cv-summary": "Synthèse de CV",
+    "cv-extract": "Lecture / extraction de CV",
     "interview-kit": "Grille d’entretien",
     "interview-prep": "Préparation d’entretien",
     "refusal-draft": "Brouillon de refus",
     "profile-rewrite": "Réécriture de profil",
     "match-explain": "Explication du matching",
     "language-check": "Relecture de l’offre",
-    coach: "Coach CV",
+    "offer-assist": "Assistant description d’offre",
   };
 
   /** Repli si le catalogue n'est pas joignable : le palier payant de chaque espace (libellés Vague 2). */
-  const NEXT_PLAN = { RECRUTEUR: "Professionnel · 299 MAD / mois", CANDIDAT: "Performance · 39 MAD / mois" };
+  const NEXT_PLAN = { RECRUTEUR: "Professionnel · 299 MAD / mois", CANDIDAT: "Performance · 49 MAD / mois" };
 
   function plansHrefFor(role) {
     const file = (location.pathname.split("/").pop() || "").split("?")[0];

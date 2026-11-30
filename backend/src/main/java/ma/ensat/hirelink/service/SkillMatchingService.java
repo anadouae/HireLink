@@ -1,10 +1,14 @@
 package ma.ensat.hirelink.service;
 
-import ma.ensat.hirelink.model.ContractType;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import ma.ensat.hirelink.model.EducationLevel;
 import ma.ensat.hirelink.model.ExperienceLevel;
 import ma.ensat.hirelink.model.JobOffer;
 import ma.ensat.hirelink.model.User;
 import ma.ensat.hirelink.model.WorkMode;
+import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -12,6 +16,7 @@ import java.util.Map;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -21,6 +26,8 @@ import java.util.Set;
  * <p>{@link #explain} : part des compétences demandées que le candidat possède (critère « compétences »).
  * <p>{@link #evaluate} : score de compatibilité pondéré et explicable, critère par critère — voir
  * {@code docs/SCORE_COMPATIBILITE.md}. Le score sert uniquement à trier ; il ne déclenche aucune décision.
+ * Le lieu et le mode de travail sont affichés comme condition, sans entrer dans le score.
+ * Les langues et formations confirmées, ainsi que l'expérience structurée, sont lues depuis le profil enregistré.
  * <p>
  * Les écritures différentes d'une même compétence sont rapprochées par le référentiel (JS = JavaScript,
  * Spring = Spring Boot, fautes de frappe légères) ; le niveau d'une langue n'intervient pas.
@@ -32,9 +39,11 @@ public class SkillMatchingService {
     public record MatchDetail(double score, List<String> covered, List<String> missing) {}
 
     private final SkillCatalogService catalog;
+    private final ObjectMapper objectMapper;
 
-    public SkillMatchingService(SkillCatalogService catalog) {
+    public SkillMatchingService(SkillCatalogService catalog, ObjectMapper objectMapper) {
         this.catalog = catalog;
+        this.objectMapper = objectMapper;
     }
 
     /** @return score entre 0.0 et 100.0 */
@@ -62,26 +71,28 @@ public class SkillMatchingService {
 
     // —— Score de compatibilité pondéré ——
 
-    /** Poids par défaut (total 100). Un critère que l'offre ne précise pas est retiré et les autres sont renormalisés. */
-    public static final int W_REQUIRED = 45, W_NICE = 10, W_LANGUAGES = 10, W_EXPERIENCE = 15, W_CONTRACT = 10, W_LOCATION = 10;
     /**
-     * Garde-fou : si moins de la moitié des compétences obligatoires sont couvertes, le total est plafonné à
-     * min(60, couverture % + 20) — les critères pratiques (lieu, contrat…) ne compensent pas l'absence des compétences.
+     * Poids par défaut (total 100). Un critère que l'offre ne précise pas est retiré et les autres sont renormalisés.
+     * Les compétences appréciées donnent un bonus de 0 à {@link #W_NICE_BONUS} points, ajouté après
+     * renormalisation ; le total ne dépasse jamais 100.
      */
-    public static final double REQUIRED_FLOOR = 0.5, CAP_WHEN_BELOW_FLOOR = 60.0, CAP_MARGIN = 20.0;
-    /** Valeur neutre quand l'information manque dans le profil candidat (le profil incomplet n'est ni puni ni favorisé). */
-    public static final double UNKNOWN = 0.5;
-
+    public static final int W_REQUIRED = 70, W_EXPERIENCE = 15, W_LANGUAGES = 10, W_EDUCATION = 5, W_NICE_BONUS = 10;
+    /** Sous ce taux de couverture des compétences obligatoires, la catégorie affichée est au plus « Partielle ». */
+    public static final double REQUIRED_HALF = 50.0;
     /** Un critère : {@code ratio} entre 0 et 1, {@code points} = contribution au total après renormalisation. */
     public record Criterion(String code, String label, int weight, boolean applicable, Double ratio, double points,
                             String detail, List<String> matched, List<String> missing) {}
 
     /**
-     * {@code rawScore} est le total des critères avant plafond. Il est égal à {@code score} quand aucun plafond
-     * ne s'applique. {@code score} est le nombre à afficher.
+     * {@code score} est un entier entre 0 et 100. {@code requiredCoverage} est la part (en %) des compétences
+     * obligatoires couvertes, {@code null} si l'offre n'en précise aucune. {@code requiredCoverageBelowHalf}
+     * indique que la catégorie affichée doit être limitée à « Partielle ». {@code conditions} : informations
+     * affichées (lieu, mode de travail) qui ne comptent pas dans le score.
      */
-    public record Compatibility(double score, boolean capped, double rawScore, List<Criterion> criteria,
-                                List<String> covered, List<String> missing) {}
+    public record Compatibility(double score, Double requiredCoverage, boolean requiredCoverageBelowHalf,
+                                List<Criterion> criteria, List<Criterion> conditions,
+                                List<String> covered, List<String> missing, boolean profileIncomplete,
+                                List<String> incompleteCriteria) {}
 
     /** Au moins une compétence confirmée dans le profil. Le fichier CV n'entre pas dans cette condition. */
     public boolean hasConfirmedSkills(User candidate) {
@@ -92,32 +103,35 @@ public class SkillMatchingService {
         return false;
     }
 
+    /** Données confirmées permettant d'établir un score local, compétences comprises. */
+    public boolean hasProfileData(User candidate) {
+        if (candidate == null) return false;
+        if (hasConfirmedSkills(candidate) || !languageText(candidate).isBlank()) return true;
+        return hasRows(candidate.getProfileExperiences()) || hasRows(candidate.getProfileEducations());
+    }
+
     /** L'offre donne au moins un critère que {@link #evaluate} sait comparer. */
     public boolean offerHasExploitableCriterion(JobOffer offer) {
         if (offer == null) return false;
         List<String> reqAll = split(offer.getRequiredSkills());
         List<String> niceAll = split(offer.getNiceToHaveSkills());
         boolean skills = reqAll.stream().anyMatch(r -> !catalog.isLanguage(r))
-                || niceAll.stream().anyMatch(r -> !catalog.isLanguage(r))
                 || reqAll.stream().anyMatch(catalog::isLanguage)
                 || niceAll.stream().anyMatch(catalog::isLanguage);
-        boolean contract = offer.getContractType() != null && !offer.getContractType().isBlank();
-        boolean place = offer.getWorkMode() != null
-                || (offer.getLocation() != null && !offer.getLocation().isBlank());
-        return skills || offer.getExperienceLevel() != null || contract || place;
+        return skills || offer.getExperienceLevel() != null || offer.getEducationLevel() != null;
     }
 
     /**
-     * Score affichable. {@code null} si le candidat n'a aucune compétence confirmée ou si l'offre
+     * Score affichable. {@code null} si le candidat n'a aucune donnée confirmée ou si l'offre
      * n'a aucun critère comparable : l'absence de données n'est pas un score de 0 %.
      */
     public Compatibility evaluateIfAvailable(User candidate, JobOffer offer) {
-        if (!hasConfirmedSkills(candidate) || !offerHasExploitableCriterion(offer)) return null;
+        if (!hasProfileData(candidate) || !offerHasExploitableCriterion(offer)) return null;
         return evaluate(candidate, offer);
     }
 
     public Compatibility evaluate(User candidate, JobOffer offer) {
-        String candSkills = candidate == null ? null : candidate.getSkills();
+        String candSkills = candidateSkills(candidate);
         List<String> reqAll = split(offer.getRequiredSkills());
         List<String> niceAll = split(offer.getNiceToHaveSkills());
         List<String> req = reqAll.stream().filter(r -> !catalog.isLanguage(r)).toList();
@@ -129,33 +143,44 @@ public class SkillMatchingService {
         List<Criterion> raw = new ArrayList<>();
         MatchDetail r = explain(candSkills, String.join(",", req));
         raw.add(skills("REQUIRED", "Compétences obligatoires", W_REQUIRED, req, r));
-        MatchDetail n = explain(candSkills, String.join(",", nice));
-        raw.add(skills("NICE", "Compétences appréciées", W_NICE, nice, n));
+        raw.add(experience(candidateRank(candidate), offer.getExperienceLevel()));
         raw.add(languages(candSkills, langs));
-        raw.add(experience(candidate == null ? null : candidate.getExperienceLevel(), offer.getExperienceLevel()));
-        raw.add(contract(candidate == null ? null : candidate.getPreferredContracts(), offer.getContractType()));
-        raw.add(location(candidate == null ? null : candidate.getPreferredLocations(), offer));
+        raw.add(education(educationRank(candidate), offer.getEducationLevel()));
 
         int totalWeight = raw.stream().filter(Criterion::applicable).mapToInt(Criterion::weight).sum();
         List<Criterion> out = new ArrayList<>();
         double sum = 0;
         for (Criterion c : raw) {
             double pts = c.applicable() && totalWeight > 0 ? 100.0 * c.weight() * c.ratio() / totalWeight : 0;
-            pts = Math.round(pts * 10) / 10.0;
-            sum += c.applicable() && totalWeight > 0 ? 100.0 * c.weight() * c.ratio() / totalWeight : 0;
-            out.add(new Criterion(c.code(), c.label(), c.weight(), c.applicable(), c.ratio(), pts, c.detail(), c.matched(), c.missing()));
+            sum += pts;
+            out.add(withPoints(c, pts));
         }
-        boolean capped = false;
-        double rawScore = totalWeight == 0 ? 0 : Math.round(sum * 10) / 10.0;
-        double cap = Math.min(CAP_WHEN_BELOW_FLOOR, r.score() + CAP_MARGIN);
-        if (!req.isEmpty() && r.score() < REQUIRED_FLOOR * 100 && sum > cap) {
-            sum = cap;
-            capped = true;
-        }
-        double score = totalWeight == 0 ? 0 : Math.round(sum * 10) / 10.0;
+        MatchDetail n = explain(candSkills, String.join(",", nice));
+        Criterion bonus = skills("NICE", "Compétences appréciées (bonus)", W_NICE_BONUS, nice, n);
+        double bonusPts = bonus.applicable() && totalWeight > 0 ? W_NICE_BONUS * bonus.ratio() : 0;
+        out.add(withPoints(bonus, bonusPts));
+        double score = totalWeight == 0 ? 0 : Math.round(Math.min(100.0, sum + bonusPts));
+
+        Double coverage = req.isEmpty() ? null : r.score();
+        boolean belowHalf = coverage != null && coverage < REQUIRED_HALF;
+        List<Criterion> conditions = List.of(location(candidate == null ? null : candidate.getPreferredLocations(), offer));
+
         List<String> covered = new ArrayList<>(r.covered());
         List<String> missing = new ArrayList<>(r.missing());
-        return new Compatibility(score, capped, rawScore, out, covered, missing);
+        Set<String> incomplete = new java.util.LinkedHashSet<>();
+        if (split(candidateSkills(candidate)).isEmpty() && !req.isEmpty()) incomplete.add("Compétences");
+        if (candidateRank(candidate) < 0) incomplete.add("Expérience");
+        raw.stream().filter(Criterion::applicable)
+                .filter(c -> c.detail().startsWith("Profil incomplet"))
+                .map(Criterion::label).forEach(incomplete::add);
+        List<String> incompleteCriteria = List.copyOf(incomplete);
+        return new Compatibility(score, coverage, belowHalf, out, conditions, covered, missing,
+                !incompleteCriteria.isEmpty(), incompleteCriteria);
+    }
+
+    private static Criterion withPoints(Criterion c, double pts) {
+        return new Criterion(c.code(), c.label(), c.weight(), c.applicable(), c.ratio(), Math.round(pts * 10) / 10.0,
+                c.detail(), c.matched(), c.missing());
     }
 
     private static Criterion skills(String code, String label, int w, List<String> wanted, MatchDetail d) {
@@ -191,7 +216,9 @@ public class SkillMatchingService {
             (v >= 1.0 ? ok : ko).add(v >= 1.0 ? name : name + " — niveau du profil : " + mine.get(key));
         }
         double ratio = sum / wanted.size();
-        return new Criterion("LANGUAGES", label, W_LANGUAGES, true, ratio, 0, ok.size() + " sur " + wanted.size() + " au niveau demandé", ok, ko);
+        String detail = ko.isEmpty() ? ok.size() + " sur " + wanted.size() + " au niveau demandé"
+                : "Profil incomplet : " + ok.size() + " sur " + wanted.size() + " langues au niveau demandé.";
+        return new Criterion("LANGUAGES", label, W_LANGUAGES, true, ratio, 0, detail, ok, ko);
     }
 
     /** Profil : Stagiaire 0 · Junior 1 · Confirmé 2 · Senior 3 · Lead/Manager 4 ; offre : NONE 0 … EXPERT 4. */
@@ -206,14 +233,135 @@ public class SkillMatchingService {
         return -1;
     }
 
+    private int candidateRank(User candidate) {
+        if (candidate == null) return -1;
+        int level = candidateRank(candidate.getExperienceLevel());
+        if (level >= 0) return level;
+        long months = experienceMonths(candidate.getProfileExperiences());
+        if (months < 0) return -1;
+        if (months < 12) return 0;
+        if (months < 36) return 1;
+        if (months < 72) return 2;
+        if (months < 120) return 3;
+        return 4;
+    }
+
+    private int educationRank(User candidate) {
+        if (candidate == null) return -1;
+        int highest = -1;
+        JsonNode education = storedJson(candidate.getProfileEducations(), "formations");
+        if (education.isArray()) {
+            for (JsonNode row : education) {
+                highest = Math.max(highest, degreeRank(firstText(row, "degree", "educationLevel", "title")));
+            }
+        }
+        JsonNode sections = storedJson(candidate.getCvSections(), "sections du CV");
+        highest = Math.max(highest, degreeRank(firstText(sections, "education_degree")));
+        highest = Math.max(highest, degreeRank(firstText(sections, "education")));
+        return highest;
+    }
+
+    private long experienceMonths(String json) {
+        JsonNode rows = storedJson(json, "expériences");
+        if (!rows.isArray()) return -1;
+        record Period(YearMonth start, YearMonth end) {}
+        List<Period> periods = new ArrayList<>();
+        for (JsonNode row : rows) {
+            YearMonth start = period(text(row.path("startDate")), false);
+            YearMonth end = period(text(row.path("endDate")), true);
+            if (row.path("current").asBoolean(false)) end = YearMonth.now();
+            if (start != null && end != null && !end.isBefore(start)) periods.add(new Period(start, end));
+        }
+        if (periods.isEmpty()) return -1;
+        periods.sort(Comparator.comparing(Period::start));
+        long months = 0;
+        YearMonth start = periods.get(0).start();
+        YearMonth end = periods.get(0).end();
+        for (int i = 1; i < periods.size(); i++) {
+            Period next = periods.get(i);
+            if (!next.start().isAfter(end.plusMonths(1))) {
+                if (next.end().isAfter(end)) end = next.end();
+            } else {
+                months += ChronoUnit.MONTHS.between(start, end) + 1;
+                start = next.start();
+                end = next.end();
+            }
+        }
+        return months + ChronoUnit.MONTHS.between(start, end) + 1;
+    }
+
+    private YearMonth period(String value, boolean end) {
+        if (value == null || value.isBlank()) return null;
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("^(\\d{4})(?:-(\\d{1,2}))?.*$").matcher(value.trim());
+        if (!matcher.matches()) return null;
+        int year = Integer.parseInt(matcher.group(1));
+        int month = matcher.group(2) == null ? (end ? 12 : 1) : Integer.parseInt(matcher.group(2));
+        if (month < 1 || month > 12) return null;
+        return YearMonth.of(year, month);
+    }
+
+    private int degreeRank(String degree) {
+        String value = TextMatcher.compact(degree);
+        if (value.isBlank()) return -1;
+        if (value.contains("doctorat") || value.contains("doctorate") || value.contains("phd")) return 5;
+        if (value.contains("bac5") || value.contains("bacplus5") || value.contains("master")
+                || value.contains("ingenieur") || value.contains("cycleingenieur")) return 4;
+        if (value.contains("bac4") || value.contains("bacplus4")) return 3;
+        if (value.contains("bac3") || value.contains("bacplus3") || value.contains("licence")
+                || value.contains("bachelor")) return 2;
+        if (value.contains("bac2") || value.contains("bacplus2") || value.contains("bts")
+                || value.contains("dut") || value.contains("deug")) return 1;
+        if (value.contains("baccalaureat") || value.equals("bac")) return 0;
+        return -1;
+    }
+
+    private String candidateSkills(User candidate) {
+        if (candidate == null) return "";
+        String languages = languageText(candidate);
+        return String.join(",", split(candidate.getSkills())) + (languages.isBlank() ? "" : "," + languages);
+    }
+
+    private String languageText(User candidate) {
+        if (candidate == null) return "";
+        JsonNode sections = storedJson(candidate.getCvSections(), "sections du CV");
+        return firstText(sections, "languages", "language");
+    }
+
+    private boolean hasRows(String json) {
+        JsonNode rows = storedJson(json, "profil");
+        return rows.isArray() && !rows.isEmpty();
+    }
+
+    private JsonNode storedJson(String json, String label) {
+        if (json == null || json.isBlank()) return objectMapper.createObjectNode();
+        try {
+            return objectMapper.readTree(json);
+        } catch (Exception e) {
+            throw new IllegalStateException("Données de " + label + " invalides", e);
+        }
+    }
+
+    private String firstText(JsonNode node, String... names) {
+        for (String name : names) {
+            JsonNode value = node.path(name);
+            if (!value.isMissingNode() && !value.isNull() && !value.asText().isBlank()) return value.asText();
+        }
+        return "";
+    }
+
+    private String text(JsonNode node) {
+        return node == null || node.isNull() ? "" : node.asText("");
+    }
+
     private static final String[] RANK_LABEL = {"Sans expérience", "Junior", "Confirmé", "Senior", "Expert / Lead"};
 
-    private static Criterion experience(String candLevel, ExperienceLevel offerLevel) {
+    private static Criterion experience(int have, ExperienceLevel offerLevel) {
         String label = "Expérience";
         if (offerLevel == null) return new Criterion("EXPERIENCE", label, W_EXPERIENCE, false, null, 0, "Non précisé par l'offre", List.of(), List.of());
-        int need = offerLevel.ordinal(), have = candidateRank(candLevel);
-        if (have < 0) return new Criterion("EXPERIENCE", label, W_EXPERIENCE, true, UNKNOWN, 0,
-                "Niveau non renseigné dans le profil (offre : " + RANK_LABEL[need] + ")", List.of(), List.of());
+        int need = offerLevel.ordinal();
+        if (have < 0) return new Criterion("EXPERIENCE", label, W_EXPERIENCE, true, 0.0, 0,
+                "Profil incomplet : aucune expérience datée ou niveau renseigné (score de ce critère : 0).", List.of(), List.of());
         int diff = have - need;
         double ratio = diff == 0 ? 1.0 : diff == 1 ? 0.9 : diff >= 2 ? 0.6 : diff == -1 ? 0.5 : 0.1;
         String text = "Profil " + RANK_LABEL[have] + " · offre " + RANK_LABEL[need]
@@ -221,25 +369,17 @@ public class SkillMatchingService {
         return new Criterion("EXPERIENCE", label, W_EXPERIENCE, true, ratio, 0, text, List.of(), List.of());
     }
 
-    private static Criterion contract(String prefs, String offerContract) {
-        String label = "Type de contrat";
-        if (offerContract == null || offerContract.isBlank()) return new Criterion("CONTRACT", label, W_CONTRACT, false, null, 0, "Non précisé par l'offre", List.of(), List.of());
-        List<String> wanted = split(prefs);
-        if (wanted.isEmpty()) return new Criterion("CONTRACT", label, W_CONTRACT, true, UNKNOWN, 0, "Aucune préférence dans le profil (offre : " + offerContract + ")", List.of(), List.of());
-        String key = TextMatcher.compact(offerContract);
-        boolean offerInternship = ContractType.fromLabel(offerContract).map(ContractType::isInternship).orElse(false);
-        double ratio = 0;
-        for (String w : wanted) {
-            String k = TextMatcher.compact(w);
-            if (k.equals(key)) { ratio = 1.0; break; }
-            boolean wInternship = ContractType.fromLabel(w).map(ContractType::isInternship).orElse(false);
-            if (offerInternship && wInternship) ratio = Math.max(ratio, 0.8);
-            if (!offerInternship && k.equals("premieremploi") && (key.equals("cdi") || key.equals("cdd"))) ratio = Math.max(ratio, 0.8);
-        }
-        String text = ratio >= 1 ? offerContract + " fait partie des préférences du profil"
-                : ratio > 0 ? offerContract + " proche des préférences du profil (" + String.join(", ", wanted) + ")"
-                : offerContract + " hors des préférences du profil (" + String.join(", ", wanted) + ")";
-        return new Criterion("CONTRACT", label, W_CONTRACT, true, ratio, 0, text, List.of(), List.of());
+    private static Criterion education(int have, EducationLevel offerLevel) {
+        String label = "Formation";
+        if (offerLevel == null) return new Criterion("EDUCATION", label, W_EDUCATION, false, null, 0, "Non précisé par l'offre", List.of(), List.of());
+        int need = offerLevel.ordinal();
+        if (have < 0) return new Criterion("EDUCATION", label, W_EDUCATION, true, 0.0, 0,
+                "Profil incomplet : diplôme non renseigné ou non identifiable (score de ce critère : 0).", List.of(), List.of());
+        int diff = have - need;
+        double ratio = diff >= 0 ? 1.0 : diff == -1 ? 0.5 : 0.0;
+        return new Criterion("EDUCATION", label, W_EDUCATION, true, ratio, 0,
+                "Niveau d'études du profil : " + EducationLevel.values()[have].name()
+                        + " · minimum demandé : " + offerLevel.name(), List.of(), List.of());
     }
 
     private static WorkMode modeOf(String token) {
@@ -250,6 +390,7 @@ public class SkillMatchingService {
         return null;
     }
 
+    /** Condition affichée (poids 0) : n'entre pas dans le score. */
     private static Criterion location(String prefs, JobOffer offer) {
         String label = "Lieu et mode de travail";
         String loc = offer.getLocation() == null ? "" : offer.getLocation();
@@ -258,9 +399,9 @@ public class SkillMatchingService {
         String city = parts.length > 0 ? parts[0].trim() : "";
         if (mode == null) for (String p : parts) { WorkMode m = modeOf(p); if (m != null) { mode = m; break; } }
         if (modeOf(city) != null) { if (mode == null) mode = modeOf(city); city = ""; }
-        if (city.isBlank() && mode == null) return new Criterion("LOCATION", label, W_LOCATION, false, null, 0, "Non précisé par l'offre", List.of(), List.of());
+        if (city.isBlank() && mode == null) return new Criterion("LOCATION", label, 0, false, null, 0, "Non précisé par l'offre", List.of(), List.of());
         List<String> tokens = split(prefs);
-        if (tokens.isEmpty()) return new Criterion("LOCATION", label, W_LOCATION, true, UNKNOWN, 0, "Aucune préférence de lieu dans le profil", List.of(), List.of());
+        if (tokens.isEmpty()) return new Criterion("LOCATION", label, 0, true, 0.0, 0, "Aucun lieu ni mode de travail préféré dans le profil (condition non notée).", List.of(), List.of());
         java.util.EnumSet<WorkMode> modes = java.util.EnumSet.noneOf(WorkMode.class);
         List<String> cities = new ArrayList<>();
         for (String t : tokens) { WorkMode m = modeOf(t); if (m != null) modes.add(m); else cities.add(TextMatcher.compact(t)); }
@@ -277,10 +418,10 @@ public class SkillMatchingService {
             else if (cityOk) {
                 ratio = mode == WorkMode.ONSITE && !modes.isEmpty() && !modes.contains(WorkMode.ONSITE) ? 0.8 : 1.0;
                 why = ratio == 1 ? "ville dans les préférences du profil" : "ville dans les préférences du profil, mais 100 % sur site";
-            } else if (cities.isEmpty() || city.isBlank()) { ratio = UNKNOWN; why = "ville non comparable"; }
+            } else if (cities.isEmpty() || city.isBlank()) { ratio = 0; why = "lieu non comparable"; }
             else { ratio = 0.2; why = "ville hors des préférences du profil (mobilité à prévoir)"; }
         }
-        return new Criterion("LOCATION", label, W_LOCATION, true, ratio, 0, offerText + " : " + why, List.of(), List.of());
+        return new Criterion("LOCATION", label, 0, true, ratio, 0, offerText + " : " + why, List.of(), List.of());
     }
 
     private static final Map<WorkMode, String> MODE_LABEL = Map.of(WorkMode.ONSITE, "Sur site", WorkMode.HYBRID, "Hybride", WorkMode.REMOTE, "Télétravail");

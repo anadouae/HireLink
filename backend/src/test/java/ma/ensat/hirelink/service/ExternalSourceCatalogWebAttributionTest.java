@@ -12,7 +12,7 @@ class ExternalSourceCatalogWebAttributionTest {
     @Test
     void webSources_haveFriendlyLabelsAndHomes_withoutEnablingSync() {
         ExternalSourceCatalog catalog = new ExternalSourceCatalog(
-                false, true, false, false, false, false);
+                false, false, false, false, false, false);
 
         assertEquals("Remotive", catalog.labelOf("REMOTIVE"));
         assertEquals("https://remotive.com", catalog.homeOf("REMOTIVE"));
@@ -42,7 +42,7 @@ class ExternalSourceCatalogWebAttributionTest {
     @Test
     void remoteOkSyncFlag_enablesOnlyRemoteOkInEnabledList() {
         ExternalSourceCatalog catalog = new ExternalSourceCatalog(
-                true, true, false, false, false, false);
+                true, false, false, false, false, false);
         assertTrue(catalog.find("REMOTE_OK").enabled());
         assertTrue(catalog.enabled().stream().anyMatch(s -> s.code().equals("REMOTE_OK")));
         assertFalse(catalog.find("REMOTIVE").enabled());

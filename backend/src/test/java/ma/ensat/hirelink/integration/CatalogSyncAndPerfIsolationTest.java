@@ -23,6 +23,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.HttpEntity;
@@ -44,19 +45,18 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Recette pre-deploiement : sync incrementale catalogue + perf + Pour toi sans HTTP 400.
- * Schema isole hirelink_ext_phase03 uniquement.
+ * Schema temporaire HIRELINK_TEST_DB_EXT_PHASE03 uniquement.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         // Pipeline d'import conservé (désactivé par défaut) : ce test vérifie son comportement quand il est rétabli.
         "hirelink.catalog.include-imported=true",
-        "spring.datasource.url=jdbc:mysql://127.0.0.1:3306/hirelink_ext_phase03?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&connectTimeout=8000",
+        "spring.datasource.url=jdbc:mysql://127.0.0.1:3306/${HIRELINK_TEST_DB_EXT_PHASE03}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&connectTimeout=8000",
         "spring.datasource.username=root",
         "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "hirelink.seed.enabled=false",
         "hirelink.scheduling.enabled=false",
         "hirelink.external-jobs.startup-sync=false",
-        "hirelink.external-jobs.maroc.enabled=false",
         "hirelink.external-jobs.remoteok.enabled=false",
         "hirelink.external-jobs.greenhouse.enabled=false",
         "hirelink.external-jobs.lever.enabled=false",
@@ -64,7 +64,8 @@ import static org.junit.jupiter.api.Assertions.*;
         "hirelink.external-jobs.jooble.enabled=false",
         "hirelink.catalog.for-you-threshold=50",
         "hirelink.catalog.for-you-max-scan=200",
-        "hirelink.catalog.exclude-sources=MAROC_EMPLOI",
+        "hirelink.catalog.exclude-sources=SAMPLE_EXCLUDED",
+        "hirelink.web-search.enabled=false",
         "hirelink.jwt.secret=hirelink-phase3-audit-test-key-not-for-real-use-000000",
         "hirelink.security.bcrypt-strength=4",
         "hirelink.swagger.enabled=false"
@@ -81,6 +82,7 @@ class CatalogSyncAndPerfIsolationTest {
     @Autowired ExternalJobOfferRepository externalOffers;
     @Autowired ExternalJobImportService imports;
     @Autowired UserRepository users;
+    @Autowired JdbcTemplate jdbc;
     @Autowired SessionService sessions;
     @Autowired JwtService jwt;
     @Autowired PasswordEncoder encoder;
@@ -89,6 +91,8 @@ class CatalogSyncAndPerfIsolationTest {
     void clean() {
         listings.deleteAll();
         externalOffers.deleteAll();
+        jdbc.update("UPDATE applications SET pipeline_stage_id = NULL");
+        jdbc.update("DELETE FROM offer_pipeline_stages");
         jobOffers.deleteAll();
     }
 
@@ -247,10 +251,9 @@ class CatalogSyncAndPerfIsolationTest {
                 skills,
                 location,
                 contract,
-                7,
                 published,
                 null, null, null, null, null, null, null, null, null, null, null, null, null,
-                WorkMode.HYBRID, null, null, null, null, null, null
+                WorkMode.HYBRID, null, null, null, null, null, null, null
         );
     }
 

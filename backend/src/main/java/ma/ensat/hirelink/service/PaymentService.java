@@ -167,7 +167,7 @@ public class PaymentService {
         long invoiceId = longOf(body.get("invoiceId"));
         String scenario = String.valueOf(body.get("scenario") == null ? "" : body.get("scenario")).trim().toUpperCase();
         if (!"SUCCESS".equals(scenario) && !"FAILURE".equals(scenario)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Scénario de simulation inconnu.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Opération de paiement inconnue.");
         }
         String key = String.valueOf(body.get("idempotencyKey") == null ? "" : body.get("idempotencyKey")).trim();
         if (!key.matches("[A-Za-z0-9_-]{8,80}")) {
@@ -189,11 +189,11 @@ public class PaymentService {
         if (body.get("amountTtc") != null && Math.abs(doubleOf(body.get("amountTtc")) - invoice.getAmountTtc()) > 0.001) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Le montant est fixé par la facture.");
         }
-        if ("ANNULEE".equals(invoice.canonicalStatus()) || "AVOIR".equals(invoice.getStatus())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Une facture annulée ne peut pas être payée.");
-        }
         if ("PAYEE".equals(invoice.canonicalStatus()) || transactions.existsByInvoiceIdAndStatus(invoice.getId(), PaymentTransaction.Status.SUCCEEDED)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette facture est déjà payée.");
+        }
+        if (!invoice.payable()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette facture n'est pas payable.");
         }
         PaymentProvider.Outcome outcome = provider.charge(invoice, scenario);
         PaymentTransaction tx = new PaymentTransaction();

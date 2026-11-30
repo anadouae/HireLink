@@ -10,8 +10,8 @@
   const $ = (id) => document.getElementById(id);
   const esc = RC.esc;
   const ico = (n) => (global.HLIcons ? HLIcons.svg(n) : "");
-  const CLOSED = ["REJECTED", "WITHDRAWN", "HIRED"];
-  const KIND_FR = { HR: "Entretien RH", TECHNICAL: "Entretien technique", MANAGER: "Avec le manager", CASE: "Étude de cas", TEAM: "Rencontre d’équipe", FINAL: "Entretien final" };
+  const CLOSED = ["REJECTED", "WITHDRAWN"];
+  const KIND_FR = { HR: "Entretien RH", TECHNICAL: "Test technique", MANAGER: "Avec le manager", CASE: "Étude de cas", TEAM: "Rencontre d’équipe", FINAL: "Entretien final" };
   let apps = [];
   let offers = [];
   let pace = null;
@@ -73,7 +73,7 @@
     const root = $("inbox-list");
     if (!ready.apps) return;
     const q = (($("rc-search") || {}).value || "").trim();
-    const open = apps.filter((a) => !CLOSED.includes(a.status) && a.status !== "OFFER");
+    const open = apps.filter((a) => !CLOSED.includes(a.status));
     const matched = HireLinkSearch.rank(open, q, [
       { get: (a) => a.candidateName, weight: 3 }, { get: (a) => a.jobTitle, weight: 2 }, { get: (a) => RC.STATUS_FR[a.status], weight: 1 },
     ]);
@@ -117,7 +117,7 @@
         (i && prev ? "<em>" + Math.round((reached / total) * 100) + " % des dossiers vont au moins jusque-là</em>" : "<em>&nbsp;</em>") + "</a>";
     }).join("");
     $("chart-bars").querySelectorAll("i[data-w]").forEach((n) => n.style.setProperty("--w", n.dataset.w + "%"));
-    const open = apps.filter((a) => !CLOSED.includes(a.status) && a.status !== "OFFER").length;
+    const open = apps.filter((a) => !CLOSED.includes(a.status)).length;
     $("conversion").textContent = open ? RC.plural(open, "dossier") + " ouvert" + (open > 1 ? "s" : "") + " · cliquez une étape pour l’ouvrir dans le pipeline" : "Aucun dossier ouvert pour l’instant";
   }
 

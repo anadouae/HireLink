@@ -47,6 +47,13 @@ public class CatalogListing {
     @Column(name = "source_code", nullable = false, length = 40)
     private String sourceCode;
 
+    /**
+     * Identifiant chez la source externe ({@code external_job_offers.external_id}).
+     * Sert à fusionner cache importé et recherche Web live (clé source + id).
+     */
+    @Column(name = "source_job_id", length = 160)
+    private String sourceJobId;
+
     @Column(name = "board_key", length = 80)
     private String boardKey;
 
@@ -74,6 +81,27 @@ public class CatalogListing {
 
     @Column(name = "work_mode", length = 24)
     private String workMode;
+
+    @Column(name = "opportunity_type", nullable = false, length = 24)
+    private String opportunityType = "JOB";
+
+    @Column(name = "geography_scope", nullable = false, length = 24)
+    private String geographyScope = "UNKNOWN";
+
+    @Column(name = "remote_eligibility", nullable = false, length = 24)
+    private String remoteEligibility = "NOT_APPLICABLE";
+
+    @Column(name = "application_deadline")
+    private java.time.LocalDate applicationDeadline;
+
+    @Column(name = "source_attribution", length = 200)
+    private String sourceAttribution;
+
+    @Column(name = "source_license", length = 40)
+    private String sourceLicense;
+
+    @Column(name = "source_license_url", length = 500)
+    private String sourceLicenseUrl;
 
     /** Plafond / plancher de rémunération (MAD) pour filtres serveur. */
     @Column(name = "salary_min")
@@ -131,6 +159,8 @@ public class CatalogListing {
     public void setPublicId(String publicId) { this.publicId = publicId; }
     public String getSourceCode() { return sourceCode; }
     public void setSourceCode(String sourceCode) { this.sourceCode = sourceCode; }
+    public String getSourceJobId() { return sourceJobId; }
+    public void setSourceJobId(String sourceJobId) { this.sourceJobId = sourceJobId; }
     public String getBoardKey() { return boardKey; }
     public void setBoardKey(String boardKey) { this.boardKey = boardKey; }
     public String getTitle() { return title; }
@@ -149,6 +179,20 @@ public class CatalogListing {
     public void setContractLabel(String contractLabel) { this.contractLabel = contractLabel; }
     public String getWorkMode() { return workMode; }
     public void setWorkMode(String workMode) { this.workMode = workMode; }
+    public String getOpportunityType() { return opportunityType; }
+    public void setOpportunityType(String opportunityType) { this.opportunityType = opportunityType; }
+    public String getGeographyScope() { return geographyScope; }
+    public void setGeographyScope(String geographyScope) { this.geographyScope = geographyScope; }
+    public String getRemoteEligibility() { return remoteEligibility; }
+    public void setRemoteEligibility(String remoteEligibility) { this.remoteEligibility = remoteEligibility; }
+    public java.time.LocalDate getApplicationDeadline() { return applicationDeadline; }
+    public void setApplicationDeadline(java.time.LocalDate applicationDeadline) { this.applicationDeadline = applicationDeadline; }
+    public String getSourceAttribution() { return sourceAttribution; }
+    public void setSourceAttribution(String sourceAttribution) { this.sourceAttribution = sourceAttribution; }
+    public String getSourceLicense() { return sourceLicense; }
+    public void setSourceLicense(String sourceLicense) { this.sourceLicense = sourceLicense; }
+    public String getSourceLicenseUrl() { return sourceLicenseUrl; }
+    public void setSourceLicenseUrl(String sourceLicenseUrl) { this.sourceLicenseUrl = sourceLicenseUrl; }
     public Integer getSalaryMin() { return salaryMin; }
     public void setSalaryMin(Integer salaryMin) { this.salaryMin = salaryMin; }
     public Integer getSalaryMax() { return salaryMax; }

@@ -9,10 +9,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class DatabaseTargetGuardTest {
 
     @Test
-    void allowsDefaultTestDatabase() {
+    void allowsTemporaryTestDatabase() {
         MockEnvironment environment = new MockEnvironment()
                 .withProperty("spring.datasource.url",
-                        "jdbc:mysql://127.0.0.1:3306/hirelink_test?useSSL=false");
+                        "jdbc:mysql://127.0.0.1:3306/hirelink_ci_tmp_abcdef123456_main?useSSL=false");
 
         assertDoesNotThrow(() -> DatabaseTargetGuard.validate(environment));
     }
@@ -38,7 +38,8 @@ class DatabaseTargetGuardTest {
     @Test
     void realdbProfileRejectsOtherDatabasesAndAutomaticCreation() {
         MockEnvironment wrongDatabase = new MockEnvironment()
-                .withProperty("spring.datasource.url", "jdbc:mysql://127.0.0.1:3306/hirelink_test")
+                .withProperty("spring.datasource.url",
+                        "jdbc:mysql://127.0.0.1:3306/hirelink_ci_tmp_abcdef123456_main")
                 .withProperty("hirelink.realdb.confirmation", DatabaseTargetGuard.REALDB_CONFIRMATION);
         wrongDatabase.setActiveProfiles("realdb");
 

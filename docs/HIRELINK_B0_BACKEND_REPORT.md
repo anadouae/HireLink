@@ -1,5 +1,7 @@
 # HireLink — B0 backend : alignement `/external-offers`
 
+
+Note : source de démonstration retirée. Les mentions historiques ci-dessous décrivent un état antérieur.
 **Date :** 2026-11-15
 **Statut :** **PASS (isolé)** — code + tests + smoke port `18083`
 **Déploiement 8081 :** **NON effectué** (en attente d’autorisation)

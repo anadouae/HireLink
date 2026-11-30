@@ -39,12 +39,11 @@ export async function injectSession(page: Page, auth: {
   fullName?: string;
   planTier?: string;
 }) {
-  await page.addInitScript((a) => {
-    (window as unknown as { HIRELINK_API_BASE?: string }).HIRELINK_API_BASE =
-      "http://127.0.0.1:18081/api/v1";
-  }, auth);
+  await page.addInitScript((apiBase) => {
+    (window as unknown as { HIRELINK_API_BASE?: string }).HIRELINK_API_BASE = apiBase;
+  }, API);
   await page.goto("/auth.html");
-  await page.evaluate((a) => {
+  await page.evaluate(({ auth: a, apiBase }) => {
     localStorage.setItem("hirelink.token", a.accessToken);
     localStorage.setItem(
       "hirelink.session",
@@ -59,11 +58,12 @@ export async function injectSession(page: Page, auth: {
       })
     );
     try {
-      sessionStorage.setItem("hirelink.api", "http://127.0.0.1:18081/api/v1");
+      sessionStorage.setItem("hirelink.api", apiBase);
+      localStorage.setItem("hirelink.api", apiBase);
     } catch {
       /* ignore */
     }
-  }, auth);
+  }, { auth, apiBase: API });
 }
 
 export async function expectNoDemoLeak(page: Page) {
@@ -72,5 +72,8 @@ export async function expectNoDemoLeak(page: Page) {
       || localStorage.getItem("hirelink.api")
       || "";
   });
-  expect(apiBase).not.toContain(":8081");
+  // When HL_API points at the demo (8081), that host is expected; otherwise forbid demo leak.
+  if (!API.includes(":8081")) {
+    expect(apiBase).not.toContain(":8081");
+  }
 }

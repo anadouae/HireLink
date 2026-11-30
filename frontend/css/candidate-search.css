@@ -236,6 +236,8 @@
   font-weight: 600;
 }
 .cs-meta .cs-compat.is-mid { background: color-mix(in srgb, #c4a574 30%, transparent); }
+.cs-meta .cs-compat.is-good { background: color-mix(in srgb, var(--brand, #7a2032) 8%, transparent); color: var(--brand, #7a2032); }
+.cs-meta .cs-compat.is-low { background: color-mix(in srgb, #a23a3a 10%, transparent); color: #7d2c2c; }
 .cs-meta .cs-compat.is-high { background: color-mix(in srgb, var(--brand, #7a2032) 14%, transparent); color: var(--brand, #7a2032); }
 @media (max-width: 1100px) {
   .cs-filters-main { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }

@@ -34,6 +34,11 @@ public class JobOffer {
     @JoinColumn(name = "organization_id")
     private Organization organization;
 
+    /** Département interne (T07) — nullable pour les offres sans département. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "department_id")
+    private OrganizationDepartment department;
+
     /** Candidatures liées à cette offre (@OneToMany). */
     @OneToMany(mappedBy = "jobOffer", cascade = CascadeType.ALL, orphanRemoval = false)
     private List<Application> applications = new ArrayList<>();
@@ -67,14 +72,10 @@ public class JobOffer {
     @Column(name = "contract_type", length = 60)
     private String contractType;
 
-    /** Délai d'engagement de réponse en jours (règle métier HireLink). */
-    @Column(name = "response_sla_days", nullable = false)
-    private int responseSlaDays = 7;
-
     @Column(nullable = false)
     private boolean published = false;
 
-    /** Suspendue après signalements communautaires (≥ 3). */
+    /** Offre retirée de la vitrine par un administrateur. */
     @Column(nullable = false)
     private boolean suspended = false;
 
@@ -183,6 +184,9 @@ public class JobOffer {
     public Organization getOrganization() { return organization; }
     public void setOrganization(Organization organization) { this.organization = organization; }
 
+    public OrganizationDepartment getDepartment() { return department; }
+    public void setDepartment(OrganizationDepartment department) { this.department = department; }
+
     public String getTitle() { return title; }
     public void setTitle(String title) { this.title = title; }
 
@@ -197,9 +201,6 @@ public class JobOffer {
 
     public String getContractType() { return contractType; }
     public void setContractType(String contractType) { this.contractType = contractType; }
-
-    public int getResponseSlaDays() { return responseSlaDays; }
-    public void setResponseSlaDays(int responseSlaDays) { this.responseSlaDays = responseSlaDays; }
 
     public boolean isPublished() { return published; }
     public void setPublished(boolean published) { this.published = published; }

@@ -17,7 +17,6 @@ jobs:
         image: mysql:8.0
         env:
           MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
-          MYSQL_DATABASE: hirelink_test
         ports:
           - 3306:3306
         options: >-
@@ -37,13 +36,51 @@ jobs:
           cache: maven
       - name: Compile
         run: mvn -B -DskipTests package
-      - name: JUnit (hirelink_test)
-        env:
-          HIRELINK_TEST_DB_HOST: 127.0.0.1
-          HIRELINK_TEST_DB_PORT: "3306"
-          HIRELINK_TEST_DB_USER: root
-          HIRELINK_TEST_DB_PASSWORD: ""
-        run: mvn -B test
+      - name: JUnit (schemas temporaires)
+        run: |
+          set -euo pipefail
+          suffix="${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_${RANDOM}"
+          export HIRELINK_TEST_DB_HOST=127.0.0.1
+          export HIRELINK_TEST_DB_PORT=3306
+          export HIRELINK_TEST_DB_USER=root
+          export HIRELINK_TEST_DB_PASSWORD=
+          export HIRELINK_TEST_DB_MAIN="hirelink_ci_tmp_${suffix}_main"
+          export HIRELINK_TEST_DB_FORYOU_NOHIDE="hirelink_ci_tmp_${suffix}_foryou_nohide"
+          export HIRELINK_TEST_DB_FORYOU_PARITY="hirelink_ci_tmp_${suffix}_foryou_parity"
+          export HIRELINK_TEST_DB_HLONLY="hirelink_ci_tmp_${suffix}_hlonly"
+          export HIRELINK_TEST_DB_EXT_PERF="hirelink_ci_tmp_${suffix}_ext_perf"
+          export HIRELINK_TEST_DB_EXT_PHASE03="hirelink_ci_tmp_${suffix}_ext_phase03"
+          export HIRELINK_TEST_DB_SMART_SEARCH="hirelink_ci_tmp_${suffix}_smart_search"
+          export HIRELINK_TEST_DB_WEB_OFFERS="hirelink_ci_tmp_${suffix}_web_offers"
+          export HIRELINK_TEST_DB_B0_BACKEND="hirelink_ci_tmp_${suffix}_b0_backend"
+          export HIRELINK_TEST_DB_PHASE02="hirelink_ci_tmp_${suffix}_phase02"
+          export HIRELINK_TEST_DB_JOOBLE_WEB="hirelink_ci_tmp_${suffix}_jooble_web"
+          databases=(
+            "$HIRELINK_TEST_DB_MAIN"
+            "$HIRELINK_TEST_DB_FORYOU_NOHIDE"
+            "$HIRELINK_TEST_DB_FORYOU_PARITY"
+            "$HIRELINK_TEST_DB_HLONLY"
+            "$HIRELINK_TEST_DB_EXT_PERF"
+            "$HIRELINK_TEST_DB_EXT_PHASE03"
+            "$HIRELINK_TEST_DB_SMART_SEARCH"
+            "$HIRELINK_TEST_DB_WEB_OFFERS"
+            "$HIRELINK_TEST_DB_B0_BACKEND"
+            "$HIRELINK_TEST_DB_PHASE02"
+            "$HIRELINK_TEST_DB_JOOBLE_WEB"
+          )
+          created=()
+          cleanup() {
+            for db in "${created[@]}"; do
+              mysql -h127.0.0.1 -uroot -e "DROP DATABASE \`$db\`"
+            done
+          }
+          trap cleanup EXIT
+          for db in "${databases[@]}"; do
+            [[ "$db" =~ ^hirelink_ci_tmp_[a-zA-Z0-9_]+$ ]] || exit 2
+            mysql -h127.0.0.1 -uroot -e "CREATE DATABASE \`$db\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+            created+=("$db")
+          done
+          mvn -B test
       - name: Upload surefire reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -62,7 +99,6 @@ jobs:
         image: mysql:8.0
         env:
           MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
-          MYSQL_DATABASE: hirelink_ci_newman
         ports:
           - 3306:3306
         options: >-
@@ -97,11 +133,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p ../postman/reports
+          db="hirelink_ci_tmp_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}_newman"
+          [[ "$db" =~ ^hirelink_ci_tmp_[a-zA-Z0-9_]+$ ]] || exit 2
+          mysql -h127.0.0.1 -uroot -e "CREATE DATABASE \`$db\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+          echo "HL_NEWMAN_DB=$db" >> "$GITHUB_ENV"
           JAR=$(ls target/hirelink-*.jar | grep -v '\.original$' | head -n1)
           echo "JAR=$JAR"
           nohup java -jar "$JAR" \
             --server.port=18082 \
-            --spring.datasource.url='jdbc:mysql://127.0.0.1:3306/hirelink_ci_newman?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8' \
+            --spring.datasource.url="jdbc:mysql://127.0.0.1:3306/${db}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8" \
             --spring.datasource.username=root \
             --spring.datasource.password= \
             --spring.jpa.hibernate.ddl-auto=update \
@@ -153,6 +193,10 @@ jobs:
             kill "$(cat postman/reports/backend-ci.pid)" || true
           fi
           pkill -f 'hirelink-.*\.jar' || true
+          if [ -n "${HL_NEWMAN_DB:-}" ]; then
+            [[ "$HL_NEWMAN_DB" =~ ^hirelink_ci_tmp_[a-zA-Z0-9_]+$ ]] || exit 2
+            mysql -h127.0.0.1 -uroot -e "DROP DATABASE \`$HL_NEWMAN_DB\`"
+          fi
 
   e2e-playwright:
     name: Playwright E2E (nécessite services)

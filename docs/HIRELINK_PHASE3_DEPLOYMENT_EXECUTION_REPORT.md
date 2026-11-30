@@ -1,5 +1,7 @@
 # HireLink — Rapport d'exécution bascule Phases 1–3
 
+
+Note : source de démonstration retirée. Les mentions historiques ci-dessous décrivent un état antérieur.
 **Date :** 2026-11-14  
 **Autorisation :** bascule contrôlée démo locale (message utilisateur)  
 **Référence :** `docs/HIRELINK_PHASE3_DEPLOYMENT_READINESS.md`  

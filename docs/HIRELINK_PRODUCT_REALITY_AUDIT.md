@@ -1,5 +1,7 @@
 # HireLink — Complete Functional and Business Logic Audit
 
+
+Note : source de démonstration retirée. Les mentions historiques ci-dessous décrivent un état antérieur.
 **Scope:** Read-only inspection of the HireLink codebase at `C:\Users\daurinia\Desktop\HireLink`  
 **Date:** 2026-11-12  
 **Method:** Source review of backend services/controllers/entities, frontend journeys, configuration, and unit/integration tests. No application code changes, no DB writes, no demo restart, no browser mutation tests.  
@@ -35,7 +37,7 @@ Critical honesty points:
 - **External Maroc jobs** currently come from a **classpath partner sample feed**, with **homepage-level URLs** (`rekrute.com/`, `emploi.ma/`), not live authorized scrapes of exact offer pages.
 - **Remote OK** is integrated as a real public JSON API client but **disabled by default** and filtered out of the public list when disabled.
 - **Matching is not AI.** Optional `/ai/match-explain` narrates skill gaps via LLM and *does* consume credits.
-- **CV “OCR”** extracts PDF text layers / TXT; images and scanned PDFs have **no OCR engine**.
+- **CV documents** accept text-based PDFs and DOCX files; images and scanned PDFs are rejected.
 
 **Bottom line for positioning:** HireLink can win as a **transparent Morocco-focused matching + ATS companion**, not as a LinkedIn/Indeed replacement or a payment-grade marketplace.
 
@@ -66,7 +68,7 @@ Critical honesty points:
 | External jobs | `ExternalJobController` | `/api/v1/external-offers` |
 | Admin externals | `ExternalJobAdminController` | `/api/v1/admin/external-offers` |
 | Catalog / places | `CatalogSuggestController` | `/api/v1/catalog` |
-| OCR / CV text | `OcrController` | `/api/v1/ocr` |
+| CV document reading | `CvDocumentController` | `/api/v1/cv/read` |
 | Notifications | `NotificationController` | `/api/v1/notifications` |
 | Admin | `AdminController` | `/api/v1/admin` |
 | Scorecards (retired writes) | `ScorecardController` | `/api/v1` (409 on mutate) |
@@ -102,11 +104,11 @@ Critical honesty points:
 
 | Capability | Status | Evidence |
 |---|---|---|
-| Upload CV (PDF/TXT/image) | **IMPLEMENTED AND VERIFIED** | `OcrService.extract`, `FileSignature` |
-| PDF text-layer extraction | **IMPLEMENTED AND VERIFIED** | PDFBox `PDFTextStripper` |
-| True OCR (scanned PDF / images) | **NOT IMPLEMENTED** | Explicit note: “Aucun moteur OCR n'est installé” |
-| Section / experience heuristic parse | **IMPLEMENTED AND VERIFIED** | `CvSectionParser` via `OcrService.analyze` |
-| Suggested skills from text | **IMPLEMENTED AND VERIFIED** | `OcrResult.suggestedSkills` |
+| Upload CV (text PDF / DOCX) | **IMPLEMENTED** | `CvStorage`, `FileSignature` |
+| Text extraction from PDF / DOCX | **IMPLEMENTED** | `CvDocumentService`, PDFBox `PDFTextStripper`, secure DOCX XML reader |
+| Scanned PDF / image CV | **REJECTED** | `CvDocumentService` requires selectable text |
+| Section / experience heuristic parse | **IMPLEMENTED** | `CvSectionParser` via `CvDocumentService` |
+| Suggested skills from document text | **IMPLEMENTED** | `CvDocumentService.ReadResult.suggestedSkills` |
 | AI CV summary | **PARTIALLY IMPLEMENTED** | `POST /api/v1/ai/cv-summary` — LLM with local text fallback; credits reserved; local fallback releases/zeros paid credit semantics via settle rules |
 | AI coach on CV | **IMPLEMENTED BUT NOT TESTED** | `POST /api/v1/ai/coach` (candidate-only) |
 
@@ -587,7 +589,7 @@ Avoid UVPs that the code cannot defend: “official Rekrute integration”, “live OM
 | External multi-source | `ExternalSourceCatalog`, `ExternalJobSyncFacade` |
 | Maroc sample homepage URLs | `feeds/maroc-emploi-partenaires.v1.json` |
 | Remote OK off by default | `application.properties` `remoteok.enabled=false` |
-| No OCR engine | `OcrService` notes |
+| Scanned/image CV rejection | `CvDocumentService` text validation |
 | Interview kit local questions | `AiAssistController.interviewKit` + `AiCreditService.interviewKit` |
 | Language check free | `AiAssistController.languageCheck` (no reserve) |
 | External absence hide 7d | `ExternalJobImportService.ABSENCE_BEFORE_HIDE` |

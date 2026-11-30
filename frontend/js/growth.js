@@ -9,7 +9,7 @@
 
   const FALLBACK = {
     candidate: {
-      title: "Performance · 39 MAD / mois",
+      title: "Performance · 49 MAD / mois",
       subtitle: "40 crédits IA par mois pour le CV et les entretiens",
       bullets: [
         "40 crédits IA / mois (1 action = 1 crédit)",

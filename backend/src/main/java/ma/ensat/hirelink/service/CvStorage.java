@@ -21,10 +21,7 @@ public class CvStorage {
         Files.createDirectories(root);
     }
 
-    /**
-     * Enregistre un CV. Le type est déterminé par le contenu (PDF, PNG, JPEG, WEBP, texte) ; le nom sur le disque est
-     * un UUID généré par le serveur avec l'extension déduite du contenu : le nom envoyé par le client n'est jamais utilisé.
-     */
+    /** Enregistre uniquement un PDF avec texte sélectionnable ou un DOCX non vide. */
     public String save(String folder, String originalName, byte[] bytes) throws IOException {
         if (bytes == null || bytes.length == 0) {
             throw new IllegalArgumentException("Fichier vide");
@@ -33,8 +30,37 @@ public class CvStorage {
             throw new IllegalArgumentException("CV trop lourd (8 Mo maximum)");
         }
         FileSignature.Kind kind = FileSignature.detect(bytes);
-        if (kind == null || kind == FileSignature.GIF) {
-            throw new IllegalArgumentException("Format de CV non accepté : PDF, PNG, JPG, WEBP ou texte (.txt).");
+        CvDocumentService.rejectUnlessPdfOrDocx(kind, originalName);
+        if (kind == FileSignature.PDF && !CvDocumentService.hasReadablePdfText(bytes)) {
+            throw new IllegalArgumentException(
+                    "PDF refuse : aucun texte extractible (PDF scanne ou image integree). Utilisez un PDF texte ou un DOCX.");
+        }
+        if (kind == FileSignature.DOCX && !CvDocumentService.hasReadableDocxText(bytes)) {
+            throw new IllegalArgumentException("DOCX refuse : document vide ou sans texte lisible.");
+        }
+        if (!folder.matches("[a-z]{3,16}")) throw new IllegalArgumentException("Dossier invalide");
+        String relative = folder + "/" + UUID.randomUUID() + "." + kind.ext();
+        Path dest = resolve(relative);
+        Files.createDirectories(dest.getParent());
+        Files.write(dest, bytes);
+        return relative;
+    }
+
+    /**
+     * Pièce privée hors CV (justificatif ou photo d'expert) : format reconnu par son contenu, taille plafonnée,
+     * même dossier protégé que les CV (jamais servi publiquement).
+     */
+    public String saveDocument(String folder, byte[] bytes, java.util.Set<FileSignature.Kind> allowed, int maxBytes,
+                               String label) throws IOException {
+        if (bytes == null || bytes.length == 0) {
+            throw new IllegalArgumentException("Fichier vide");
+        }
+        if (bytes.length > maxBytes) {
+            throw new IllegalArgumentException(label + " trop lourd (" + (maxBytes / 1_000_000) + " Mo maximum)");
+        }
+        FileSignature.Kind kind = FileSignature.detect(bytes);
+        if (kind == null || !allowed.contains(kind)) {
+            throw new IllegalArgumentException(label + " : format non accepté");
         }
         if (!folder.matches("[a-z]{3,16}")) throw new IllegalArgumentException("Dossier invalide");
         String relative = folder + "/" + UUID.randomUUID() + "." + kind.ext();

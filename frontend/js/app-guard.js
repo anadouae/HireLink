@@ -14,7 +14,7 @@
       return;
     }
     if (want !== "ANY" && session.role !== want) {
-      location.replace(base + (session.role === "ADMINISTRATEUR" ? "app/admin.html" : session.role === "RECRUTEUR" ? "app/recruiter.html" : "app/candidate-dashboard.html"));
+      location.replace(base + (session.role === "ADMINISTRATEUR" ? "app/admin.html" : session.role === "RECRUTEUR" ? "app/recruiter.html" : session.role === "FORMATEUR" ? "app/trainer.html" : "app/candidate-dashboard.html"));
       return;
     }
     if (session.mustSetPassword && localStorage.getItem("hirelink.pw.skip") !== "1") {

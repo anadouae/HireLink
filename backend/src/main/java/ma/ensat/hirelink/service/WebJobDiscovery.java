@@ -30,22 +30,24 @@ public interface WebJobDiscovery {
             Integer salaryMax,
             String salaryCurrency,
             /** Période annoncée par la source (YEAR, MONTH, WEEK, DAY, HOUR) ; null = non précisée. */
-            String salaryPeriod) {
+            String salaryPeriod,
+            /** Identifiant chez la source (fusion cache MySQL ↔ live). null = inconnu. */
+            String sourceJobId) {
 
-        /** Annonce sans date ni rémunération connues. */
+        /** Annonce sans date ni rémunération ni id source connus. */
         public DiscoveredJob(String title, String companyName, String location, String city, String countryCode,
                              String contractType, String workMode, String skills, String description,
                              String originUrl, String applyUrl, String sourceCode, String sourceLabel,
                              String sourceHome) {
             this(title, companyName, location, city, countryCode, contractType, workMode, skills, description,
-                    originUrl, applyUrl, sourceCode, sourceLabel, sourceHome, null, null, null, null, null);
+                    originUrl, applyUrl, sourceCode, sourceLabel, sourceHome, null, null, null, null, null, null);
         }
 
         /** Copie avec un autre libellé de contrat (libellé français normalisé, ou null = non précisé). */
         public DiscoveredJob withContractType(String contract) {
             return new DiscoveredJob(title, companyName, location, city, countryCode, contract, workMode, skills,
                     description, originUrl, applyUrl, sourceCode, sourceLabel, sourceHome, publishedAt, salaryMin,
-                    salaryMax, salaryCurrency, salaryPeriod);
+                    salaryMax, salaryCurrency, salaryPeriod, sourceJobId);
         }
 
         /** Copie avec date de publication et rémunération (valeurs nulles = inconnues). */
@@ -62,7 +64,16 @@ public interface WebJobDiscovery {
                     ? null : currency.trim().toUpperCase(java.util.Locale.ROOT);
             String per = (lo == null && hi == null) ? null : ma.ensat.hirelink.service.web.WebJobFields.period(period);
             return new DiscoveredJob(title, companyName, location, city, countryCode, contractType, workMode, skills,
-                    description, originUrl, applyUrl, sourceCode, sourceLabel, sourceHome, published, lo, hi, cur, per);
+                    description, originUrl, applyUrl, sourceCode, sourceLabel, sourceHome, published, lo, hi, cur, per,
+                    sourceJobId);
+        }
+
+        /** Identifiant stable chez la source pour fusionner cache importé et résultat live. */
+        public DiscoveredJob withSourceJobId(String id) {
+            String clean = id == null || id.isBlank() ? null : id.trim();
+            return new DiscoveredJob(title, companyName, location, city, countryCode, contractType, workMode, skills,
+                    description, originUrl, applyUrl, sourceCode, sourceLabel, sourceHome, publishedAt, salaryMin,
+                    salaryMax, salaryCurrency, salaryPeriod, clean);
         }
     }
 

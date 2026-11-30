@@ -158,6 +158,7 @@
     paintIceFromOrg(o);
     $("co-skel").hidden = true;
     $("co-body").hidden = false;
+    loadDepartments();
   }
 
   function loadOrg() {
@@ -167,7 +168,89 @@
     });
   }
 
+  async function loadDepartments() {
+    const box = $("dept-list");
+    const addBtn = $("dept-add");
+    const input = $("dept-name");
+    if (!box) return;
+    const owner = canGovern();
+    if (addBtn) addBtn.hidden = !owner;
+    if (input) input.disabled = !owner;
+    try {
+      const rows = await HireLinkAPI.api("/organizations/mine/departments");
+      box.replaceChildren();
+      if (!rows || !rows.length) {
+        box.innerHTML = '<p class="muted" style="margin:0;font-size:var(--text-sm)">Aucun département pour l’instant.</p>';
+        return;
+      }
+      rows.forEach((d) => {
+        const row = document.createElement("div");
+        row.className = "hq-member";
+        row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.45rem 0;border-bottom:1px solid var(--line)";
+        row.innerHTML = "<strong></strong>" + (owner
+          ? '<span class="rc-row" style="gap:.35rem"><button type="button" class="btn btn-ghost btn-sm js-dept-ren">Renommer</button><button type="button" class="btn btn-ghost btn-sm js-dept-del">Retirer</button></span>'
+          : "");
+        row.querySelector("strong").textContent = d.name;
+        const ren = row.querySelector(".js-dept-ren");
+        const del = row.querySelector(".js-dept-del");
+        if (ren) ren.onclick = async () => {
+          const renamed = await HireLink.openModal({
+            title: "Renommer le département",
+            confirmLabel: "Enregistrer",
+            bodyHtml: "<div class='rc-form'><div class='rc-field is-full'><label for='dept-ren'>Nom</label>" +
+              "<input id='dept-ren' maxlength='120' value='" + esc(d.name) + "' /></div></div>"
+          });
+          if (!renamed) return;
+          const name = (document.getElementById("dept-ren").value || "").trim();
+          if (!name) return;
+          try {
+            await HireLinkAPI.api("/organizations/mine/departments/" + d.id, { method: "PUT", body: { name } });
+            RC.toast("Département", "Renommé", "ok");
+            loadDepartments();
+          } catch (err) { RC.toast("Département", err.message, "danger"); }
+        };
+        if (del) del.onclick = async () => {
+          const sure = window.Mascotte && Mascotte.confirm
+            ? await Mascotte.confirm({
+                title: "Retirer le département ?",
+                description: "« " + d.name + " » — les offres associées resteront sans département.",
+                confirmLabel: "Retirer",
+                danger: true
+              })
+            : await HireLink.openModal({
+                title: "Retirer le département ?",
+                description: "« " + d.name + " » — les offres associées resteront sans département.",
+                confirmLabel: "Retirer"
+              });
+          if (!sure) return;
+          try {
+            await HireLinkAPI.api("/organizations/mine/departments/" + d.id, { method: "DELETE" });
+            RC.toast("Département", "Retiré", "ok");
+            loadDepartments();
+          } catch (err) { RC.toast("Département", err.message, "danger"); }
+        };
+        box.appendChild(row);
+      });
+    } catch (err) {
+      box.innerHTML = '<p class="muted">' + esc(err.message || "Impossible de charger les départements") + "</p>";
+    }
+  }
+
+  if ($("dept-add")) {
+    $("dept-add").addEventListener("click", async () => {
+      const name = (($("dept-name") || {}).value || "").trim();
+      if (!name) return;
+      try {
+        await HireLinkAPI.api("/organizations/mine/departments", { method: "POST", body: { name } });
+        $("dept-name").value = "";
+        RC.toast("Département", "Ajouté", "ok");
+        loadDepartments();
+      } catch (err) { RC.toast("Département", err.message, "danger"); }
+    });
+  }
+
   let members = [];
+  let departments = [];
   let newMemberId = null;
   const ROLE_CLS = { OWNER: "r-owner", RECRUTEUR: "r-rec", HIRING_MANAGER: "r-hm" };
   /** Seuls deux rôles s'attribuent ici : celui de créateur se transfère, il ne se choisit pas. */
@@ -212,6 +295,17 @@
   const activeOnly = (l) => seatOnly(l).filter((m) => !m.suspended);
   const statusLine = (m) => (m.suspended ? "En pause · " : "") + esc(m.roleLabel || RC.ROLE_FR[m.orgRole] || m.orgRole);
 
+  function deptField(m) {
+    if (!departments.length && !m.departmentName && !canGovern()) return "";
+    if (!canGovern()) {
+      return m.departmentName ? '<span class="hq-role">Département : ' + esc(m.departmentName) + "</span>" : "";
+    }
+    const opts = ['<option value="">Aucun département</option>'].concat(
+      departments.map((d) => '<option value="' + d.id + '"' + (String(m.departmentId) === String(d.id) ? " selected" : "") + ">" + esc(d.name) + "</option>")
+    );
+    return '<label class="hq-role">Département <select data-dept="' + m.userId + '" aria-label="Département de ' + esc(m.fullName || m.email) + '">' + opts.join("") + "</select></label>";
+  }
+
   function paintMembers(list) {
     const box = $("members-list");
     const order = ["OWNER", "RECRUTEUR", "HIRING_MANAGER"];
@@ -226,7 +320,7 @@
         const me = String(m.userId) === String(session.userId);
         return '<article class="hq-desk ' + (ROLE_CLS[m.orgRole] || "") + (String(m.userId) === String(newMemberId) ? " is-new" : "") + '" style="--i:' + i + '" data-focus="member:' + m.userId + '">' +
           '<span class="hq-ava">' + esc(RC.initials(name)) + '<i class="hq-presence" title="Membre actif"></i></span>' +
-          '<div class="hq-desk-txt"><strong>' + esc(name) + (me ? " <em>(vous)</em>" : "") + "</strong><span>" + esc(m.email) + '</span><span class="hq-role ' + (ROLE_CLS[m.orgRole] || "") + '">' + esc(m.roleLabel || RC.ROLE_FR[m.orgRole] || m.orgRole) + "</span></div>" +
+          '<div class="hq-desk-txt"><strong>' + esc(name) + (me ? " <em>(vous)</em>" : "") + "</strong><span>" + esc(m.email) + '</span><span class="hq-role ' + (ROLE_CLS[m.orgRole] || "") + '">' + esc(m.roleLabel || RC.ROLE_FR[m.orgRole] || m.orgRole) + "</span>" + deptField(m) + "</div>" +
           memberActions(m, me) +
           "</article>";
       }).join("") + "</div></div>").join("") +
@@ -289,6 +383,7 @@
   function loadMembers() {
     const box = $("members-list");
     RC.skeleton(box, 3, 52);
+    HireLinkAPI.api("/organizations/mine/departments").then((rows) => { departments = Array.isArray(rows) ? rows : []; }).catch(() => { departments = []; });
     HireLinkAPI.api("/organizations/mine/members").then((list) => {
       members = list;
       $("members-count").textContent = activeOnly(list).length;
@@ -364,6 +459,22 @@
   });
 
   $("members-list").addEventListener("change", async (e) => {
+    const deptSel = e.target.closest("[data-dept]");
+    if (deptSel && canGovern()) {
+      const previous = deptSel.getAttribute("data-prev") || deptSel.value;
+      deptSel.setAttribute("data-prev", deptSel.value);
+      try {
+        const departmentId = deptSel.value ? Number(deptSel.value) : null;
+        await HireLinkAPI.api("/organizations/mine/members/" + deptSel.getAttribute("data-dept") + "/department", { method: "PATCH", body: { departmentId } });
+        RC.toast("Équipe", "Département mis à jour.", "ok");
+        RC.cacheClear("members");
+        loadMembers();
+      } catch (err) {
+        deptSel.value = previous;
+        RC.toast("Équipe", err.message, "danger");
+      }
+      return;
+    }
     const sel = e.target.closest("[data-role]");
     if (!sel || !canGovern()) return;
     const previous = sel.value;

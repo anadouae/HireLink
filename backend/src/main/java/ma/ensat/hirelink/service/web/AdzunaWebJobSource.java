@@ -80,10 +80,14 @@ public class AdzunaWebJobSource implements WebJobSource {
         String q = query == null ? "" : query.trim();
         String cacheKey = "ADZUNA|" + country + "|" + q.toLowerCase(Locale.ROOT) + "|"
                 + (location == null ? "" : location);
-        List<DiscoveredJob> cached = cache.get(cacheKey);
-        if (cached != null) {
-            return cached.size() <= limit ? cached : cached.subList(0, limit);
-        }
+        List<DiscoveredJob> cached = cache.getOrLoad(cacheKey, cacheTtlSec,
+                () -> loadRemote(query, countryCode, location, limit));
+        return cached.size() <= limit ? cached : cached.subList(0, limit);
+    }
+
+    private List<DiscoveredJob> loadRemote(String query, String countryCode, String location, int limit) {
+        String country = mapCountry(countryCode);
+        String q = query == null ? "" : query.trim();
         try {
             StringBuilder url = new StringBuilder(apiBase).append('/').append(country).append("/search/1")
                     .append("?app_id=").append(URLEncoder.encode(appId, StandardCharsets.UTF_8))
@@ -106,6 +110,7 @@ public class AdzunaWebJobSource implements WebJobSource {
                 String loc = n.path("location").path("display_name").asText(null);
                 String inferred = geo.inferCountryCode(loc);
                 if (inferred == null) inferred = country.toUpperCase(Locale.ROOT);
+                String sourceJobId = n.hasNonNull("id") ? n.get("id").asText() : null;
                 DiscoveredJob job = new DiscoveredJob(
                         title,
                         company == null || company.isBlank() ? "Entreprise (via Adzuna)" : company,
@@ -122,13 +127,13 @@ public class AdzunaWebJobSource implements WebJobSource {
                         label(),
                         homeUrl()).withDetails(WebJobFields.date(n.get("created")),
                         WebJobFields.amount(n.get("salary_min")), WebJobFields.amount(n.get("salary_max")),
-                        currencyOf(country));
+                        currencyOf(country))
+                        .withSourceJobId(sourceJobId);
                 if (!geo.matches(job, countryCode, location)) continue;
                 out.add(job);
                 if (out.size() >= Math.max(limit, 20)) break;
             }
-            cache.put(cacheKey, out, cacheTtlSec);
-            return out.size() <= limit ? out : out.subList(0, limit);
+            return out;
         } catch (Exception e) {
             throw new IllegalStateException("Adzuna indisponible : " + e.getMessage(), e);
         }

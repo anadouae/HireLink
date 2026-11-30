@@ -808,14 +808,14 @@ package "backend/ src/main/java/ma/ensat/hirelink" {
     [AuthController, MeController,\\nAccountController] as CAuth
     [JobOfferController,\\nApplicationController,\\nOfferReportController,\\nScorecardController] as CRecruteur
     [OrganizationController,\\nBillingController,\\nCompanyFollowController] as COrg
-    [AiAssistController, OcrController,\\nSkillController, MediaController] as CAi
+    [AiAssistController, CvDocumentController,\\nSkillController, MediaController] as CAi
     [AdminController,\\nAdminEmailController,\\nCatalogSuggestController,\\nCatalogPrivacyController,\\nRefusalReasonController,\\nNotificationController,\\nHealthController] as CAdmin
   }
   package "service (52)" {
     [AuthService, SessionService,\\nOtpService, PasswordResetService,\\nCaptchaService, TotpService,\\nWebAuthnService, GoogleTokenService] as SAuth
     [JobOfferService, ApplicationService,\\nInterviewService, ScorecardService,\\nRefusalReasonService, ResponsivenessService] as SRecruteur
     [OrganizationService,\\nOrganizationInvitationService,\\nCompanyVerificationService (ICE),\\nCompanyFollowService,\\nBillingCatalogService,\\nRetentionService] as SOrg
-    [HttpLlmProvider, LocalLlmProvider,\\nAiCreditService, LanguageCheckService,\\nSkillMatchingService, OcrService] as SAi
+    [HttpLlmProvider, LocalLlmProvider,\\nAiCreditService, LanguageCheckService,\\nSkillMatchingService, CvDocumentService] as SAi
     [NotificationService, EventNotifier,\\nMailService, EmailTemplates,\\nInterviewReminderService,\\nSlaMonitorService, AuditService] as STransverse
   }
   package "repository (25 Spring Data JPA)" as Repo
@@ -978,7 +978,7 @@ rectangle "Couche données" #DCFCE7 {
 }
 rectangle "Capacités externes" #FCE7F3 {
   [IA : Gemini · Groq · Mistral\\nHttpLlmProvider, fallback LocalLlmProvider] as AI
-  [OCR : analyse de CV\\nOcrService] as OCR
+  [Lecture CV PDF texte / DOCX\\nCvDocumentService] as CVREAD
   [OAuth : GoogleTokenService] as GOOG
   [WebAuthn : passkeys] as WA
   [SMTP (désactivable\\npar --spring.mail.host=)] as MAILX
@@ -1001,7 +1001,7 @@ DTO2 --> JPA
 JPA --> HB
 HB --> MDB
 SB --> AI
-SB --> OCR
+SB --> CVREAD
 SB --> GOOG
 SB --> WA
 SB --> MAILX

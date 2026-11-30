@@ -31,6 +31,7 @@ public class OrganizationController {
     private final ma.ensat.hirelink.service.JobOfferService jobOfferService;
     private final ma.ensat.hirelink.service.CompanyFollowService companyFollowService;
     private final ma.ensat.hirelink.service.PlanPolicyService planPolicyService;
+    private final ma.ensat.hirelink.service.OrganizationDepartmentService departmentService;
 
     public OrganizationController(
             OrganizationService organizationService,
@@ -41,7 +42,8 @@ public class OrganizationController {
             ma.ensat.hirelink.service.OrganizationInvitationService organizationInvitationService,
             ma.ensat.hirelink.service.JobOfferService jobOfferService,
             ma.ensat.hirelink.service.CompanyFollowService companyFollowService,
-            ma.ensat.hirelink.service.PlanPolicyService planPolicyService
+            ma.ensat.hirelink.service.PlanPolicyService planPolicyService,
+            ma.ensat.hirelink.service.OrganizationDepartmentService departmentService
     ) {
         this.organizationService = organizationService;
         this.companyVerificationService = companyVerificationService;
@@ -52,6 +54,7 @@ public class OrganizationController {
         this.jobOfferService = jobOfferService;
         this.companyFollowService = companyFollowService;
         this.planPolicyService = planPolicyService;
+        this.departmentService = departmentService;
     }
 
     public record InviteRequest(@jakarta.validation.constraints.Size(max = 254) String email, @jakarta.validation.constraints.Size(max = 30) String orgRole) {}
@@ -136,9 +139,56 @@ public class OrganizationController {
             row.put("pending", waiting);
             row.put("suspended", !m.isActive() && !waiting);
             row.put("canAct", m.getOrgRole() != OrgRole.OWNER && !m.getUser().getId().equals(user.getId()));
+            row.put("departmentId", m.getDepartment() == null ? null : m.getDepartment().getId());
+            row.put("departmentName", m.getDepartment() == null ? null : m.getDepartment().getName());
             out.add(row);
         }
         return out;
+    }
+
+    public record MemberDepartmentRequest(Long departmentId) {}
+
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @PatchMapping("/mine/members/{userId}/department")
+    public Map<String, Object> assignMemberDepartment(@AuthenticationPrincipal User user,
+                                                      @PathVariable Long userId,
+                                                      @RequestBody(required = false) MemberDepartmentRequest body) {
+        Long departmentId = body == null ? null : body.departmentId();
+        Membership m = organizationService.assignMemberDepartment(user, userId, departmentId);
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("userId", m.getUser().getId());
+        row.put("departmentId", m.getDepartment() == null ? null : m.getDepartment().getId());
+        row.put("departmentName", m.getDepartment() == null ? null : m.getDepartment().getName());
+        return row;
+    }
+
+    public record DepartmentRequest(@jakarta.validation.constraints.Size(max = 80) String name) {}
+
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @GetMapping("/mine/departments")
+    public List<Map<String, Object>> departments(@AuthenticationPrincipal User user) {
+        return departmentService.listMine(user);
+    }
+
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @PostMapping("/mine/departments")
+    public Map<String, Object> createDepartment(@AuthenticationPrincipal User user,
+                                                @RequestBody DepartmentRequest body) {
+        return departmentService.create(user, body == null ? null : body.name());
+    }
+
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @PutMapping("/mine/departments/{id}")
+    public Map<String, Object> renameDepartment(@AuthenticationPrincipal User user,
+                                                @PathVariable Long id,
+                                                @RequestBody DepartmentRequest body) {
+        return departmentService.rename(user, id, body == null ? null : body.name());
+    }
+
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @DeleteMapping("/mine/departments/{id}")
+    public Map<String, Object> deleteDepartment(@AuthenticationPrincipal User user, @PathVariable Long id) {
+        return departmentService.deactivate(user, id);
     }
 
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
@@ -372,6 +422,8 @@ public class OrganizationController {
         // Un total, jamais des identités : les abonnés d'une entreprise restent anonymes.
         m.put("followerCount", companyFollowService.count(org.getId()));
         m.put("myRole", me.getOrgRole().name());
+        m.put("myDepartmentId", me.getDepartment() == null ? null : me.getDepartment().getId());
+        m.put("myDepartmentName", me.getDepartment() == null ? null : me.getDepartment().getName());
         m.put("website", org.getWebsite() == null ? "" : org.getWebsite());
         m.put("logoUrl", org.getLogoUrl() == null ? "" : org.getLogoUrl());
         m.put("sector", org.getSector() == null ? "" : org.getSector());

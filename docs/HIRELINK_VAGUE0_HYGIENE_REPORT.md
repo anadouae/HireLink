@@ -1,5 +1,7 @@
 # HireLink — Rapport Vague 0 (Hygiène démo)
 
+
+Note : source de démonstration retirée. Les mentions historiques ci-dessous décrivent un état antérieur.
 **Date :** 2026-11-14  
 **Autorisation :** Vague 0 uniquement  
 **Hors périmètre respecté :** pas de redémarrage `8081`/`5500`, pas de commit/push, pas d'activation Jooble/ATS/RemoteOK, pas de suppression métier.

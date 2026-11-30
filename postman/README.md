@@ -57,7 +57,7 @@ chmod +x postman/scripts/run-newman.sh
 ```
 
 Job CI : `api-newman` dans `.github/workflows/ci.yml`
-(MySQL `hirelink_ci_newman` + JAR seed sur port **18082**, après `backend-junit`).
+(schéma `hirelink_ci_tmp_*` créé pour le job et supprimé après Newman; backend seed sur **18082**).
 
 Rapports : `postman/reports/newman-*.json` (gitignorés).
 

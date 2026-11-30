@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https: http://localhost:8081 http://127.0.0.1:8081 http://localhost:18081 http://127.0.0.1:18081 http://localhost:18082 http://127.0.0.1:18082 http://localhost:8095 http://127.0.0.1:8095; connect-src 'self' http://localhost:8081 http://127.0.0.1:8081 http://localhost:18081 http://127.0.0.1:18081 http://localhost:18082 http://127.0.0.1:18082 http://localhost:8095 http://127.0.0.1:8095 https://accounts.google.com; frame-src https://accounts.google.com blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Espace expert — HireLink</title>
+  <meta name="robots" content="noindex" />
+  <link rel="icon" type="image/png" href="../assets/logo-hirelink-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/tokens.css?v=20261103a" />
+  <link rel="stylesheet" href="../css/design-system.css?v=20261106b" />
+  <link rel="stylesheet" href="../css/app.css?v=20261105l" />
+  <link rel="stylesheet" href="../css/components.css?v=20261104h" />
+  <link rel="stylesheet" href="../css/shell.css?v=20261105c" />
+  <link rel="stylesheet" href="../css/premium.css?v=20261107b" />
+  <link rel="stylesheet" href="../css/trainer.css?v=20261130c" />
+  <script data-role="FORMATEUR" src="../js/app-guard.js?v=20261129f"></script>
+  <script src="../js/theme.js?v=20261101r"></script>
+</head>
+<body class="rc" data-role="FORMATEUR" data-active="requests">
+  <div class="rc-app">
+    <aside class="rc-sidebar" id="rc-sidebar" aria-label="Menu principal"></aside>
+    <div class="rc-main">
+      <header class="rc-topbar" id="rc-topbar"></header>
+      <main class="rc-content" id="rc-content">
+        <section class="tr-hero" aria-labelledby="tr-title">
+          <div>
+            <p class="rc-eyebrow">Espace expert</p>
+            <h1 id="tr-title">Demandes</h1>
+            <p class="tr-lead" id="tr-lead">Les candidats qui vous sont confiés. Acceptez une demande pour ouvrir la messagerie et le planning.</p>
+          </div>
+          <div class="tr-tools">
+            <label class="tr-pack">Pack <select id="tr-pack"><option value="">Tous mes packs</option></select></label>
+            <button type="button" class="btn btn-soft btn-sm" id="tr-refresh">Actualiser</button>
+          </div>
+        </section>
+
+        <div class="tr-verify" id="tr-verify" role="status" hidden></div>
+
+        <section class="tr-view" id="view-demandes" aria-label="Demandes">
+          <div class="tr-filters" role="tablist" aria-label="Filtrer les demandes">
+            <button type="button" class="is-on" data-st="all">Toutes</button>
+            <button type="button" data-st="NEW">À accepter</button>
+            <button type="button" data-st="CONFIRMED">À planifier</button>
+            <button type="button" data-st="SCHEDULED">Réservées</button>
+            <button type="button" data-st="COMPLETED">Terminées</button>
+          </div>
+          <div id="tr-list" class="tr-list" aria-live="polite"></div>
+        </section>
+
+        <section class="tr-view" id="view-planning" aria-label="Planning" hidden>
+          <form class="tr-card tr-slotform" id="tr-slot-form">
+            <h2>Ajouter un créneau</h2>
+            <p class="tr-hint">Heure du Maroc. Les candidats indiquent leurs disponibilités, puis réservent un de vos créneaux libres.</p>
+            <div class="tr-form">
+              <label>Date <input type="date" name="day" required /></label>
+              <label>Début <input type="time" name="start" required step="900" /></label>
+              <label>Fin <input type="time" name="end" required step="900" /></label>
+              <button type="submit" class="btn btn-primary">Ajouter</button>
+            </div>
+          </form>
+          <div id="tr-slots" class="tr-list" aria-live="polite"></div>
+        </section>
+
+        <section class="tr-view" id="view-messages" aria-label="Messagerie" hidden>
+          <div class="tr-chat">
+            <nav class="tr-threads" id="tr-threads" aria-label="Conversations"></nav>
+            <div class="tr-thread" id="tr-thread">
+              <div class="tr-empty">Choisissez une conversation.</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="tr-view" id="view-paiements" aria-label="Paiements" hidden>
+          <div class="tr-kpis" id="tr-kpis"></div>
+          <div id="tr-earnings" class="tr-list" aria-live="polite"></div>
+        </section>
+
+        <section class="tr-view" id="view-avis" aria-label="Avis" hidden>
+          <div id="tr-ratings" aria-live="polite"></div>
+        </section>
+
+        <section class="tr-view" id="view-profil" aria-label="Profil" hidden>
+          <div id="tr-profile" aria-live="polite"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+  <script src="../js/api.js?v=20261130c"></script>
+  <script src="../js/ui.js?v=20261105i"></script>
+  <script src="../js/app-shell.js?v=20261130c"></script>
+  <script src="../js/trainer.js?v=20261130c"></script>
+</body>
+</html>

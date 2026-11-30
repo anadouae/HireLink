@@ -5,6 +5,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Map;
 
 /**
  * Client HTTP partagé pour sources Web publiques (timeouts courts, User-Agent explicite).
@@ -14,11 +15,11 @@ import java.time.Duration;
 public final class WebJobHttp {
 
     /** Connexion TCP/TLS. */
-    static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(2);
-    /** Réponse complète d'une source (GET JSON / RSS). */
-    static final Duration READ_TIMEOUT = Duration.ofMillis(3500);
+    static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
+    /** Réponse complète d'une source (GET JSON / RSS) — Remotive peut dépasser 200 Ko. */
+    static final Duration READ_TIMEOUT = Duration.ofSeconds(8);
     /** Repli Tavily/Serper (désactivé par défaut). */
-    static final Duration POST_TIMEOUT = Duration.ofSeconds(5);
+    static final Duration POST_TIMEOUT = Duration.ofSeconds(8);
 
     private static final HttpClient CLIENT = HttpClient.newBuilder()
             .connectTimeout(CONNECT_TIMEOUT)
@@ -33,12 +34,17 @@ public final class WebJobHttp {
 
     /** POST JSON (Tavily / Serper fallback) — timeout court, pas de secrets dans l'URL. */
     public static String postJson(String url, String jsonBody) throws Exception {
-        HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+        return postJson(url, jsonBody, Map.of());
+    }
+
+    public static String postJson(String url, String jsonBody, Map<String, String> headers) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url))
                 .timeout(POST_TIMEOUT)
                 .header("Accept", "application/json")
                 .header("Content-Type", "application/json")
-                .header("User-Agent", "HireLink/1.0 (job-discovery; educational; +https://hirelink.local)")
-                .POST(HttpRequest.BodyPublishers.ofString(jsonBody == null ? "{}" : jsonBody))
+                .header("User-Agent", "HireLink/1.0 (job-discovery; educational; +https://hirelink.local)");
+        if (headers != null) headers.forEach(request::header);
+        HttpRequest req = request.POST(HttpRequest.BodyPublishers.ofString(jsonBody == null ? "{}" : jsonBody))
                 .build();
         return read(req, url);
     }

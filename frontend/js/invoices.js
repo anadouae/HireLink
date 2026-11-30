@@ -6,7 +6,7 @@
   function money(n) {
     return Number(n || 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " MAD";
   }
-  const LABEL = { NON_PAYEE: "Non payée", PAYEE: "Payée", ANNULEE: "Annulée", AVOIR: "Avoir historique" };
+  const LABEL = { NON_PAYEE: "Non payée", PAYEE: "Payée", EMISE: "Non payée", REGLEE: "Payée", OFFERTE: "Payée" };
 
   async function pdf(id, mode) {
     const res = await HireLinkAPI.authFetch("/billing/invoices/" + id + "/pdf");

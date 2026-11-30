@@ -1,5 +1,7 @@
 # HireLink — rapport de finalisation (2026-11-15)
 
+
+Note : source de démonstration retirée. Les mentions historiques ci-dessous décrivent un état antérieur.
 **Verdict : application NON déclarée entièrement terminée.**
 Cause bloquante live : JVM 8081 (PID 17008) en **classloader corrompu** (`NoClassDefFoundError: EntityUpdateAction`) → paiement 500 et d’autres écritures Hibernate.
 Le **code** paiement + B2/D2/D5/F5/B0 + filtres match + entretiens FE est **corrigé et prouvé en isolation** ; déploiement 8081 **non exécuté** (autorisation requise).

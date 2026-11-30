@@ -16,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.HttpEntity;
@@ -42,18 +43,17 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Perf multi-volumes sur hirelink_ext_phase03 uniquement.
+ * Perf multi-volumes sur le schema temporaire HIRELINK_TEST_DB_EXT_PHASE03.
  * Ne touche jamais hirelink / 8081.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "spring.datasource.url=jdbc:mysql://127.0.0.1:3306/hirelink_ext_perf?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&connectTimeout=8000",
+        "spring.datasource.url=jdbc:mysql://127.0.0.1:3306/${HIRELINK_TEST_DB_EXT_PERF}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&connectTimeout=8000",
         "spring.datasource.username=root",
         "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "hirelink.seed.enabled=false",
         "hirelink.scheduling.enabled=false",
         "hirelink.external-jobs.startup-sync=false",
-        "hirelink.external-jobs.maroc.enabled=false",
         "hirelink.external-jobs.remoteok.enabled=false",
         "hirelink.external-jobs.greenhouse.enabled=false",
         "hirelink.external-jobs.lever.enabled=false",
@@ -61,7 +61,7 @@ import static org.junit.jupiter.api.Assertions.*;
         "hirelink.external-jobs.jooble.enabled=false",
         "hirelink.catalog.for-you-threshold=50",
         "hirelink.catalog.for-you-max-scan=2000",
-        "hirelink.catalog.exclude-sources=MAROC_EMPLOI",
+        "hirelink.catalog.exclude-sources=SAMPLE_EXCLUDED",
         "hirelink.jwt.secret=hirelink-perf-multi-volume-key-not-for-real-use-00000",
         "hirelink.security.bcrypt-strength=4",
         "hirelink.swagger.enabled=false"
@@ -74,6 +74,7 @@ class CatalogPerfMultiVolumeIsolationTest {
     @Autowired CatalogListingRepository listings;
     @Autowired JobOfferRepository jobOffers;
     @Autowired UserRepository users;
+    @Autowired JdbcTemplate jdbc;
     @Autowired SessionService sessions;
     @Autowired JwtService jwt;
     @Autowired PasswordEncoder encoder;
@@ -81,6 +82,8 @@ class CatalogPerfMultiVolumeIsolationTest {
     @BeforeEach
     void clean() {
         listings.deleteAll();
+        jdbc.update("UPDATE applications SET pipeline_stage_id = NULL");
+        jdbc.update("DELETE FROM offer_pipeline_stages");
         jobOffers.deleteAll();
     }
 
@@ -100,7 +103,9 @@ class CatalogPerfMultiVolumeIsolationTest {
 
         for (int n : volumes) {
             listings.deleteAll();
-            jobOffers.deleteAll();
+            jdbc.update("UPDATE applications SET pipeline_stage_id = NULL");
+        jdbc.update("DELETE FROM offer_pipeline_stages");
+        jobOffers.deleteAll();
             seed(recruiter, n);
 
             long t0 = System.nanoTime();
@@ -147,7 +152,9 @@ class CatalogPerfMultiVolumeIsolationTest {
         long maxHeapMb = mem.getHeapMemoryUsage().getMax() / (1024 * 1024);
         if (maxHeapMb >= 900) {
             listings.deleteAll();
-            jobOffers.deleteAll();
+            jdbc.update("UPDATE applications SET pipeline_stage_id = NULL");
+        jdbc.update("DELETE FROM offer_pipeline_stages");
+        jobOffers.deleteAll();
             int n = 25000;
             seed(recruiter, n);
             long t0 = System.nanoTime();

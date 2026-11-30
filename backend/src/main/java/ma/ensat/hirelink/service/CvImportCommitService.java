@@ -13,7 +13,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.sql.PreparedStatement;
+import java.sql.Statement;
 import java.util.Map;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
 
 /**
  * Commits the CV file, extracted sections, profile choices and career data as one unit.
@@ -22,9 +26,39 @@ import java.util.Map;
 public class CvImportCommitService {
 
     private static final int MAX_ITEMS = 100;
+    /** Aligné sur le plafond des sections candidature (~8 ko). */
+    static final int MAX_SECTIONS_JSON_CHARS = 8_000;
+    private static final java.util.Set<String> EXPERIENCE_LEVELS = java.util.Set.of(
+            "Stagiaire", "Junior", "Confirmé", "Senior", "Lead", "Manager");
+    private static final java.util.Set<String> WORK_MODES = java.util.Set.of(
+            "Sur site", "Hybride", "Télétravail");
+    private static final java.util.Set<String> GENDERS = java.util.Set.of("Femme", "Homme");
+    private static final java.util.regex.Pattern PHONE_PATTERN = java.util.regex.Pattern.compile(
+            "^[+0-9][0-9\\s().\\-]{6,38}[0-9]$");
+    private static final java.util.Map<String, Integer> PROFILE_FIELD_LIMITS = java.util.Map.ofEntries(
+            java.util.Map.entry("firstName", 80),
+            java.util.Map.entry("lastName", 80),
+            java.util.Map.entry("phone", 40),
+            java.util.Map.entry("city", 80),
+            java.util.Map.entry("country", 80),
+            java.util.Map.entry("jobTitle", 120),
+            java.util.Map.entry("companyPresentation", 800),
+            java.util.Map.entry("availability", 40),
+            java.util.Map.entry("workMode", 40),
+            java.util.Map.entry("skills", 500),
+            java.util.Map.entry("soughtRoles", 400),
+            java.util.Map.entry("preferredLocations", 300),
+            java.util.Map.entry("preferredContracts", 120),
+            java.util.Map.entry("experienceLevel", 40),
+            java.util.Map.entry("nationality", 80),
+            java.util.Map.entry("gender", 24),
+            java.util.Map.entry("school", 160),
+            java.util.Map.entry("educationDomain", 120)
+    );
     private final UserRepository users;
     private final CandidateCareerService careerService;
     private final CvStorage cvStorage;
+    private final CandidateCvLibraryService cvLibrary;
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -32,11 +66,13 @@ public class CvImportCommitService {
             UserRepository users,
             CandidateCareerService careerService,
             CvStorage cvStorage,
+            CandidateCvLibraryService cvLibrary,
             JdbcTemplate jdbc
     ) {
         this.users = users;
         this.careerService = careerService;
         this.cvStorage = cvStorage;
+        this.cvLibrary = cvLibrary;
         this.jdbc = jdbc;
     }
 
@@ -49,17 +85,25 @@ public class CvImportCommitService {
         JsonNode sections = root.path("sections");
         JsonNode items = root.path("items");
         validateItems(items);
-        String sectionsJson = sections.isObject() ? sections.toString() : null;
+        validateProfile(profile);
+        String sectionsJson = normalizeSections(sections);
 
         String newStorage = null;
         try {
             ObjectNode snapshot = snapshot(user);
-            jdbc.update("""
-                    INSERT INTO profile_versions (user_id, reason, snapshot_json, expires_at)
-                    VALUES (?, 'CV_IMPORT', ?, DATE_ADD(CURRENT_TIMESTAMP(6), INTERVAL 30 DAY))
-                    """, user.getId(), snapshot.toString());
+            KeyHolder versionKey = new GeneratedKeyHolder();
+            jdbc.update(connection -> {
+                PreparedStatement statement = connection.prepareStatement("""
+                    INSERT INTO profile_versions (user_id, reason, snapshot_json, created_at, expires_at)
+                    VALUES (?, 'CV_IMPORT', ?, CURRENT_TIMESTAMP(6), DATE_ADD(CURRENT_TIMESTAMP(6), INTERVAL 7 DAY))
+                    """, Statement.RETURN_GENERATED_KEYS);
+                statement.setLong(1, user.getId());
+                statement.setString(2, snapshot.toString());
+                return statement;
+            }, versionKey);
 
             if (file != null && !file.isEmpty()) {
+                cvLibrary.retainCurrentProfileCv(user);
                 newStorage = cvStorage.save("profiles", file.getOriginalFilename(), file.getBytes());
                 user.setCvStorageName(newStorage);
                 user.setCvFileName(FileSignature.safeName(file.getOriginalFilename()));
@@ -75,14 +119,21 @@ public class CvImportCommitService {
                     && user.getSoughtRoles() != null && !user.getSoughtRoles().isBlank();
             user.setProfileComplete(complete);
             users.save(user);
+            cvLibrary.syncPrimaryFromUser(user);
             replaceItems(user, root.path("draftId"), items);
-            return Map.of("saved", true, "profileVersionCreated", true);
+            return Map.of(
+                    "saved", true,
+                    "profileVersionCreated", true,
+                    "profileVersionId", versionKey.getKey().longValue()
+            );
         } catch (ResponseStatusException e) {
             deleteNewFile(newStorage);
             throw e;
         } catch (Exception e) {
             deleteNewFile(newStorage);
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Enregistrement unique du CV impossible");
+            String detail = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Enregistrement unique du CV impossible (" + detail + ")");
         }
     }
 
@@ -123,7 +174,13 @@ public class CvImportCommitService {
     }
 
     private void set(java.util.function.Consumer<String> setter, JsonNode node, String key) {
-        if (node.has(key) && !node.get(key).isNull()) setter.accept(node.get(key).asText("").trim());
+        if (!node.has(key) || node.get(key).isNull()) return;
+        String value = node.get(key).asText("").trim();
+        Integer maxLength = PROFILE_FIELD_LIMITS.get(key);
+        if (maxLength != null && value.codePointCount(0, value.length()) > maxLength) {
+            value = value.substring(0, value.offsetByCodePoints(0, maxLength));
+        }
+        setter.accept(value);
     }
 
     private void replaceItems(User user, JsonNode draftId, JsonNode items) {
@@ -167,6 +224,64 @@ public class CvImportCommitService {
         }
     }
 
+    private void validateProfile(JsonNode profile) {
+        if (!profile.isObject()) return;
+        PROFILE_FIELD_LIMITS.forEach((field, maxLength) -> {
+            JsonNode value = profile.get(field);
+            if (value == null || value.isNull()) return;
+            String text = value.asText("");
+            if (text.codePointCount(0, text.length()) > maxLength) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Le champ de profil « " + field + " » dépasse " + maxLength + " caractères.");
+            }
+        });
+        requireAllowed(profile, "experienceLevel", EXPERIENCE_LEVELS, true);
+        requireAllowed(profile, "workMode", WORK_MODES, true);
+        requireAllowed(profile, "gender", GENDERS, true);
+        if (profile.has("phone") && !profile.get("phone").isNull()) {
+            String phone = profile.get("phone").asText("").trim();
+            if (!phone.isBlank() && !PHONE_PATTERN.matcher(phone).matches()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Numéro de téléphone invalide");
+            }
+        }
+    }
+
+    private static void requireAllowed(JsonNode profile, String field, java.util.Set<String> allowed, boolean blankOk) {
+        if (!profile.has(field) || profile.get(field).isNull()) return;
+        String value = profile.get(field).asText("").trim();
+        if (value.isBlank()) {
+            if (!blankOk) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Valeur invalide pour « " + field + " »");
+            }
+            return;
+        }
+        if (!allowed.contains(value)) {
+            String folded = value.toLowerCase(java.util.Locale.ROOT)
+                    .replace('\u00e9', 'e').replace('\u00e8', 'e').replace('\u00ea', 'e');
+            if ("experienceLevel".equals(field) && "confirme".equals(folded) && profile instanceof ObjectNode obj) {
+                obj.put(field, "Confirm\u00e9");
+                return;
+            }
+            if ("workMode".equals(field) && (folded.contains("tele") || folded.contains("remote"))
+                    && profile instanceof ObjectNode obj) {
+                obj.put(field, "T\u00e9l\u00e9travail");
+                return;
+            }
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Valeur non autorisée pour « " + field + " »");
+        }
+    }
+
+    private String normalizeSections(JsonNode sections) {
+        if (sections == null || !sections.isObject()) return null;
+        String json = sections.toString();
+        if (json.length() > MAX_SECTIONS_JSON_CHARS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Sections CV trop volumineuses (" + MAX_SECTIONS_JSON_CHARS + " caractères maximum).");
+        }
+        return json;
+    }
+
     private String state(JsonNode item) {
         String value = text(item, "status", "DETECTED").toUpperCase();
         return "VERIFY".equals(value) ? "VERIFY" : value;
@@ -184,10 +299,10 @@ public class CvImportCommitService {
 
     private ObjectNode snapshot(User user) {
         ObjectNode out = mapper.createObjectNode();
+        out.put("snapshotVersion", 2);
         out.put("firstName", user.getFirstName());
         out.put("lastName", user.getLastName());
         out.put("fullName", user.getFullName());
-        out.put("email", user.getEmail());
         out.put("phone", user.getPhone());
         out.put("city", user.getCity());
         out.put("country", user.getCountry());
@@ -196,6 +311,7 @@ public class CvImportCommitService {
         out.put("availability", user.getAvailability());
         out.put("nationality", user.getNationality());
         out.put("jobTitle", user.getJobTitle());
+        out.put("companyPresentation", user.getCompanyPresentation());
         out.put("skills", user.getSkills());
         out.put("soughtRoles", user.getSoughtRoles());
         out.put("preferredLocations", user.getPreferredLocations());
@@ -206,9 +322,11 @@ public class CvImportCommitService {
         if (user.getGraduationYear() != null) out.put("graduationYear", user.getGraduationYear());
         out.put("workMode", user.getWorkMode());
         out.put("cvFileName", user.getCvFileName());
+        out.put("cvStorageName", user.getCvStorageName());
         out.put("cvSections", user.getCvSections());
         out.put("profileExperiences", user.getProfileExperiences());
         out.put("profileEducations", user.getProfileEducations());
+        out.put("profileComplete", user.isProfileComplete());
         return out;
     }
 

@@ -17,7 +17,7 @@
 
   function statusBadgeClass(st) {
     if (st === "REJECTED" || st === "WITHDRAWN") return "badge-danger";
-    if (st === "INTERVIEW" || st === "OFFER" || st === "HIRED") return "badge-ok"; // OFFER/HIRED = données legacy
+    if (st === "INTERVIEW") return "badge-ok";
     if (st === "SHORTLISTED") return "badge-rose";
     if (st === "SCREENING") return "badge-info";
     return "badge-chrome";
@@ -174,9 +174,8 @@
       if (step === "SUBMITTED") return "done";
       return "todo";
     }
-    // Anciens dossiers Offre / Embauché : tout le parcours jusqu’à Entretien est considéré terminé.
     const effective =
-      status === "OFFER" || status === "HIRED" ? "INTERVIEW" : status;
+      status === "OFFER" || status === "HIRED" ? "INTERVIEW" : status;  /* statuts retirés, lecture défensive */
     const idx = PIPELINE.indexOf(effective);
     const sIdx = PIPELINE.indexOf(step);
     if (sIdx < 0 || idx < 0) return "todo";
@@ -278,16 +277,35 @@
 
   async function paintDetail(app) {
     setText(el("d-title"), app.jobTitle || "Candidature");
+    const cvLabel = app.cvFileName
+      ? ("CV envoyé : " + app.cvFileName)
+      : (app.cvSource === "UPLOAD" ? "CV joint" : app.cvSource === "LIBRARY" ? "CV bibliothèque" : "Profil HireLink");
     setText(
       el("d-sub"),
-      (app.cvSource === "UPLOAD" ? "CV joint" : "Profil HireLink") +
-        (app.submittedAt ? " · déposée " + fmtWhen(app.submittedAt) : "")
+      cvLabel + (app.submittedAt ? " · déposée " + fmtWhen(app.submittedAt) : "")
     );
+    const cvBtn = el("d-cv-view");
+    if (cvBtn) {
+      cvBtn.hidden = !app.hasCvFile;
+      cvBtn.onclick = async () => {
+        try {
+          const res = await HireLinkAPI.authFetch("/applications/" + app.id + "/cv");
+          if (!res.ok) throw new Error("CV introuvable");
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          window.open(url, "_blank", "noopener");
+          setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        } catch (err) {
+          HireLink.toast("CV envoyé", err.message, "danger");
+        }
+      };
+    }
 
     const st = el("d-status");
     if (st) {
       st.className = "badge " + statusBadgeClass(app.status);
-      st.innerHTML = '<span class="pulse"></span> ' + (STATUS_LABEL[app.status] || app.status);
+      const visible = app.candidateStageLabel || STATUS_LABEL[app.status] || app.status;
+      st.innerHTML = '<span class="pulse"></span> ' + visible;
     }
 
     const pct = app.matchScore != null ? Math.round(app.matchScore) : null;
@@ -303,7 +321,7 @@
       why.replaceChildren();
       if (pct == null) {
         const missing = document.createElement("p");
-        missing.textContent = "Correspondance non disponible : le profil n'a pas de compétence confirmée, ou l'offre n'a aucun critère comparable.";
+        missing.textContent = "Correspondance non disponible : ajoutez une compétence, une expérience, une formation ou une langue confirmée, ou vérifiez que l’offre contient un critère comparable.";
         why.appendChild(missing);
       }
       if (submitted != null) {
@@ -357,7 +375,8 @@
         div.className = "hl-tstep " + state;
         div.innerHTML = '<div class="hl-ttime"></div><strong></strong>';
         setText(div.querySelector(".hl-ttime"), when[key] ? fmtWhen(when[key]) : state === "now" ? "En cours" : "");
-        setText(div.querySelector("strong"), STATUS_LABEL[key]);
+        const label = (state === "now" && app.candidateStageLabel) ? app.candidateStageLabel : STATUS_LABEL[key];
+        setText(div.querySelector("strong"), label);
         tl.appendChild(div);
       });
       if (app.status === "REJECTED" || app.status === "WITHDRAWN") {
@@ -374,7 +393,7 @@
     const actions = el("d-actions");
     if (actions) {
       actions.innerHTML = "";
-      if (!["REJECTED", "WITHDRAWN", "HIRED"].includes(app.status)) {
+      if (!["REJECTED", "WITHDRAWN"].includes(app.status)) {
         const wd = document.createElement("button");
         wd.type = "button";
         wd.className = "btn btn-danger btn-sm";

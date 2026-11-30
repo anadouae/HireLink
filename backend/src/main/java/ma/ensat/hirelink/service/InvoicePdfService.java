@@ -85,8 +85,8 @@ public class InvoicePdfService {
                 }
                 y -= 18;
                 y = line(cs, font, 11, 48, y, "Référence  " + invoice.getNumber());
-                y = line(cs, font, 11, 48, y, "Opération  Abonnement " + safe(invoice.getPlanLabel())
-                        + " · " + ("year".equals(invoice.getCycle()) ? "annuel" : "mensuel"));
+                y = line(cs, font, 11, 48, y, "Opération  " + ("once".equals(invoice.getCycle()) ? "" : "Abonnement ") + safe(invoice.getPlanLabel())
+                        + " · " + ("once".equals(invoice.getCycle()) ? "prestation ponctuelle" : "year".equals(invoice.getCycle()) ? "annuel" : "mensuel"));
                 y -= 16;
                 String vat = vatLine(invoice);
                 y = line(cs, font, 11, 48, y, "Montant HT     " + money(invoice.getAmountHt()));
@@ -151,9 +151,7 @@ public class InvoicePdfService {
         return switch (invoice.canonicalStatus()) {
             case "PAYEE" -> "Payée";
             case "NON_PAYEE" -> "Non payée";
-            case "ANNULEE" -> "Annulée";
-            case "AVOIR" -> "Avoir historique";
-            default -> invoice.getStatus();
+            default -> "Non payée";
         };
     }
 

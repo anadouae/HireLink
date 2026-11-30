@@ -51,18 +51,17 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Phase 2 — connecteurs ATS sur schema isole hirelink_ext_phase02 uniquement.
+ * Phase 2 — connecteurs ATS sur le schema temporaire HIRELINK_TEST_DB_PHASE02.
  * HTTP simule via HttpServer local (pas d'Internet requis).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "spring.datasource.url=jdbc:mysql://127.0.0.1:3306/hirelink_ext_phase02?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&connectTimeout=8000",
+        "spring.datasource.url=jdbc:mysql://127.0.0.1:3306/${HIRELINK_TEST_DB_PHASE02}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&connectTimeout=8000",
         "spring.datasource.username=root",
         "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "hirelink.seed.enabled=false",
         "hirelink.scheduling.enabled=false",
         "hirelink.external-jobs.startup-sync=false",
-        "hirelink.external-jobs.maroc.enabled=false",
         "hirelink.external-jobs.remoteok.enabled=false",
         "hirelink.external-jobs.greenhouse.enabled=true",
         "hirelink.external-jobs.lever.enabled=true",
@@ -105,8 +104,8 @@ class AtsConnectorsPhase2IsolationTest {
     @BeforeAll
     void startMockAts() throws Exception {
         String url = env.getProperty("spring.datasource.url", "");
-        assertTrue(url.contains("hirelink_ext_phase02"),
-                "Isolation echouee : datasource doit cibler hirelink_ext_phase02, obtenu=" + url);
+        assertTrue(url.contains(System.getenv("HIRELINK_TEST_DB_PHASE02")),
+                "Isolation echouee : datasource doit cibler le schema temporaire, obtenu=" + url);
         assertFalse(url.contains("/hirelink?"), "Interdit d'utiliser la base principale hirelink");
 
         greenhouseBody = fixture("fixtures/ats/greenhouse-jobs.json");
@@ -164,8 +163,7 @@ class AtsConnectorsPhase2IsolationTest {
     @Test
     void isolationDatasourceConfirmée() {
         String url = env.getProperty("spring.datasource.url", "");
-        assertTrue(url.contains("hirelink_ext_phase02"));
-        assertFalse(url.contains("hirelink_test"));
+        assertTrue(url.contains(System.getenv("HIRELINK_TEST_DB_PHASE02")));
         assertFalse(url.matches(".*/hirelink\\?.*"));
     }
 

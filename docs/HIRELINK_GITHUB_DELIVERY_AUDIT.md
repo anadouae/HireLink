@@ -1,5 +1,7 @@
 # HireLink — Audit final avant livraison GitHub
 
+
+Note : source de démonstration retirée. Les mentions historiques ci-dessous décrivent un état antérieur.
 **Date :** 2026-11-14  
 **Périmètre :** audit + préparation uniquement  
 **Contraintes respectées :** aucune écriture sur `hirelink`, aucun redémarrage `8081`/`5500`, aucun commit/push, aucun connecteur activé, secrets non modifiés. Tests d’installation = schéma isolé `hirelink_delivery_audit` uniquement.

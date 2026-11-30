@@ -1,5 +1,6 @@
 package ma.ensat.hirelink.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -8,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SkillMatchingServiceTest {
 
     private final SkillMatchingService service =
-            new SkillMatchingService(new SkillCatalogService(new TextMatcher()));
+            new SkillMatchingService(new SkillCatalogService(new TextMatcher()), new ObjectMapper());
 
     @Test
     void perfectOverlapYieldsHighScore() {
@@ -64,7 +65,10 @@ class SkillMatchingServiceTest {
         var c = service.evaluate(candidate("Java,Spring Boot,React,Anglais (C1)", "Junior", "CDI", "Tétouan,Hybride"),
                 offer("Java,Spring Boot,Anglais (B2)", "React"));
         assertEquals(100.0, c.score(), 0.01);
-        assertEquals(6, c.criteria().size());
+        assertEquals(5, c.criteria().size());
+        assertTrue(c.criteria().stream().noneMatch(k -> k.code().equals("CONTRACT") || k.code().equals("LOCATION")));
+        assertEquals(1, c.conditions().size());
+        assertEquals("LOCATION", c.conditions().get(0).code());
     }
 
     @Test
@@ -76,13 +80,38 @@ class SkillMatchingServiceTest {
     }
 
     @Test
-    void missingRequiredSkillsCapTheScore() {
+    void lessThanHalfRequiredSkillsIsFlaggedWithoutCap() {
         var c = service.evaluate(candidate("Java,Spring Boot,React", "Junior", "CDI", "Tétouan,Hybride"),
                 offer("Java,Spring Boot,MySQL,Docker,Kubernetes", "React"));
-        assertTrue(c.capped());
-        assertEquals(60.0, c.score(), 0.01); // 2/5 = 40 % couvert → plafond min(60, 40 + 20)
+        assertTrue(c.requiredCoverageBelowHalf());
+        assertEquals(40.0, c.requiredCoverage(), 0.01);
+        // (70 × 0,4 + 15 × 1) / 85 × 100 = 50,6 ; bonus 10 → 60,6 → 61 (pas de plafond)
+        assertEquals(61.0, c.score(), 0.01);
         var none = service.evaluate(candidate("Figma", "Junior", "CDI", "Tétouan,Hybride"), offer("Java,Spring Boot", null));
-        assertEquals(20.0, none.score(), 0.01); // aucune compétence obligatoire → plafond 20
+        assertTrue(none.requiredCoverageBelowHalf());
+        assertEquals(18.0, none.score(), 0.01); // 15 / 85 × 100 = 17,6 → 18
+    }
+
+    @Test
+    void niceToHaveSkillsGiveProportionalBonusAndTotalStaysAt100() {
+        var o = offer("Java,MySQL", "Docker,Git");
+        o.setExperienceLevel(null);
+        var c = service.evaluate(candidate("Java,Docker", "Junior", "CDI", "Tétouan"), o);
+        assertTrue(!c.requiredCoverageBelowHalf()); // 50 % couvert : pas sous la moitié
+        assertEquals(55.0, c.score(), 0.01); // 50 + (1 / 2) × 10
+        var nice = c.criteria().stream().filter(k -> k.code().equals("NICE")).findFirst().orElseThrow();
+        assertEquals(5.0, nice.points(), 0.01);
+        var full = service.evaluate(candidate("Java,MySQL,Docker,Git", "Junior", "CDI", "Tétouan"), o);
+        assertEquals(100.0, full.score(), 0.01);
+    }
+
+    @Test
+    void scoreIsAnIntegerAndLocationIsNotScored() {
+        var o = offer("Java,Spring Boot,MySQL", null);
+        var here = service.evaluate(candidate("Java,Spring Boot", "Stagiaire", "CDI", "Tétouan,Hybride"), o);
+        var elsewhere = service.evaluate(candidate("Java,Spring Boot", "Stagiaire", "CDI", "Casablanca"), o);
+        assertEquals(Math.rint(here.score()), here.score(), 0.0);
+        assertEquals(here.score(), elsewhere.score(), 0.0);
     }
 
     @Test
@@ -108,6 +137,36 @@ class SkillMatchingServiceTest {
         var c = service.evaluateIfAvailable(candidate("Java,Spring Boot", "Junior", "CDI", "Tétouan,Hybride"),
                 offer("Java,Spring Boot", null));
         assertTrue(c != null && c.score() > 0);
+    }
+
+    @Test
+    void missingProfileCriteriaScoreZeroAndIdentifyIncompleteProfile() {
+        var c = service.evaluateIfAvailable(candidate("Java", null, null, null), offer("Java", null));
+        assertTrue(c.score() > 0);
+        assertTrue(c.profileIncomplete());
+        assertTrue(c.incompleteCriteria().contains("Expérience"));
+        assertEquals(0.0, c.criteria().stream().filter(k -> k.code().equals("EXPERIENCE")).findFirst().orElseThrow().ratio());
+        assertTrue(c.criteria().stream().noneMatch(k -> k.code().equals("CONTRACT")));
+        assertTrue(c.criteria().stream().filter(k -> k.code().equals("EXPERIENCE")).findFirst().orElseThrow()
+                .detail().contains("aucune expérience"));
+    }
+
+    @Test
+    void savedExperienceEducationAndCvLanguagesFeedTheScore() {
+        var c = candidate("Java", null, "CDI", "Tétouan,Hybride");
+        c.setProfileExperiences("[{\"title\":\"Développeuse\",\"startDate\":\"2020-01\",\"endDate\":\"2023-12\"}]");
+        c.setProfileEducations("[{\"degree\":\"Master\"}]");
+        c.setCvSections("{\"languages\":\"Anglais (B2)\"}");
+        var o = offer("Java,Anglais (B2)", null);
+        o.setExperienceLevel(ma.ensat.hirelink.model.ExperienceLevel.INTERMEDIATE);
+        o.setEducationLevel(ma.ensat.hirelink.model.EducationLevel.BAC_5);
+
+        var score = service.evaluateIfAvailable(c, o);
+        assertEquals(100.0, score.score(), 0.01);
+        assertTrue(score.criteria().stream().filter(k -> k.code().equals("EXPERIENCE")).findFirst().orElseThrow().ratio() == 1.0);
+        assertTrue(score.criteria().stream().filter(k -> k.code().equals("EDUCATION")).findFirst().orElseThrow().ratio() == 1.0);
+        assertTrue(score.criteria().stream().filter(k -> k.code().equals("LANGUAGES")).findFirst().orElseThrow().ratio() == 1.0);
+        assertTrue(!score.incompleteCriteria().contains("Expérience"));
     }
 
     @Test

@@ -53,6 +53,9 @@ public class AuthService {
     private final LegalConsentService legalConsent;
     private final String dummyHash;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private ExpertService expertService;
+
     /** Le profil de démonstration ne doit pas exiger d'application d'authentification ; true durcit le compte admin. */
     @Value("${hirelink.security.admin-mfa-required:false}")
     private boolean adminMfaRequired;
@@ -368,6 +371,20 @@ public class AuthService {
         return new AuthResult(body, issued.refreshToken(), sessionService.absoluteSecondsLeft(issued.session()));
     }
 
+    /** Lien d'accès expert : jeton à usage unique échangé contre une session, sans mot de passe. */
+    @Transactional
+    public AuthResult expertLink(String token, ClientInfo ci) {
+        throttle.hit("expert-link:ip:" + ci.ip(), 10, 900, "Trop de tentatives. Réessayez dans quelques minutes.");
+        User user;
+        try {
+            user = expertService.consumeInvite(token);
+        } catch (ResponseStatusException e) {
+            audit.fail("EXPERT_LINK_LOGIN", null, "Lien invalide, expiré ou déjà utilisé");
+            throw e;
+        }
+        return complete(user, "lien expert", ci);
+    }
+
     /** Termine une connexion réussie : MFA si nécessaire, sinon ouverture de session serveur + jeton d'accès. */
     private AuthResult complete(User user, String method, ClientInfo ci) {
         if (!user.isActive()) {
@@ -468,6 +485,9 @@ public class AuthService {
             } else {
                 user.setCompany(company);
             }
+        } else if (role == Role.FORMATEUR) {
+            String job = req.jobTitle() == null || req.jobTitle().isBlank() ? null : requiredText(req.jobTitle(), "Fonction", 2, 120);
+            if (job != null) user.setJobTitle(job);
         }
 
         if (req.password() != null && !req.password().isBlank()) {
@@ -486,6 +506,9 @@ public class AuthService {
         userRepository.save(user);
         if (role == Role.RECRUTEUR) {
             organizationService.syncFromRecruiter(user);
+        }
+        if (role == Role.FORMATEUR) {
+            expertService.registerSelf(user, req.expertDomains(), req.expertMethods(), req.expertBio(), req.expertProfileUrl());
         }
         return sameSession(user);
     }

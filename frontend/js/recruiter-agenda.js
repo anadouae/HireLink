@@ -20,7 +20,7 @@
   const reduce = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const TYPE_FR = { VISIO: "Visioconférence", ONSITE: "Sur site", PHONE: "Téléphone", EVENT: "Agenda" };
-  const KIND_FR = { HR: "RH", TECHNICAL: "Technique", MANAGER: "Manager", CASE: "Étude de cas", TEAM: "Équipe", FINAL: "Final" };
+  const KIND_FR = { HR: "RH", TECHNICAL: "Test technique", MANAGER: "Manager", CASE: "Étude de cas", TEAM: "Équipe", FINAL: "Final" };
   const CATEGORY_FR = { MEETING: "Réunion", APPOINTMENT: "Rendez-vous", PERSONAL: "Personnel", PROFESSIONAL: "Professionnel", OTHER: "Autre" };
   const CATEGORY_CODES = Object.keys(CATEGORY_FR);
   const DURATION_PRESETS = [15, 30, 45, 60, 90, 120];

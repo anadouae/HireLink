@@ -215,12 +215,9 @@ class FinalisationCoverageIntegrationTest {
         assertEquals(HttpStatus.OK, relu.getStatusCode());
         assertEquals("SUCCEEDED", relu.getBody().get("status"));
 
-        BillingInvoice ouverte = invoices.findById(souscrire(ownerToken).longValue()).orElseThrow();
-        ouverte.setStatus("ANNULEE");
-        invoices.saveAndFlush(ouverte);
-        ResponseEntity<String> annulee = http.exchange("/api/v1/billing/payments", HttpMethod.POST,
-                json(ownerToken, Map.of("invoiceId", ouverte.getId(), "scenario", "SUCCESS", "idempotencyKey", "annulee-" + cle)), String.class);
-        assertEquals(HttpStatus.CONFLICT, annulee.getStatusCode());
+        ResponseEntity<String> dejaPayee = http.exchange("/api/v1/billing/payments", HttpMethod.POST,
+                json(ownerToken, Map.of("invoiceId", invoiceId, "scenario", "SUCCESS", "idempotencyKey", "replay-" + cle)), String.class);
+        assertEquals(HttpStatus.CONFLICT, dejaPayee.getStatusCode());
     }
 
     @Test

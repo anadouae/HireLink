@@ -56,7 +56,14 @@ public final class RemoteOkParser {
                     skills(node),
                     money(node, "salary_min"),
                     money(node, "salary_max"),
-                    published(node.get("date"))
+                    published(node.get("date")),
+                    null,
+                    moroccoEligible(blankToNull(text(node, "location"), 160)) ? "MA" : null,
+                    "REMOTE",
+                    "JOB",
+                    "REMOTE",
+                    moroccoEligible(blankToNull(text(node, "location"), 160)) ? "CONFIRMED" : "UNKNOWN",
+                    null
             ));
         }
         return jobs;
@@ -116,6 +123,12 @@ public final class RemoteOkParser {
         String trimmed = url.trim();
         if (!trimmed.startsWith("https://") || trimmed.contains(" ")) return null;
         return trimmed.length() > 500 ? null : trimmed;
+    }
+
+    private static boolean moroccoEligible(String location) {
+        if (location == null) return false;
+        String folded = location.toLowerCase(Locale.ROOT);
+        return folded.contains("morocco") || folded.contains("maroc");
     }
 
     private static String text(JsonNode node, String field) {

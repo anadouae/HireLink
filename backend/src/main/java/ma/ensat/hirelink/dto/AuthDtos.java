@@ -6,6 +6,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import ma.ensat.hirelink.model.Role;
 
+import java.util.List;
+
 public class AuthDtos {
 
     public record RequestOtp(
@@ -52,7 +54,12 @@ public class AuthDtos {
             @Size(max = 40) String companyIce,
             @Size(max = 200) String password,
             @Size(max = 64) String acceptTermsVersion,
-            @Size(max = 64) String acceptPrivacyVersion
+            @Size(max = 64) String acceptPrivacyVersion,
+            /** Compte expert (rôle FORMATEUR) : packs proposés, façons d'accompagner, présentation, lien. */
+            @Size(max = 10) List<@Size(max = 20) String> expertDomains,
+            @Size(max = 10) List<@Size(max = 20) String> expertMethods,
+            @Size(max = 1500) String expertBio,
+            @Size(max = 300) String expertProfileUrl
     ) {}
 
     public record VerifyLoginOtp(

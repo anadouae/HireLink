@@ -112,25 +112,6 @@
 
     var contract = offerContract(offer);
 
-    // Contrat de l'offre ? profil (sans redemander le type).
-    if (contract) {
-      try {
-        var prefs = String(profile.preferredContracts || "")
-          .split(",")
-          .map(function (s) { return s.trim(); })
-          .filter(Boolean);
-        var known = prefs.some(function (p) { return p.toLowerCase() === contract.toLowerCase(); });
-        if (!known) {
-          prefs.push(contract);
-          profile =
-            (await HireLinkAPI.api("/me", {
-              method: "PATCH",
-              body: { preferredContracts: prefs.join(", ") },
-            })) || Object.assign({}, profile, { preferredContracts: prefs.join(", ") });
-        }
-      } catch (_) {}
-    }
-
     if (!needsGate(profile)) {
       if (window.HireLinkApply) HireLinkApply.start(offer, onDone);
       return;

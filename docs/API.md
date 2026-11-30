@@ -43,11 +43,11 @@ Les champs qui ne concernent pas le type de contrat sont ignorés (jamais enregi
 
 ## Candidatures et entretiens
 
-Étapes : `SUBMITTED` → `SCREENING` → `SHORTLISTED` → `INTERVIEW` → `OFFER` → `HIRED`, ou `REJECTED` / `WITHDRAWN`.
+Étapes : `SUBMITTED` → `SCREENING` → `SHORTLISTED` → `INTERVIEW`, ou `REJECTED` / `WITHDRAWN`.
 
 | Route | Rôle | Description |
 |---|---|---|
-| `PATCH /applications/{id}/status` | RECRUTEUR | change l'étape ; vers `INTERVIEW`, le corps contient `interview` ; `HIRED` notifie et écrit au candidat |
+| `PATCH /applications/{id}/status` | RECRUTEUR | change l'étape ; vers `INTERVIEW`, le corps contient `interview` |
 | `PUT /applications/{id}/interview` | RECRUTEUR | planifie ou reporte l'entretien ; le candidat reçoit une notification et un e-mail, aucune réponse n'est attendue |
 | `POST /applications/{id}/interview/cancel` `{reason}` | RECRUTEUR | annule (motif obligatoire) |
 | `GET /applications/{id}/interview.ics` | le candidat ou un membre de l'organisation | fichier calendrier |
@@ -66,7 +66,7 @@ Chaque utilisateur ne reçoit que ses propres notifications. La déconnexion fer
 
 | Paramètre | Valeurs | Effet (appliqué par la base) |
 |---|---|---|
-| `kind` | `STATUS`, `INTERVIEW`, `SLA`, `ASSIGN`, `APPLICATION`, `FOLLOW`, `MODERATION`, `SYSTEM`, `HIRED`, `DECISION`, `PIPELINE`, `INFO` | une seule catégorie ; toute autre valeur → `400` |
+| `kind` | `STATUS`, `INTERVIEW`, `SLA`, `ASSIGN`, `APPLICATION`, `FOLLOW`, `MODERATION`, `SYSTEM`, `DECISION`, `PIPELINE`, `INFO` | une seule catégorie ; toute autre valeur → `400` |
 | `state` | `all` (défaut), `unread`, `read` | état de lecture ; toute autre valeur → `400` |
 | `since` | `2026-11-09` ou horodatage complet (`2026-11-09T00:00:00.000Z`) | notifications plus récentes que ce moment ; lisible uniquement, sinon `400` |
 | `limit` | 1 à 500 (défaut 300) | plafonne la réponse ; hors bornes → `400` |

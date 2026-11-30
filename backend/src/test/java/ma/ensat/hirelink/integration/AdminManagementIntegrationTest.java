@@ -100,16 +100,19 @@ class AdminManagementIntegrationTest {
     }
 
     @Test
-    void deconnecterUnCompteFermeSesSessions() {
+    void desactiverUnCompteFermeSesSessions() {
         User admin = compte(Role.ADMINISTRATEUR, "Admin Sessions", "test.hirelink.local");
         User cible = compte(Role.CANDIDAT, "Sara Sessions", "test.hirelink.local");
+        String adminToken = token(admin);
         String cibleToken = token(cible);
         assertEquals(HttpStatus.OK, http.exchange("/api/v1/account/profile", HttpMethod.GET, auth(cibleToken), String.class).getStatusCode());
-        ResponseEntity<Map> r = http.exchange("/api/v1/admin/users/" + cible.getId() + "/revoke-sessions", HttpMethod.POST, auth(token(admin)), Map.class);
-        assertEquals(HttpStatus.OK, r.getStatusCode());
-        assertTrue(((Number) r.getBody().get("revoked")).intValue() >= 1);
+        assertEquals(HttpStatus.NOT_FOUND, http.exchange("/api/v1/admin/users/" + cible.getId() + "/revoke-sessions", HttpMethod.POST, auth(adminToken), String.class).getStatusCode());
+        assertEquals(HttpStatus.OK, http.exchange("/api/v1/account/profile", HttpMethod.GET, auth(cibleToken), String.class).getStatusCode());
+        ResponseEntity<Map> r = http.exchange("/api/v1/admin/users/" + cible.getId() + "/active", HttpMethod.PATCH,
+                json(adminToken, Map.of("active", false)), Map.class);
+        assertEquals(HttpStatus.OK, r.getStatusCode(), () -> String.valueOf(r.getBody()));
+        assertFalse(users.findById(cible.getId()).orElseThrow().isActive());
         assertNotEquals(HttpStatus.OK, http.exchange("/api/v1/account/profile", HttpMethod.GET, auth(cibleToken), String.class).getStatusCode());
-        assertTrue(users.findById(cible.getId()).orElseThrow().isActive());
     }
 
     @Test

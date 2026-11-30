@@ -77,8 +77,8 @@
       experienceLevel: (o && o.experienceLevel) || "",
       educationLevel: (o && o.educationLevel) || "",
       positions: o && o.positions ? String(o.positions) : "1",
-      responseSlaDays: (o && o.responseSlaDays) || 7,
       published: o ? !!o.published : true,
+      departmentId: o && o.departmentId != null ? String(o.departmentId) : "",
     };
   }
 
@@ -136,7 +136,7 @@
       requiredSkills: s.requiredSkills,
       location: s.location.trim(),
       contractType: s.contractType,
-      responseSlaDays: Number(s.responseSlaDays),
+      // Plus de champ « délai de réponse » : le serveur conserve la valeur existante ou son défaut.
       published: s.published,
       workMode: s.workMode || null,
       compensationType: s.compensationType,
@@ -158,13 +158,18 @@
       positions: num(s.positions),
       benefits: s.benefits.join(", ") || null,
       niceToHaveSkills: (s.niceToHaveSkills || "").trim() || null,
+      departmentId: s.departmentId === "" || s.departmentId == null ? 0 : Number(s.departmentId),
     };
   }
 
   function start(onDone, existing) {
     const state = initialState(existing);
     const editId = existing && existing.id;
-    const ui = { step: 0, touched: new Set(), submitting: false, error: "", skills: null };
+    const ui = { step: 0, touched: new Set(), submitting: false, error: "", skills: null, departments: [] };
+    HireLinkAPI.api("/organizations/mine/departments").then((rows) => {
+      ui.departments = Array.isArray(rows) ? rows : [];
+      if (ui.step === 0) render();
+    }).catch(() => {});
 
     const overlay = h("div", { class: "ow-overlay" });
     document.body.appendChild(overlay);
@@ -279,14 +284,114 @@
 
     // ----- étapes ---------------------------------------------------------------
 
+    async function runOfferAssist(mode) {
+      if (window.HireLinkCredits && !HireLinkCredits.preflight()) return;
+      const payload = {
+        mode: mode,
+        title: state.title,
+        description: state.description,
+        contractType: state.contractType,
+        location: state.location,
+        workMode: state.workMode,
+        requiredSkills: state.requiredSkills,
+        niceToHaveSkills: state.niceToHaveSkills,
+        benefits: Array.isArray(state.benefits) ? state.benefits.join(", ") : (state.benefits || ""),
+      };
+      let data;
+      try {
+        data = window.HireLinkCredits
+          ? await HireLinkCredits.run("/ai/offer-assist", payload, { timeoutMs: 60000 })
+          : await HireLinkAPI.api("/ai/offer-assist", { method: "POST", body: payload, timeoutMs: 60000 });
+      } catch (err) {
+        if (!(err && err.handled)) HireLink.toast("Assistant offre", (err && err.message) || "Échec", "danger");
+        return;
+      }
+      const sug = (data && data.suggestion) || {};
+      const captured = {
+        description: sug.description || data.content || "",
+        requiredSkills: sug.requiredSkills || "",
+        niceToHaveSkills: sug.niceToHaveSkills || "",
+        benefits: sug.benefits || "",
+        qualifications: sug.qualifications || "",
+      };
+      const bodyHtml =
+        '<p class="muted" style="margin:0 0 .55rem;font-size:var(--text-sm)">Prévisualisation — rien n’est appliqué tant que vous n’acceptez pas.</p>' +
+        '<label style="display:block;font-weight:600;margin:.35rem 0 .2rem">Description</label>' +
+        '<textarea id="ow-ai-desc" rows="8" style="width:100%"></textarea>' +
+        (captured.requiredSkills ? '<label style="display:block;font-weight:600;margin:.55rem 0 .2rem">Compétences</label><input id="ow-ai-skills" style="width:100%"/>' : "") +
+        (captured.niceToHaveSkills ? '<label style="display:block;font-weight:600;margin:.55rem 0 .2rem">Appréciées</label><input id="ow-ai-nice" style="width:100%"/>' : "") +
+        (captured.benefits ? '<label style="display:block;font-weight:600;margin:.55rem 0 .2rem">Avantages</label><input id="ow-ai-ben" style="width:100%"/>' : "") +
+        (captured.qualifications ? '<p class="muted" style="margin:.55rem 0 0;font-size:var(--text-sm)"><strong>Profil :</strong> <span id="ow-ai-qual"></span></p>' : "");
+      const ok = await HireLink.openModal({
+        title: (data && data.title) || "Proposition IA",
+        description: "Accepter applique le texte · Refuser ignore la proposition.",
+        bodyHtml: bodyHtml,
+        confirmLabel: "Accepter",
+        cancelLabel: "Refuser",
+        large: true,
+        beforeConfirm: () => {
+          const panel = document.querySelector("#hl-overlay .modal");
+          if (!panel) return true;
+          const d = panel.querySelector("#ow-ai-desc");
+          const s = panel.querySelector("#ow-ai-skills");
+          const n = panel.querySelector("#ow-ai-nice");
+          const b = panel.querySelector("#ow-ai-ben");
+          if (d) captured.description = d.value;
+          if (s) captured.requiredSkills = s.value;
+          if (n) captured.niceToHaveSkills = n.value;
+          if (b) captured.benefits = b.value;
+          return true;
+        },
+        onReady: (api) => {
+          const d = api.root.querySelector("#ow-ai-desc");
+          if (d) d.value = captured.description;
+          const s = api.root.querySelector("#ow-ai-skills");
+          if (s) s.value = captured.requiredSkills;
+          const n = api.root.querySelector("#ow-ai-nice");
+          if (n) n.value = captured.niceToHaveSkills;
+          const b = api.root.querySelector("#ow-ai-ben");
+          if (b) b.value = captured.benefits;
+          const q = api.root.querySelector("#ow-ai-qual");
+          if (q) q.textContent = captured.qualifications;
+        },
+      });
+      if (!ok) {
+        HireLink.toast("Assistant offre", "Proposition refusée", "info");
+        return;
+      }
+      state.description = (captured.description || "").trim();
+      if ((captured.requiredSkills || "").trim()) state.requiredSkills = captured.requiredSkills.trim();
+      if ((captured.niceToHaveSkills || "").trim()) state.niceToHaveSkills = captured.niceToHaveSkills.trim();
+      if ((captured.benefits || "").trim()) {
+        state.benefits = captured.benefits.split(",").map((x) => x.trim()).filter(Boolean);
+      }
+      HireLink.toast("Assistant offre", "Proposition appliquée — vous pouvez encore la modifier", "ok");
+      render();
+    }
+
     function stepPoste() {
       const jobs = text("title", { maxlength: 160, placeholder: "Ex. Développeur Full-Stack Java", "data-suggest": "job", autocomplete: "off" });
       const desc = bind(h("textarea", { rows: 6, maxlength: 10000, placeholder: "Missions, contexte de l’équipe, environnement technique, ce que vous offrez…" }), "description");
+      const aiBar = h("div", { class: "ow-ai-bar rc-row", style: "flex-wrap:wrap;gap:.35rem;margin:.35rem 0 .15rem" });
+      [
+        ["GENERATE", "Générer"],
+        ["CORRECT", "Corriger"],
+        ["REFORMULATE", "Reformuler"],
+        ["STRUCTURE", "Structurer"],
+      ].forEach(([mode, label]) => {
+        const btn = h("button", { type: "button", class: "btn btn-soft btn-sm", "data-ai-cost": "", text: label });
+        btn.addEventListener("click", () => runOfferAssist(mode));
+        aiBar.appendChild(btn);
+      });
+      if (window.HireLinkCredits) HireLinkCredits.paintCosts(aiBar);
       const contract = choice("contractType", CONTRACTS, () => { applyContractDefaults(); render(`#ow-contractType-${state.contractType.replace(/\W+/g, "_")}`); });
       const place = text("location", { maxlength: 120, placeholder: "Ville du poste : Tétouan, Casablanca, Paris…", "data-suggest": "city", autocomplete: "off" });
       const mode = choice("workMode", Object.keys(O.LABELS.workMode).map((k) => ({ value: k, label: O.LABELS.workMode[k] })), refreshErrors);
       return [
-        section("Le poste", null, [field("title", "Intitulé du poste", jobs, { required: true, wide: true }), field("description", "Description", desc, { required: true, wide: true })]),
+        section("Le poste", null, [
+          field("title", "Intitulé du poste", jobs, { required: true, wide: true }),
+          field("description", "Description", h("div", { class: "ow-desc-ai" }, [aiBar, desc]), { required: true, wide: true, hint: "Assistant IA : prévisualisez puis acceptez ou refusez. Aucune invention de salaire ou d’entreprise." }),
+        ]),
         h("section", { class: "ow-section" }, [
           h("h3", { text: "Type de contrat" }),
           h("p", { class: "ow-intro", text: "Les champs de l’étape suivante s’adaptent à votre choix." }),
@@ -295,6 +400,9 @@
         section("Lieu et organisation", null, [
           field("location", "Ville du poste", place, { required: state.workMode !== "REMOTE", hint: "Une ville, jamais un pays : le drapeau et le pays sont déduits de cette ville. En télétravail, indiquez la ville de rattachement de l’équipe.", info: "La ville sert à comparer le poste aux lieux que le candidat a indiqués. Ce n’est pas un pays." }),
           field("workMode", "Mode de travail", mode, { info: "Sur site, à distance ou hybride. Ce choix entre dans le score de correspondance avec les préférences du candidat." }),
+          field("departmentId", "Département", select("departmentId",
+            [["", "Sans département"]].concat((ui.departments || []).map((d) => [String(d.id), d.name])),
+            refreshErrors), { hint: "Gérez les départements depuis Entreprise & équipe." }),
         ]),
       ];
     }

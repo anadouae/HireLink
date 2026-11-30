@@ -31,6 +31,10 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
 
     long countByStatus(ApplicationStatus status);
 
+    long countByPipelineStageId(Long pipelineStageId);
+
+    List<Application> findByPipelineStageId(Long pipelineStageId);
+
     @Query("""
             SELECT a FROM Application a JOIN FETCH a.jobOffer o JOIN FETCH a.candidate
             WHERE a.responseDeadline IS NOT NULL

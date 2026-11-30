@@ -9,7 +9,7 @@
 
   /* ------------------------------------------------------------------ utils */
   var STATUS_FR = {
-    SUBMITTED: "Envoyée", SCREENING: "Présélection", SHORTLISTED: "Shortlist", INTERVIEW: "Entretien", OFFER: "Offre", HIRED: "Embauché(e)",
+    SUBMITTED: "Envoyée", SCREENING: "Présélection", SHORTLISTED: "Shortlist", INTERVIEW: "Entretien",
     REJECTED: "Refusée", WITHDRAWN: "Retirée",
   };
   var ACTIVE = ["SUBMITTED", "SCREENING", "SHORTLISTED", "INTERVIEW"];
@@ -80,6 +80,7 @@
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.8.4-1.2 1-1.2 1.8v.4M12 17.2h.01"/>',
+    check: '<path d="m5 12.5 4.2 4.2L19 7"/>',
     logout: '<path d="M9.5 7V5.4A1.4 1.4 0 0 1 10.9 4h7.2a1.4 1.4 0 0 1 1.4 1.4v13.2a1.4 1.4 0 0 1-1.4 1.4h-7.2a1.4 1.4 0 0 1-1.4-1.4V17"/><path d="M13.5 12H4.8M7.2 9.2 4.5 12l2.7 2.8"/>',
     user: '<circle cx="12" cy="8" r="3.4"/><path d="M5.2 19.5c.7-3 3-4.6 6.8-4.6s6.1 1.6 6.8 4.6"/>',
     inbox: '<path d="M4 13.5 6.2 5.5h11.6L20 13.5v5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5z"/><path d="M4 13.5h4.5l1 2.2h5l1-2.2H20"/>',
@@ -225,6 +226,7 @@
         { id: "applications", href: "candidate-applications.html", label: "Mes candidatures", icon: "inbox" },
         { id: "profile", href: "candidate-profile.html", label: "Profil & CV", icon: "file" },
         { id: "companies", href: "candidate-companies.html", label: "Entreprises suivies", icon: "building" },
+        { id: "prep", href: "candidate-prep.html", label: "Préparation professionnelle", icon: "spark" },
         { section: "Compte" },
         { id: "notifications", href: "notifications.html", label: "Notifications", icon: "bell", badge: true },
         { id: "security", href: "security.html", label: "Sécurité", icon: "shield" },
@@ -233,22 +235,35 @@
       menu: [["candidate-profile.html", "user", "Mon profil"], ["security.html", "shield", "Sécurité"], ["candidate-settings.html", "settings", "Paramètres"], ["../help.html", "help", "Help"], ["../support.html", "inbox", "Support"]],
     },
     ADMINISTRATEUR: {
-      home: "admin.html", label: "Administration", plans: null, premiumKey: null, noBell: true, noSearch: true,
+      home: "admin.html", label: "Administration", plans: null, premiumKey: null, noBell: true, noSearch: true, adminChrome: true,
       nav: [
-        { id: "dash", href: "admin.html#dash", label: "Vue d’ensemble", icon: "chart" },
-        { id: "users", href: "admin.html#users", label: "Comptes", icon: "users" },
-        { id: "orgs", href: "admin.html#orgs", label: "Entreprises", icon: "building" },
-        { id: "offers", href: "admin.html#offers", label: "Offres", icon: "briefcase" },
-        { id: "external", href: "admin.html#external", label: "Sources externes", icon: "file" },
-        { id: "support", href: "admin.html#support", label: "Messages du support", icon: "help" },
-        { section: "Référentiel" },
-        { id: "plans", href: "admin.html#plans", label: "Plans & factures", icon: "card" },
-        { section: "Sécurité" },
-        { id: "audit", href: "admin.html#audit", label: "Journal d’audit", icon: "file" },
-        { id: "emails", href: "admin.html#emails", label: "Journal des e-mails", icon: "inbox" },
-        { id: "account", href: "account.html", label: "Mon compte", icon: "shield" },
+        { id: "dash", href: "admin.html#dash", label: "Aperçu", icon: "chart" },
+        { id: "users", href: "admin.html#users", label: "Utilisateurs", icon: "users", badgeKey: "users" },
+        { id: "orgs", href: "admin.html#orgs", label: "Entreprises", icon: "building", badgeKey: "orgs" },
+        { id: "offers", href: "admin.html#offers", label: "Offres", icon: "briefcase", badgeKey: "offers" },
+        { id: "apps", href: "admin.html#apps", label: "Candidatures", icon: "columns", badgeKey: "apps" },
+        { id: "prep", href: "admin.html#prep", label: "Préparation & experts", icon: "spark" },
+        { id: "billing", href: "admin.html#billing", label: "Facturation", icon: "card", badgeKey: "billing" },
+        { id: "logs", href: "admin.html#logs", label: "Journaux", icon: "file", badgeKey: "logs" },
+        { id: "settings", href: "admin.html#settings", label: "Réglages", icon: "settings" },
       ],
-      menu: [["account.html", "user", "Mon compte"], ["security.html", "shield", "Sécurité du compte"]],
+      menu: [["account.html", "user", "Mon compte"], ["security.html", "shield", "Sécurité"]],
+    },
+    FORMATEUR: {
+      home: "trainer.html", label: "Espace expert", plans: null, premiumKey: null,
+      search: "Candidat, pack…", searchGo: function (q) { return "trainer.html?q=" + encodeURIComponent(q); },
+      nav: [
+        { id: "requests", href: "trainer.html#demandes", label: "Demandes", icon: "users" },
+        { id: "planning", href: "trainer.html#planning", label: "Planning", icon: "calendar" },
+        { id: "messages", href: "trainer.html#messages", label: "Messagerie", icon: "inbox" },
+        { id: "payments", href: "trainer.html#paiements", label: "Paiements", icon: "card" },
+        { id: "ratings", href: "trainer.html#avis", label: "Avis", icon: "spark" },
+        { id: "profile", href: "trainer.html#profil", label: "Profil", icon: "user" },
+        { section: "Compte" },
+        { id: "notifications", href: "notifications.html", label: "Notifications", icon: "bell", badge: true },
+        { id: "security", href: "security.html", label: "Sécurité", icon: "shield" },
+      ],
+      menu: [["security.html", "shield", "Sécurité"], ["../help.html", "help", "Help"], ["../support.html", "inbox", "Support"]],
     },
   };
   var CFG = ROLES.RECRUTEUR;
@@ -270,17 +285,60 @@
       '<button type="button" class="rc-collapse" id="rc-collapse" aria-expanded="' + !collapsed + '" aria-label="' + (collapsed ? "Déplier le menu" : "Replier le menu") + '" data-tip="' + (collapsed ? "Déplier le menu" : "Replier le menu") + '">' + svg("sidebar") + '</button></div><nav class="rc-nav" aria-label="Navigation principale">';
     CFG.nav.forEach(function (n) {
       if (n.section) { html += '<div class="rc-nav-label">' + n.section + "</div>"; return; }
+      var badge = n.badge
+        ? '<b class="rc-count" id="rc-nav-count" hidden>0</b>'
+        : (n.badgeKey ? '<b class="rc-count" data-badge="' + esc(n.badgeKey) + '" hidden>0</b>' : "");
       html += '<a class="rc-link' + (n.id === active ? " is-active" : "") + '" href="' + n.href + '" data-nav="' + n.id + '"' + (n.manage ? ' data-manage="1"' : "") +
         (n.id === active ? ' aria-current="page"' : "") + ' data-tip="' + n.label + '">' + svg(n.icon) + "<span>" + n.label + "</span>" +
-        (n.badge ? '<b class="rc-count" id="rc-nav-count" hidden>0</b>' : "") + "</a>";
+        badge + "</a>";
     });
     var isRec = session.role === "RECRUTEUR";
-    var cardHref = isRec ? "recruiter-team.html" : session.role === "CANDIDAT" ? "candidate-profile.html" : "admin.html#dash";
-    html += '</nav><a class="rc-orgcard" href="' + cardHref + '" id="rc-orgcard" data-tip="' + esc(isRec ? "Entreprise & équipe" : session.role === "CANDIDAT" ? "Profil & CV" : "Mon compte") + '"><div class="rc-orgmark" id="rc-orgmark">·</div><div><strong id="rc-orgname">' + esc(isRec ? "Organisation" : session.fullName || CFG.label) + '</strong><span id="rc-orgrole">' + (isRec ? "&nbsp;" : esc(CFG.label)) + "</span></div></a>";
+    var isAdmin = session.role === "ADMINISTRATEUR";
+    var cardHref = isRec ? "recruiter-team.html" : session.role === "CANDIDAT" ? "candidate-profile.html" : session.role === "FORMATEUR" ? "trainer.html" : "account.html";
+    html += '</nav>';
+    if (isAdmin) {
+      html += '<div class="adm-side-account">' +
+        '<div class="adm-side-who"><div class="rc-orgmark" id="rc-orgmark">·</div><div><strong id="rc-orgname">' + esc(session.fullName || "Admin") + '</strong><span id="rc-orgrole">Administrateur</span></div></div>' +
+        '<div class="adm-side-acts"><a class="btn btn-ghost btn-sm" href="account.html">Profil</a>' +
+        '<button type="button" class="btn btn-soft btn-sm" id="adm-side-logout">Déconnexion</button></div></div>';
+    } else {
+      html += '<a class="rc-orgcard" href="' + cardHref + '" id="rc-orgcard" data-tip="' + esc(isRec ? "Entreprise & équipe" : "Profil & CV") + '"><div class="rc-orgmark" id="rc-orgmark">·</div><div><strong id="rc-orgname">' + esc(isRec ? "Organisation" : session.fullName || CFG.label) + '</strong><span id="rc-orgrole">' + (isRec ? "&nbsp;" : esc(CFG.label)) + "</span></div></a>";
+    }
     side.innerHTML = html;
     bindCollapse(side);
     if (isRec) paintOrg();
-    else document.getElementById("rc-orgmark").textContent = initials(session.fullName || CFG.label).charAt(0);
+    else {
+      var mark = document.getElementById("rc-orgmark");
+      if (mark) mark.textContent = initials(session.fullName || CFG.label).charAt(0);
+    }
+    var logoutBtn = document.getElementById("adm-side-logout");
+    if (logoutBtn) logoutBtn.addEventListener("click", function () { logout(); });
+  }
+
+  /** Badges de navigation : HireLinkApp.setNavBadges({ users: 3, billing: 12 }). */
+  function setNavBadges(map) {
+    if (!map) return;
+    Object.keys(map).forEach(function (key) {
+      var n = Number(map[key] || 0);
+      document.querySelectorAll('#rc-sidebar [data-badge="' + key + '"]').forEach(function (el) {
+        el.hidden = !(n > 0);
+        el.textContent = n > 99 ? "99+" : String(Math.max(0, Math.floor(n)));
+      });
+    });
+  }
+
+  function paintAdminTop() {
+    var bar = document.getElementById("rc-topbar");
+    if (!bar || document.getElementById("adm-top-identity")) return;
+    var el = document.createElement("div");
+    el.id = "adm-top-identity";
+    el.className = "adm-top-identity";
+    el.innerHTML = '<div class="adm-top-who"><strong>' + esc(session.fullName || "Administrateur") + "</strong><span>Administrateur</span></div>" +
+      '<button type="button" class="btn btn-ghost btn-sm" id="adm-top-logout">Déconnexion</button>';
+    var actions = bar.querySelector(".rc-actions");
+    if (actions) bar.insertBefore(el, actions);
+    else bar.appendChild(el);
+    document.getElementById("adm-top-logout").addEventListener("click", function () { logout(); });
   }
 
   /* Barre latérale repliable (bureau) : icônes seules + infobulles, choix mémorisé. */
@@ -442,10 +500,9 @@
     if (c) { c.hidden = !unread; c.textContent = unread > 99 ? "99+" : String(unread); }
   }
   var lastUnread = null;
-  /** Une notification arrive : embauche = célébration de la mascotte, sinon toast. Un seul passage, quelle que soit la voie (flux ou lecture). */
+  /** Une notification arrive : toast unique, quelle que soit la voie (flux ou lecture). */
   function announce(n) {
-    if (n.kind === "HIRED") Mascotte.celebrate({ title: n.title, description: n.body });
-    else toast(n.title, n.body, "info");
+    toast(n.title, n.body, "info");
   }
   /** Lecture périodique : annonce la plus récente non lue si le compteur a augmenté depuis la dernière actualisation. */
   function announceNewNotification(unread) {
@@ -547,9 +604,11 @@
       if ((type === "application" || type === "interview") && id) return f("candidate-applications.html?id=" + encodeURIComponent(id), "application:" + id);
       // Une offre signalée a un candidat (nouvelle offre d'une entreprise suivie) : la fiche de l'offre, pas sa candidature.
       if (type === "offer" && id) return "candidate.html?offer=" + encodeURIComponent(id);
+      if (type === "prep") return "candidate-prep.html";
       return "candidate-applications.html";
     }
     if (session.role === "ADMINISTRATEUR") return "admin.html";
+    if (session.role === "FORMATEUR") return type === "prep" || type === "security" ? (type === "security" ? "security.html" : "trainer.html") : "trainer.html";
     if (type === "interview" && id) return f("recruiter-agenda.html", "interview:" + id);
     if (type === "application" && id) return f("recruiter-pipeline.html", "application:" + id);
     if (type === "offer" && id) return isHM() ? "recruiter-pipeline.html" : f("recruiter-offers.html", "offer:" + id);
@@ -757,9 +816,11 @@
     }
     CFG = ROLES[want];
     document.body.classList.add("rc");
+    if (CFG.adminChrome) document.body.classList.add("adm-chrome");
     if (want === "RECRUTEUR") orgInfo = cacheGet("org");
     buildSidebar(opts.active || document.body.getAttribute("data-active"));
     buildTopbar(opts);
+    if (CFG.adminChrome) paintAdminTop();
     document.documentElement.classList.remove("rc-pending");
     if (opts.title) document.title = opts.title + " — HireLink";
 
@@ -795,6 +856,6 @@
     isHM: isHM, isOwner: isOwner, isCreator: isCreator, canManage: canManage, isLiveOffer: isLiveOffer, offerState: offerState, getOrg: function () { return orgInfo; }, getSession: function () { return session; },
     focus: spotlightKey, spotlight: spotlight,
     notifications: { target: notifTarget, open: openNotif, all: function () { return notifRows; }, error: function () { return notifError; }, markRead: markRead, markAllRead: markAllRead, refresh: function () { return pullNotifs(true); } },
-    paintProfile: paintProfile, logout: logout,
+    paintProfile: paintProfile, logout: logout, setNavBadges: setNavBadges,
   };
 })(window);

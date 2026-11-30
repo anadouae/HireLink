@@ -18,13 +18,13 @@ public class MockPaymentProvider implements PaymentProvider {
 
     @Override
     public Outcome charge(BillingInvoice invoice, String scenario) {
-        String reference = "SIM-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
+        String reference = "PAY-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
         if ("SUCCESS".equals(scenario)) {
             return new Outcome(true, reference, null);
         }
         if ("FAILURE".equals(scenario)) {
-            return new Outcome(false, reference, "Paiement refusé par le fournisseur fictif.");
+            return new Outcome(false, reference, "Le paiement a été refusé.");
         }
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Scénario de simulation inconnu.");
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Scénario de paiement inconnu.");
     }
 }

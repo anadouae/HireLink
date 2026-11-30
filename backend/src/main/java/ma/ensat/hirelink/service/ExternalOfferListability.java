@@ -20,7 +20,7 @@ public class ExternalOfferListability {
     private final Set<String> excludeSources;
 
     public ExternalOfferListability(
-            @Value("${hirelink.catalog.exclude-sources:MAROC_EMPLOI}") String excludeSourcesCsv) {
+            @Value("${hirelink.catalog.exclude-sources:}") String excludeSourcesCsv) {
         Set<String> parsed = new HashSet<>();
         if (excludeSourcesCsv != null) {
             for (String s : excludeSourcesCsv.split(",")) {

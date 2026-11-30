@@ -11,7 +11,9 @@
   const esc = RC.esc;
   let offers = [];
   let apps = [];
+  let departments = [];
   let view = "all";
+  let deptFilter = "all";
   let loaded = false;
 
   function counts() {
@@ -39,18 +41,25 @@
     const q = (($("rc-search") || {}).value || "").trim();
     const searched = HireLinkSearch.rank(offers, q, [
       { get: (o) => o.title, weight: 3 }, { get: (o) => o.requiredSkills, weight: 2 },
-      { get: (o) => o.location + " " + o.contractType, weight: 2 }, { get: (o) => o.description, weight: 1 },
+      { get: (o) => o.location + " " + o.contractType, weight: 2 },
+      { get: (o) => o.departmentName || "", weight: 2 },
+      { get: (o) => o.description, weight: 1 },
     ]);
+    function inDept(o) {
+      if (deptFilter === "all") return true;
+      if (deptFilter === "none") return o.departmentId == null;
+      return String(o.departmentId) === String(deptFilter);
+    }
     const vc = {};
     $("offer-filter").querySelectorAll("button").forEach((b) => {
       const key = b.dataset.ov;
-      vc[key] = searched.reduce((n, o) => n + (inView(key, stateOf(o).key, c[o.id] || 0) ? 1 : 0), 0);
+      vc[key] = searched.reduce((n, o) => n + (inDept(o) && inView(key, stateOf(o).key, c[o.id] || 0) ? 1 : 0), 0);
       b.classList.toggle("is-on", key === view);
       let em = b.querySelector("em");
       if (!em) { em = document.createElement("em"); b.appendChild(em); }
       em.textContent = vc[key] || 0;
     });
-    const list = searched.filter((o) => inView(view, stateOf(o).key, c[o.id] || 0));
+    const list = searched.filter((o) => inDept(o) && inView(view, stateOf(o).key, c[o.id] || 0));
     $("offers-summary").textContent = RC.plural(list.length, "offre");
     const grid = $("offers-grid");
     grid.replaceChildren();
@@ -164,7 +173,7 @@
     const where = document.createElement("p");
     where.className = "muted";
     const place = HireLinkOffer.placeWithCountry(o);
-    where.textContent = [(HireLinkPlaces.flagOf(place) + " " + place).trim(), o.contractType, stateLabel(o, n)].filter(Boolean).join(" · ");
+    where.textContent = [(HireLinkPlaces.flagOf(place) + " " + place).trim(), o.contractType, o.departmentName || null, stateLabel(o, n)].filter(Boolean).join(" · ");
     const text = document.createElement("div");
     text.className = "split-copy";
     text.textContent = o.description;
@@ -315,7 +324,28 @@
     view = b.dataset.ov;
     paint();
   });
+  const deptSel = $("offer-dept");
+  if (deptSel) {
+    deptSel.addEventListener("change", () => {
+      deptFilter = deptSel.value || "all";
+      paint();
+    });
+  }
   $("btn-new-offer").addEventListener("click", () => HireLinkOfferWizard.start(() => load(true)));
+
+  function paintDeptOptions() {
+    if (!deptSel) return;
+    const keep = deptSel.value || "all";
+    deptSel.innerHTML = '<option value="all">Tous les départements</option><option value="none">Sans département</option>';
+    departments.forEach((d) => {
+      const opt = document.createElement("option");
+      opt.value = String(d.id);
+      opt.textContent = d.name;
+      deptSel.appendChild(opt);
+    });
+    deptSel.value = keep;
+    deptFilter = deptSel.value || "all";
+  }
 
   function skeletonRows() {
     $("offers-grid").innerHTML = '<div class="rc-skel-list"><span class="rc-skel" style="height:140px"></span><span class="rc-skel" style="height:140px"></span><span class="rc-skel" style="height:140px"></span></div>';
@@ -329,6 +359,11 @@
       RC.errorState($("offers-grid"), err.message, () => load(true));
     });
     RC.data.pipeline((a) => { apps = a || []; paint(); }, () => {});
+    HireLinkAPI.api("/organizations/mine/departments").then((rows) => {
+      departments = Array.isArray(rows) ? rows : [];
+      paintDeptOptions();
+      paint();
+    }).catch(() => {});
   }
 
   function restrictIfHM() {
@@ -336,7 +371,15 @@
     const c = document.getElementById("rc-content");
     RC.empty(c, { title: "Accès réservé", text: "La gestion des offres est réservée au créateur de l’espace et aux recruteurs de l’organisation.", action: { href: "recruiter-pipeline.html", label: "Ouvrir le pipeline" } });
   }
-  document.addEventListener("rc:org", () => { restrictIfHM(); if (!RC.isHM() && loaded) paint(); });
+  document.addEventListener("rc:org", (ev) => {
+    const o = (ev && ev.detail) || {};
+    if (o.myRole && o.myRole !== "OWNER" && o.myDepartmentId && deptSel) {
+      deptSel.value = String(o.myDepartmentId);
+      deptFilter = deptSel.value;
+    }
+    restrictIfHM();
+    if (!RC.isHM() && loaded) paint();
+  });
   if (RC.isHM()) { restrictIfHM(); return; }
   load();
   HireLinkPlaces.ready().then(() => paint());

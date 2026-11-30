@@ -1,5 +1,7 @@
 # HireLink — Lot L0 : encodage pages légales (UTF-8)
 
+
+Note : source de démonstration retirée. Les mentions historiques ci-dessous décrivent un état antérieur.
 **Date :** 2026-11-14
 **Statut :** **PASS**
 **Périmètre :** conversion CP1252 → UTF-8 de `frontend/legal/*.html` + garde anti-régression + vérif navigateur.

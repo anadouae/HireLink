@@ -36,8 +36,6 @@
     INTERVIEW: "Entretien",
     REJECTED: "Refusée",
     WITHDRAWN: "Retirée",
-    OFFER: "Offre",
-    HIRED: "Embauché",
   });
 
   /** Historique chronologique via GET /applications/{id}/timeline. */
@@ -88,9 +86,10 @@
   let refusalCatalog = [];
   let ownedOffers = [];
   let ownedOffersReady = false;
+  let offerStages = []; // étapes de l'offre sélectionnée (T04)
   const ACTIVE = new Set(["SUBMITTED", "SCREENING", "SHORTLISTED", "INTERVIEW"]);
-  const RENDERED = new Set(["SUBMITTED", "SCREENING", "SHORTLISTED", "INTERVIEW", "OFFER", "HIRED"]);
-  // Filtres liste = statuts pipeline réels (pas Embauchés/Offre : hors parcours actif).
+  const RENDERED = new Set(["SUBMITTED", "SCREENING", "SHORTLISTED", "INTERVIEW"]);
+  // Filtres liste = statuts du parcours actif.
   const LIST_GROUPS = {
     active: (a) => ACTIVE.has(a.status),
     SUBMITTED: (a) => a.status === "SUBMITTED",
@@ -101,7 +100,7 @@
     WITHDRAWN: (a) => a.status === "WITHDRAWN",
     all: () => true,
   };
-  const LIST_TONE = { SUBMITTED: "", SCREENING: "warn", SHORTLISTED: "info", INTERVIEW: "ok", OFFER: "ok", HIRED: "ok", REJECTED: "danger", WITHDRAWN: "" };
+  const LIST_TONE = { SUBMITTED: "", SCREENING: "warn", SHORTLISTED: "info", INTERVIEW: "ok", REJECTED: "danger", WITHDRAWN: "" };
   const urlBoot = new URLSearchParams(location.search);
   let uiView = urlBoot.get("view") === "list" || urlBoot.get("layout") === "list" ? "list" : "kanban";
   let listStatus = Object.prototype.hasOwnProperty.call(LIST_GROUPS, urlBoot.get("status") || "")
@@ -118,6 +117,153 @@
     const oid = selectedOfferId();
     if (oid == null || Number.isNaN(oid)) return allApps.slice();
     return allApps.filter((a) => Number(a.jobOfferId) === oid);
+  }
+
+  function activeColumns() {
+    if (selectedOfferId() != null && offerStages.length) {
+      return offerStages.map((s) => ({
+        key: "stage:" + s.id,
+        stageId: s.id,
+        systemCode: s.systemCode,
+        label: s.label,
+        tone: s.systemCode === "INTERVIEW" ? "ok" : s.systemCode === "SHORTLISTED" ? "info" : s.systemCode === "SCREENING" ? "warn" : "neutral",
+        end: s.systemCode === "INTERVIEW",
+      }));
+    }
+    return COLUMNS;
+  }
+
+  function nextStageFor(c) {
+    const cols = activeColumns();
+    if (selectedOfferId() != null && offerStages.length) {
+      const idx = cols.findIndex((col) => Number(c.pipelineStageId) === Number(col.stageId)
+        || (!c.pipelineStageId && col.systemCode === c.status));
+      if (idx < 0 || idx >= cols.length - 1) return null;
+      return cols[idx + 1];
+    }
+    const code = NEXT[c.status];
+    return code ? { key: code, systemCode: code, label: RC.STATUS_FR[code] || code } : null;
+  }
+
+  async function refreshOfferStages() {
+    const oid = selectedOfferId();
+    const btn = document.getElementById("btn-stages");
+    if (btn) btn.hidden = oid == null;
+    if (oid == null) { offerStages = []; return; }
+    try {
+      offerStages = await HireLinkAPI.api("/offers/" + oid + "/pipeline-stages");
+      if (!Array.isArray(offerStages)) offerStages = [];
+    } catch (_) { offerStages = []; }
+  }
+
+  async function manageStages() {
+    const oid = selectedOfferId();
+    if (oid == null) return;
+    await refreshOfferStages();
+    const rows = offerStages.map((s) =>
+      '<li data-id="' + s.id + '" style="display:flex;gap:.45rem;align-items:center;margin:.35rem 0">' +
+      '<span style="flex:1"><strong>' + esc(s.label) + "</strong>" +
+      (s.custom ? ' <span class="muted">personnalisée</span>' : "") +
+      (s.applicationCount ? ' · ' + s.applicationCount + " dossier(s)" : "") +
+      "</span>" +
+      '<button type="button" class="btn btn-ghost btn-sm js-up" title="Monter">↑</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm js-down" title="Descendre">↓</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm js-ren">Renommer</button>' +
+      (s.custom ? '<button type="button" class="btn btn-ghost btn-sm js-del">Supprimer</button>' : "") +
+      "</li>"
+    ).join("");
+    const ok = await HireLink.openModal({
+      title: "Étapes du pipeline",
+      description: "Personnalisez les étapes de cette offre. La suppression d’une étape avec dossiers demande une réaffectation.",
+      bodyHtml: '<ol id="stage-editor" style="padding-left:0;list-style:none;margin:0">' + rows + "</ol>" +
+        '<div class="rc-row" style="margin-top:.75rem;gap:.45rem"><input id="stage-new" maxlength="80" placeholder="Nouvelle étape" style="flex:1"/><button type="button" class="btn btn-soft btn-sm" id="stage-add">Ajouter</button></div>',
+      confirmLabel: "Fermer",
+      hideCancel: true,
+      onReady: (api) => {
+        const root = api.root.querySelector("#stage-editor");
+        async function reload() {
+          await refreshOfferStages();
+          paint();
+          api.close(true);
+          manageStages();
+        }
+        api.root.querySelector("#stage-add").onclick = async () => {
+          const label = (api.root.querySelector("#stage-new").value || "").trim();
+          if (!label) return;
+          try {
+            await HireLinkAPI.api("/offers/" + oid + "/pipeline-stages", { method: "POST", body: { label } });
+            HireLink.toast("Pipeline", "Étape ajoutée", "ok");
+            reload();
+          } catch (err) { HireLink.toast("Pipeline", err.message, "danger"); }
+        };
+        root.querySelectorAll("li").forEach((li) => {
+          const id = Number(li.dataset.id);
+          const ren = li.querySelector(".js-ren");
+          const del = li.querySelector(".js-del");
+          const up = li.querySelector(".js-up");
+          const down = li.querySelector(".js-down");
+          if (ren) ren.onclick = async () => {
+            const current = li.querySelector("strong").textContent;
+            const renamed = await HireLink.openModal({
+              title: "Renommer l’étape",
+              confirmLabel: "Enregistrer",
+              bodyHtml: "<div class='rc-form'><div class='rc-field is-full'><label for='stage-ren'>Nom</label>" +
+                "<input id='stage-ren' maxlength='80' value='" + esc(current) + "' /></div></div>"
+            });
+            if (!renamed) return;
+            const label = (document.getElementById("stage-ren").value || "").trim();
+            if (!label) return;
+            try {
+              await HireLinkAPI.api("/offers/" + oid + "/pipeline-stages/" + id, { method: "PUT", body: { label } });
+              reload();
+            } catch (err) { HireLink.toast("Pipeline", err.message, "danger"); }
+          };
+          if (del) del.onclick = async () => {
+            const stage = offerStages.find((s) => Number(s.id) === id);
+            let url = "/offers/" + oid + "/pipeline-stages/" + id;
+            if (stage && stage.applicationCount > 0) {
+              const others = offerStages.filter((s) => Number(s.id) !== id);
+              const opts = others.map((s) => "<option value='" + s.id + "'>" + esc(s.label) + " (" + s.applicationCount + ")</option>").join("");
+              const reassigned = await HireLink.openModal({
+                title: "Réaffecter puis supprimer",
+                description: "Cette étape contient " + stage.applicationCount + " candidature(s).",
+                confirmLabel: "Supprimer",
+                bodyHtml: "<div class='rc-form'><div class='rc-field is-full'><label for='stage-reassign'>Étape de destination</label>" +
+                  "<select id='stage-reassign'>" + opts + "</select></div></div>"
+              });
+              if (!reassigned) return;
+              const pick = (document.getElementById("stage-reassign") || {}).value;
+              if (!pick) return;
+              url += "?reassignTo=" + encodeURIComponent(pick);
+            } else {
+              const sure = window.Mascotte && Mascotte.confirm
+                ? await Mascotte.confirm({ title: "Supprimer cette étape ?", description: "Action irréversible pour l’étape vide.", confirmLabel: "Supprimer", danger: true })
+                : await HireLink.openModal({ title: "Supprimer cette étape ?", confirmLabel: "Supprimer" });
+              if (!sure) return;
+            }
+            try {
+              await HireLinkAPI.api(url, { method: "DELETE" });
+              HireLink.toast("Pipeline", "Étape retirée", "ok");
+              reload();
+            } catch (err) { HireLink.toast("Pipeline", err.message, "danger"); }
+          };
+          async function reorder(delta) {
+            const ids = offerStages.map((s) => s.id);
+            const i = ids.indexOf(id);
+            const j = i + delta;
+            if (i < 0 || j < 0 || j >= ids.length) return;
+            const tmp = ids[i]; ids[i] = ids[j]; ids[j] = tmp;
+            try {
+              await HireLinkAPI.api("/offers/" + oid + "/pipeline-stages/reorder", { method: "PUT", body: { orderedIds: ids } });
+              reload();
+            } catch (err) { HireLink.toast("Pipeline", err.message, "danger"); }
+          }
+          if (up) up.onclick = () => reorder(-1);
+          if (down) down.onclick = () => reorder(1);
+        });
+      },
+    });
+    if (ok) paint();
   }
 
   function offerCatalog() {
@@ -193,7 +339,7 @@
       if (ACTIVE.has(a.status)) {
         active += 1;
         if (a.slaBreached || (a.slaRemainingDays != null && a.slaRemainingDays < 0)) slaBreached += 1;
-        if (a.matchScore != null && a.matchScore >= 75) hotMatches += 1;
+        if (isStrongMatch(a)) hotMatches += 1;
       }
     });
     const interviews = by.INTERVIEW || 0;
@@ -209,7 +355,7 @@
       (scopeLabel ? "Vue filtrée · " + esc(scopeLabel) : "Toutes les offres") + "</span></div>" +
       stat("Dossiers actifs", active) +
       stat("Retards de réponse", slaBreached, slaBreached ? "is-danger" : "") +
-      stat("Match ≥ 75 %", hotMatches) +
+      stat("Correspondance forte", hotMatches) +
       stat("En entretien", interviews) +
       stat("Conversion → entretien", conv + " %") +
       stat("Refus", refused) +
@@ -233,10 +379,31 @@
     return "";
   }
 
-  function matchBadgeClass(score) {
-    if (score == null) return "badge-chrome";
-    if (score >= 80) return "badge-ok match-hot";
-    if (score >= 55) return "badge-info";
+  /** Moins de la moitié des compétences obligatoires couvertes : catégorie au plus « Partielle ». */
+  function belowHalf(a) {
+    return !!(a && a.matchBreakdown && a.matchBreakdown.requiredCoverageBelowHalf);
+  }
+
+  /** Forte ≥ 80 · Bonne ≥ 60 · Partielle ≥ 40 · Faible. */
+  function matchLevel(score, limited) {
+    if (score == null) return null;
+    const s = Math.round(score);
+    if (s >= 80 && !limited) return "Forte";
+    if (s >= 60 && !limited) return "Bonne";
+    if (s >= 40) return "Partielle";
+    return "Faible";
+  }
+
+  function isStrongMatch(a) {
+    return matchLevel(a.matchScore, belowHalf(a)) === "Forte";
+  }
+
+  function matchBadgeClass(score, limited) {
+    const level = matchLevel(score, limited);
+    if (level == null) return "badge-chrome";
+    if (level === "Forte") return "badge-ok match-hot";
+    if (level === "Bonne") return "badge-info";
+    if (level === "Partielle") return "badge-warn";
     return "badge-rose";
   }
 
@@ -439,7 +606,6 @@
         fact("Statut", statusLabel) +
         fact("Score actuel", matchPct != null ? matchPct + " %" : "Correspondance non disponible") +
         fact("Score au dépôt", c.matchScoreAtSubmission != null ? Math.round(c.matchScoreAtSubmission) + " %" : "Non enregistré") +
-        fact("Délai de réponse", slaTxt, slaBreached ? "is-danger" : "is-ok") +
         "</div>" +
         (c.matchBreakdown ? '<div style="margin-top:.75rem" data-match-slot></div>' : "") +
         "</div>" +
@@ -528,7 +694,7 @@
     };
   }
 
-  const CHECK_IDS = ["chk-id", "chk-cv", "chk-sla"];
+  const CHECK_IDS = ["chk-id", "chk-cv"];
   function checkedCount() {
     return CHECK_IDS.filter((id) => { const b = document.getElementById(id); return b && b.checked; }).length;
   }
@@ -541,7 +707,7 @@
     const n = checkedCount();
     const badge = document.getElementById("chk-count");
     if (badge) badge.textContent = n + " / " + CHECK_IDS.length;
-    const ok = checkOn("chk-cv") && checkOn("chk-id") && checkOn("chk-sla");
+    const ok = checkOn("chk-cv") && checkOn("chk-id");
     if (api && api.setConfirmEnabled) api.setConfirmEnabled(ok);
     return ok;
   }
@@ -586,28 +752,25 @@
           ? "Un CV est joint — confirmez que vous l’avez lu (jamais pré-coché)."
           : "Aucun fichier CV joint : confirmez seulement si vous avez lu le profil / lettre.",
         false) +
-      infoRow(pre.sla, "Délai de 1ʳᵉ réponse",
-        pre.sla
-          ? "Indicateur automatique : engagement encore dans les temps."
-          : "Indicateur : délai dépassé.") +
-      (pre.sla
-        ? '<input type="checkbox" id="chk-sla" checked hidden aria-hidden="true" />'
-        : row("chk-sla", false, "Assumer le délai dépassé", "Confirmation manuelle avant d’avancer.", false)) +
+      '<input type="checkbox" id="chk-sla" checked hidden aria-hidden="true" />' +
       '<p class="muted" style="margin:.5rem 0 0;font-size:.85rem">Aucun pourcentage de validation du candidat. Ce n’est pas une note.</p>' +
       "</div>"
     );
   }
 
   async function advance(c) {
-    const next = NEXT[c.status];
-    if (!next) {
+    const nextCol = nextStageFor(c);
+    if (!nextCol) {
       HireLink.toast("Dossier clôturé", "Cette candidature n’a plus d’étape suivante.", "info");
       return;
     }
+    const next = nextCol.systemCode || nextCol.key;
+    const nextLabel = nextCol.label || RC.STATUS_FR[next] || next;
+    const fromLabel = c.stageLabel || RC.STATUS_FR[c.status] || c.status;
     const leavingInterview = c.status === "INTERVIEW";
     const body =
       '<div class="hl-step-banner"><div><strong>' +
-      esc(RC.STATUS_FR[c.status] || c.status) + " → " + esc(RC.STATUS_FR[next] || next) +
+      esc(fromLabel) + " → " + esc(nextLabel) +
       "</strong>" + esc(STEP_HINT[next] || "") + "</div></div>" +
       dossierHtml(c, { hideLetter: true, showNote: false, compact: true }) +
       checksHtml(c, "advance") +
@@ -643,12 +806,14 @@
     if (!ok) return;
 
     const payload = {
-      status: next,
+      status: nextCol.systemCode || next || c.status,
+      stageId: nextCol.stageId || null,
       advanceNote: null,
       confirmIdentity: checkOn("chk-id"),
       confirmCvReviewed: checkOn("chk-cv"),
       confirmSlaAware: checkOn("chk-sla"),
     };
+    if (!payload.status || payload.status.indexOf("stage:") === 0) payload.status = "SCREENING";
     const parts = [];
     const feel = document.querySelector('input[name="adv-feel"]:checked');
     if (feel) parts.push("Retour d’entretien : " + feel.value);
@@ -662,7 +827,7 @@
         "Étape validée",
         next === "INTERVIEW" && !c.interviewAt
           ? c.candidateName + " → Entretien. Planifiez le créneau dans l’Agenda."
-          : c.candidateName + " → " + (RC.STATUS_FR[next] || next),
+          : c.candidateName + " → " + nextLabel,
         "ok"
       );
       load(true);
@@ -981,8 +1146,8 @@
       return '<tr class="rc-fade"><td><div class="rc-person"><div class="rc-avatar">' + esc(RC.initials(a.candidateName)) + '</div><div><span class="rc-cell-main">' + esc(a.candidateName) +
         '</span><span class="rc-cell-sub">' + esc(a.candidateEmail || "") + "</span></div></div></td><td>" + esc(a.jobTitle || "—") +
         '</td><td><span class="rc-pill' + (LIST_TONE[a.status] ? " rc-pill--" + LIST_TONE[a.status] : "") + '">' + esc(RC.STATUS_FR[a.status] || a.status) + "</span></td><td>" +
-        (m != null ? '<span class="badge ' + (m >= 80 ? "badge-ok" : m >= 55 ? "badge-info" : "badge-rose") + '">' + m + " %</span>" : "Non disponible") +
-        "</td><td>" + slaCell + "</td><td>" + RC.fmtDate(a.submittedAt) +
+        (m != null ? '<span class="badge ' + matchBadgeClass(m, belowHalf(a)).replace(" match-hot", "") + '" title="Correspondance ' + matchLevel(m, belowHalf(a)) + '">' + m + " %</span>" : "Non disponible") +
+        "</td><td>" + RC.fmtDate(a.submittedAt) +
         '</td><td><div class="rc-row-actions"><button type="button" class="btn btn-soft btn-sm" data-open-app="' + a.id + '">Voir le dossier</button></div></td></tr>';
     }).join("");
     body.querySelectorAll("[data-open-app]").forEach((btn) => {
@@ -1006,7 +1171,7 @@
       all: scope.length,
       urgent: scope.filter((a) => a.slaRemainingDays != null && a.slaRemainingDays <= 2 && !a.slaBreached).length,
       breached: scope.filter((a) => a.slaBreached).length,
-      hot: scope.filter((a) => a.matchScore != null && a.matchScore >= 75).length,
+      hot: scope.filter(isStrongMatch).length,
       interview: scope.filter((a) => a.status === "INTERVIEW").length,
     };
     const chips = document.getElementById("pipe-chips");
@@ -1030,7 +1195,7 @@
     } else if (filter === "breached") {
       filtered = filtered.filter((a) => a.slaBreached);
     } else if (filter === "hot") {
-      filtered = filtered.filter((a) => a.matchScore != null && a.matchScore >= 75);
+      filtered = filtered.filter(isStrongMatch);
     } else if (filter === "interview") {
       filtered = filtered.filter((a) => a.status === "INTERVIEW");
     }
@@ -1046,13 +1211,18 @@
       return;
     }
     root.innerHTML = "";
-    COLUMNS.forEach((col) => {
+    const columns = activeColumns();
+    columns.forEach((col) => {
       const cards = filtered
-        .filter((a) =>
-          col.key === "INTERVIEW"
-            ? a.status === "INTERVIEW" || a.status === "OFFER" || a.status === "HIRED"
-            : a.status === col.key
-        )
+        .filter((a) => {
+          if (col.stageId != null) {
+            if (a.pipelineStageId != null) return Number(a.pipelineStageId) === Number(col.stageId);
+            return col.systemCode && a.status === col.systemCode;
+          }
+          return col.key === "INTERVIEW"
+            ? a.status === "INTERVIEW"
+            : a.status === col.key;
+        })
         .sort((a, b) => {
           if (a.slaBreached !== b.slaBreached) return a.slaBreached ? -1 : 1;
           const sa = a.slaRemainingDays == null ? 99 : a.slaRemainingDays;
@@ -1084,7 +1254,7 @@
         card.setAttribute("role", "button");
         const sla = c.slaRemainingDays;
         const slaTxt = breached ? "Retard" : sla == null ? "—" : sla === 0 ? "Dernier jour" : "sous " + sla + " j";
-        const canAdvance = !!NEXT[c.status];
+        const canAdvance = !!nextStageFor(c);
         const matchPct = c.matchScore != null ? Math.round(c.matchScore) : null;
         card.innerHTML =
           "<h3></h3><p></p><div class='rc-bar'><i></i></div>" +
@@ -1112,8 +1282,8 @@
         if (matchPct == null) bar.hidden = true;
         else card.querySelector(".rc-bar > i").style.width = Math.min(100, c.matchScore) + "%";
         const mb = card.querySelector(".badge");
-        mb.className = "badge " + matchBadgeClass(matchPct);
-        mb.textContent = matchPct != null ? matchPct + " % actuel" : "Non disponible";
+        mb.className = "badge " + matchBadgeClass(matchPct, belowHalf(c));
+        mb.textContent = matchPct != null ? matchPct + " % · " + matchLevel(matchPct, belowHalf(c)) : "Non disponible";
         const pill = card.querySelector(".js-sla");
         if (sla == null && !breached) pill.remove();
         else {
@@ -1134,7 +1304,11 @@
     HireLinkSearch.mark(root, q);
     const totalEl = document.getElementById("kanban-total");
     if (totalEl) {
-      totalEl.textContent = filtered.filter((a) => COLUMNS.some((c) => c.key === a.status)).length + " dossiers";
+      totalEl.textContent = filtered.filter((a) =>
+        columns.some((c) => c.stageId != null
+          ? Number(a.pipelineStageId) === Number(c.stageId) || (!a.pipelineStageId && c.systemCode === a.status)
+          : c.key === a.status)
+      ).length + " dossiers";
     }
   }
 
@@ -1211,10 +1385,11 @@
     }
   });
 
-  function onData(apps) {
+  async function onData(apps) {
     allApps = apps || [];
     loaded = true;
     rebuildOfferSelect();
+    await refreshOfferStages();
     paint();
     if (pendingApp) {
       const found = allApps.find((a) => String(a.id) === String(pendingApp));
@@ -1283,7 +1458,10 @@
     });
   }
   const offerFilt = document.getElementById("pipe-offer");
-  if (offerFilt) offerFilt.addEventListener("change", paint);
+  if (offerFilt) offerFilt.addEventListener("change", async () => { await refreshOfferStages(); paint(); });
+  const stagesBtn = document.getElementById("btn-stages");
+  if (stagesBtn) stagesBtn.addEventListener("click", () => manageStages());
+  document.getElementById("btn-stages") && refreshOfferStages();
   const viewParam = params.get("view");
   if (viewParam && filt && Array.from(filt.options).some((o) => o.value === viewParam)) filt.value = viewParam;
   const viewSeg = document.getElementById("pipe-view-seg");

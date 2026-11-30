@@ -31,8 +31,13 @@ public class InterviewService {
     public static final Map<String, String> TYPE_FR = Map.of(
             "ONSITE", "Sur site", "VISIO", "Visioconférence", "PHONE", "Téléphone");
     public static final Map<String, String> KIND_FR = Map.of(
-            "HR", "Entretien RH", "TECHNICAL", "Entretien technique", "MANAGER", "Entretien avec le manager",
-            "CASE", "Étude de cas", "TEAM", "Rencontre avec l'équipe", "FINAL", "Entretien final");
+            "HR", "Entretien RH",
+            "TECHNICAL", "Entretien technique",
+            "TECH_TEST", "Test technique",
+            "MANAGER", "Entretien avec le manager",
+            "CASE", "Étude de cas",
+            "TEAM", "Rencontre avec l'équipe",
+            "FINAL", "Entretien final");
     /** Modes proposés à la planification (Vague 4 : téléphone réintroduit). */
     private static final Set<String> SCHEDULABLE = Set.of("ONSITE", "VISIO", "PHONE");
 
@@ -103,7 +108,7 @@ public class InterviewService {
         if (CANCELLED.equals(app.getInterviewStatus())) return false;
         // Dossier terminal : plus de convocation active même si le statut entretien est resté vide/SCHEDULED.
         var st = app.getStatus();
-        if (st == ApplicationStatus.REJECTED || st == ApplicationStatus.WITHDRAWN || st == ApplicationStatus.HIRED) {
+        if (st == ApplicationStatus.REJECTED || st == ApplicationStatus.WITHDRAWN) {
             return false;
         }
         return true;

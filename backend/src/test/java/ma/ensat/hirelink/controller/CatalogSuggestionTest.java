@@ -3,19 +3,24 @@ package ma.ensat.hirelink.controller;
 import ma.ensat.hirelink.service.PlaceCatalogService;
 import ma.ensat.hirelink.service.TextMatcher;
 import ma.ensat.hirelink.service.CompanySuggestService;
+import ma.ensat.hirelink.service.JobSearchLexicon;
+import ma.ensat.hirelink.service.CatalogTermService;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.*;
 
 class CatalogSuggestionTest {
 
     private final CatalogSuggestController controller = new CatalogSuggestController(
             new TextMatcher(),
             new PlaceCatalogService(new TextMatcher()),
-            mock(CompanySuggestService.class)
+            mock(CompanySuggestService.class),
+            new JobSearchLexicon(),
+            mock(CatalogTermService.class)
     );
 
     @Test
@@ -61,6 +66,48 @@ class CatalogSuggestionTest {
             assertTrue(rows.stream().noneMatch(row ->
                     List.of("mardi", "marche", "mariage").contains(row.label().toLowerCase())));
         }
+    }
+
+    @Test
+    void suggestionsMetierReutilisentLeLexiqueDeRecherche() {
+        assertSuggestion("job", "software engineer", "Développeur");
+        assertSuggestion("job", "developer", "Développeur");
+        assertSuggestion("job", "product owner", "Product owner");
+        assertSuggestion("job", "business developer", "Commercial");
+        assertSuggestion("job", "security", "cybersécurité");
+    }
+
+    @Test
+    void suggestionsApprouveesRejoignentLeCatalogueCommun() {
+        CatalogTermService approvedTerms = mock(CatalogTermService.class);
+        when(approvedTerms.approved("skill")).thenReturn(List.of(Map.of("label", "Rust")));
+        CatalogSuggestController withApprovedTerm = new CatalogSuggestController(
+                new TextMatcher(),
+                new PlaceCatalogService(new TextMatcher()),
+                mock(CompanySuggestService.class),
+                new JobSearchLexicon(),
+                approvedTerms
+        );
+
+        assertTrue(withApprovedTerm.suggest("skill", "rust", null, null).stream()
+                .anyMatch(suggestion -> suggestion.label().equals("Rust")));
+        verify(approvedTerms).approved("skill");
+    }
+
+    @Test
+    void vingtCinqRecherchesRestentSous150msEnMoyenne() {
+        List<String> queries = List.of(
+                "dev", "developer", "software engineer", "data analyst", "ia",
+                "télétravail", "java", "comptable", "business developer", "security",
+                "mardi", "marche", "mariage", "tetwan", "francais",
+                "docker", "product owner", "remote", "stage", "cdi",
+                "data", "javascript", "cybersecurite", "rabat", "infirmier"
+        );
+        long start = System.nanoTime();
+        for (String query : queries) controller.suggest("job", query, null, null);
+        double averageMs = (System.nanoTime() - start) / 1_000_000.0 / queries.size();
+        System.out.printf("Catalog suggestion average: %.3f ms over %d queries%n", averageMs, queries.size());
+        assertTrue(averageMs < 150, () -> "Moyenne trop élevée : " + averageMs + " ms");
     }
 
     private void assertSuggestion(String kind, String query, String expectedFragment) {

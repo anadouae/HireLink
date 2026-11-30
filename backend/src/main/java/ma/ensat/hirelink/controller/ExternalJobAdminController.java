@@ -99,28 +99,31 @@ public class ExternalJobAdminController {
         }
         // Deux mécanismes distincts : import catalogue (sync) vs recherche Web directe (éphémère).
         Map<String, Object> importCatalog = new LinkedHashMap<>();
-        importCatalog.put("mechanism", "CATALOG_IMPORT");
+        importCatalog.put("mechanism", "PARTNER_INDEX");
         importCatalog.put("label", "Offres importées");
         importCatalog.put("enabled", !live.isEmpty());
         importCatalog.put("availableCount", visible.size());
         importCatalog.put("hiddenCount", hidden);
-        importCatalog.put("syncApplicable", true);
+        importCatalog.put("syncApplicable", false);
+        importCatalog.put("sources", catalog.enabled().stream()
+                .filter(s -> !"web-search".equals(s.kind()) && !"web-fallback".equals(s.kind()))
+                .map(ExternalSourceCatalog.SourceInfo::label).toList());
         importCatalog.put("summary", live.isEmpty()
-                ? "Aucune source d’import n’est active : les offres déjà importées restent visibles tant qu’elles sont valides, mais ne sont plus mises à jour."
-                : "Les offres de ces sources sont copiées dans HireLink et mises à jour régulièrement.");
+                ? "Aucune source d’import n’est active pour compléter le catalogue candidat."
+                : "Catalogue synchronisé depuis les sources activées (ATS, agrégateurs…).");
         body.put("importCatalog", importCatalog);
 
         Map<String, Object> webDirect = new LinkedHashMap<>();
         webDirect.put("mechanism", "WEB_DIRECT_SEARCH");
-        webDirect.put("label", "Recherche web en direct");
+        webDirect.put("label", "Recherche instantanée");
         webDirect.put("enabled", webSearchEnabled);
         webDirect.put("syncApplicable", false);
         webDirect.put("providers", catalog.all().stream()
                 .filter(s -> "web-search".equals(s.kind()) || "remote".equals(s.kind()))
                 .map(ExternalSourceCatalog.SourceInfo::label).toList());
         webDirect.put("summary", webSearchEnabled
-                ? "À chaque recherche d’un candidat, HireLink interroge ces sites d’emploi publics et affiche leurs réponses. Rien n’est enregistré : le candidat postule sur le site d’origine."
-                : "La recherche web en direct est désactivée : les candidats voient uniquement les offres HireLink et les offres importées.");
+                ? "À chaque recherche d’un candidat, HireLink interroge ces sites d’emploi publics. Rien n’est stocké : le candidat postule sur le site d’origine."
+                : "La recherche instantanée est désactivée : les candidats voient les offres HireLink et le catalogue importé.");
         body.put("webDirectSearch", webDirect);
         return body;
     }
@@ -174,6 +177,10 @@ public class ExternalJobAdminController {
         row.put("quarantined", offer.isQuarantined());
         row.put("originUrl", offer.getOriginUrl());
         row.put("applyUrl", offer.getApplyUrl());
+        row.put("opportunityType", offer.getOpportunityType());
+        row.put("geographyScope", offer.getGeographyScope());
+        row.put("remoteEligibility", offer.getRemoteEligibility());
+        row.put("applicationDeadline", offer.getApplicationDeadline());
         return row;
     }
 

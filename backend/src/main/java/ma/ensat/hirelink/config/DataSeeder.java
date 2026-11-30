@@ -120,7 +120,7 @@ public class DataSeeder {
     /**
      * Initialise catalog_listings une seule fois quand la projection est vide alors que des offres
      * internes existent (cas install neuve / seed). N'importe pas les fixtures externes ; le rebuild
-     * exclut déjà MAROC_EMPLOI. Si le catalogue a déjà des lignes, aucun travail.
+     * Si le catalogue a déjà des lignes, aucun travail.
      */
     private void ensureCatalogBootstrap(
             JobOfferRepository offers,
@@ -540,18 +540,17 @@ public class DataSeeder {
                 "Stage DevOps GitLab CI / Docker chez un intégrateur Casa.",
                 "CV_Imane_Chraibi.pdf", "PROFILE");
 
-        // Issues positives : une offre d'embauche en attente de réponse, une embauche confirmée
-        Application a10 = apply(applications, matching, imane, oPfe, ApplicationStatus.OFFER,
+        Application a10 = apply(applications, matching, imane, oPfe, ApplicationStatus.INTERVIEW,
                 now.minus(12, ChronoUnit.DAYS),
                 "PFE de fin d'études sur la recommandation de contenus : le sujet correspond à mon parcours.",
                 "CV_Imane_Chraibi.pdf", "PROFILE");
-        a10.setAdvanceNote("Excellent entretien technique, proposition de stage PFE envoyée.");
+        a10.setAdvanceNote("Excellent entretien technique, dossier retenu pour la phase entretien.");
         applications.save(a10);
-        Application a11 = apply(applications, matching, omar, oFree, ApplicationStatus.HIRED,
+        Application a11 = apply(applications, matching, omar, oFree, ApplicationStatus.INTERVIEW,
                 now.minus(20, ChronoUnit.DAYS),
                 "Disponible dès maintenant pour une mission de deux mois, déjà intégré des API de paiement.",
                 "CV_Omar_Fassi.pdf", "UPLOAD");
-        a11.setAdvanceNote("Embauché pour la mission : démarrage la semaine prochaine.");
+        a11.setAdvanceNote("Entretien conclu, dossier en phase entretien.");
         applications.save(a11);
 
         // Timeline
@@ -566,13 +565,10 @@ public class DataSeeder {
         hist(history, a10.getId(), "SUBMITTED", "SCREENING", karim.getId(), now.minus(10, ChronoUnit.DAYS), null);
         hist(history, a10.getId(), "SCREENING", "SHORTLISTED", karim.getId(), now.minus(8, ChronoUnit.DAYS), null);
         hist(history, a10.getId(), "SHORTLISTED", "INTERVIEW", hm.getId(), now.minus(6, ChronoUnit.DAYS), "{\"type\":\"VISIO\"}");
-        hist(history, a10.getId(), "INTERVIEW", "OFFER", karim.getId(), now.minus(2, ChronoUnit.DAYS), null);
         hist(history, a11.getId(), null, "SUBMITTED", omar.getId(), now.minus(20, ChronoUnit.DAYS), null);
         hist(history, a11.getId(), "SUBMITTED", "SCREENING", nadia.getId(), now.minus(18, ChronoUnit.DAYS), null);
         hist(history, a11.getId(), "SCREENING", "SHORTLISTED", nadia.getId(), now.minus(16, ChronoUnit.DAYS), null);
         hist(history, a11.getId(), "SHORTLISTED", "INTERVIEW", nadia.getId(), now.minus(14, ChronoUnit.DAYS), "{\"type\":\"VISIO\"}");
-        hist(history, a11.getId(), "INTERVIEW", "OFFER", nadia.getId(), now.minus(10, ChronoUnit.DAYS), null);
-        hist(history, a11.getId(), "OFFER", "HIRED", nadia.getId(), now.minus(8, ChronoUnit.DAYS), null);
 
         hist(history, a4.getId(), null, "SUBMITTED", youssef.getId(), now.minus(8, ChronoUnit.DAYS), null);
         hist(history, a4.getId(), "SUBMITTED", "SCREENING", nadia.getId(), now.minus(6, ChronoUnit.DAYS), null);
@@ -596,10 +592,10 @@ public class DataSeeder {
                 "Imane Chraibi a postulé sur Ingénieur DevOps junior.", "APPLICATION", false);
         notif(notifications, youssef.getId(), "Dossier shortlisté",
                 "Votre profil Data Analyst est en shortlist chez Atlas Digital.", "PIPELINE", false);
-        notif(notifications, imane.getId(), "Une offre pour vous !",
-                "Atlas Digital vous propose le poste « Stage PFE — moteur de recommandation de profils ».", "STATUS", false);
-        notif(notifications, omar.getId(), "Vous êtes embauché(e) !",
-                "Bienvenue chez Atlas Digital : « Mission freelance — intégration d'une API de paiement ».", "HIRED", true);
+        notif(notifications, imane.getId(), "Votre candidature avance",
+                "« Stage PFE — moteur de recommandation de profils » est maintenant en étape « Entretien ».", "STATUS", false);
+        notif(notifications, omar.getId(), "Votre candidature avance",
+                "« Mission freelance — intégration d'une API de paiement » est maintenant en étape « Entretien ».", "STATUS", true);
         notif(notifications, amina.getId(), "Décision sur une candidature",
                 "Votre candidature Développeur Full-Stack n'a pas été retenue (motif catalogue).", "DECISION", true);
 
@@ -886,7 +882,6 @@ public class DataSeeder {
         o.setRequiredSkills(skills);
         o.setLocation(location);
         o.setContractType(contract);
-        o.setResponseSlaDays(sla);
         o.setPublished(published);
         o.setCreatedAt(createdAt);
         return repo.save(o);

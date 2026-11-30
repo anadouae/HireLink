@@ -1,5 +1,6 @@
 package ma.ensat.hirelink.service;
 
+import jakarta.annotation.PreDestroy;
 import ma.ensat.hirelink.service.web.JobGeoVerifier;
 import ma.ensat.hirelink.service.web.SourceCircuitBreaker;
 import ma.ensat.hirelink.service.web.WebContractLabels;
@@ -19,19 +20,19 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Agrégateur multi-sources international.
  * N'impose jamais le Maroc. « Tous les pays » = country null / ALL.
  * Ne persiste rien. Signale honnêtement les sources utilisées et leurs limites.
  * <ul>
- *   <li>Toutes les sources prêtes sont interrogées en parallèle, chacune avec son propre délai maximum
- *       ({@code hirelink.web-search.per-source-timeout-ms}, 3 s par défaut) : une source lente ou en échec est
- *       signalée (TIMEOUT / ERROR) et les résultats des autres sont quand même renvoyés.</li>
+ *   <li>Les sources prêtes sont interrogées en parallèle dans des exécuteurs isolés, avec un budget maximal
+ *       par requête ({@code hirelink.web-search.per-source-timeout-ms}, 3 s par défaut) partagé avec le repli Web :
+ *       une source lente ou en échec est signalée (TIMEOUT / ERROR) sans bloquer les autres.</li>
  *   <li>Coupe-circuit par source : après N échecs consécutifs, la source est ignorée quelques minutes.</li>
  *   <li>Cache court par source et par requête normalisée (quelques minutes).</li>
  *   <li>Chaque appel est journalisé : source, durée, statut (OK / FAIL / TIMEOUT / SKIPPED), nombre d'annonces.</li>
@@ -59,7 +60,7 @@ public class MultiSourceWebJobDiscovery implements WebJobDiscovery {
     private final long perSourceTimeoutMs;
     private final SourceCircuitBreaker breaker;
     private final WebSearchResultCache cache;
-    private final ExecutorService pool;
+    private final ConcurrentHashMap<String, ExecutorService> sourcePools = new ConcurrentHashMap<>();
 
     public MultiSourceWebJobDiscovery(
             List<WebJobSource> sources,
@@ -116,13 +117,20 @@ public class MultiSourceWebJobDiscovery implements WebJobDiscovery {
         this.perSourceTimeoutMs = Math.max(200, perSourceTimeoutMs);
         this.breaker = breaker;
         this.cache = cache;
-        // Threads démons à la demande : une source bloquée n'immobilise pas les recherches suivantes.
-        AtomicInteger seq = new AtomicInteger();
-        this.pool = Executors.newCachedThreadPool(r -> {
-            Thread t = new Thread(r, "web-source-" + seq.incrementAndGet());
-            t.setDaemon(true);
-            return t;
-        });
+    }
+
+    private ExecutorService executorFor(String sourceCode) {
+        return sourcePools.computeIfAbsent(sourceCode, code ->
+                Executors.newSingleThreadExecutor(r -> {
+                    Thread t = new Thread(r, "web-source-" + code);
+                    t.setDaemon(true);
+                    return t;
+                }));
+    }
+
+    @PreDestroy
+    void shutdownSourceExecutors() {
+        sourcePools.values().forEach(ExecutorService::shutdownNow);
     }
 
     private record FetchOutcome(List<DiscoveredJob> batch, Exception error, boolean timedOut, long durationMs) {}
@@ -135,6 +143,7 @@ public class MultiSourceWebJobDiscovery implements WebJobDiscovery {
         if (limit <= 0) {
             return DiscoveryResult.ok(List.of(), List.of(), coveragePreamble(countryCode, location));
         }
+        long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(perSourceTimeoutMs);
         String country = normalizeCountry(countryCode);
         int want = Math.max(1, limit);
         String apiQuery = lexicon.preferredApiQuery(query == null ? "" : query);
@@ -180,23 +189,25 @@ public class MultiSourceWebJobDiscovery implements WebJobDiscovery {
             CompletableFuture<FetchOutcome> future = CompletableFuture.supplyAsync(() -> {
                 long t0 = System.nanoTime();
                 try {
-                    List<DiscoveredJob> batch = src.fetch(apiQuery, country, location, fetchCap);
-                    // Si la variante API ne donne rien et que la requête d'origine diffère, 2e essai.
-                    if ((batch == null || batch.isEmpty())
-                            && query != null && !query.isBlank()
-                            && !apiQuery.equalsIgnoreCase(query.trim())) {
-                        batch = src.fetch(query.trim(), country, location, fetchCap);
-                    }
-                    List<DiscoveredJob> safe = batch == null ? List.of() : batch;
                     // Même arrivée après le délai, la réponse sert à la recherche suivante.
-                    cache.put(key, safe);
+                    // Single-flight : miss concurrent sur la même clé → un seul fetch.
+                    List<DiscoveredJob> safe = cache.getOrLoad(key, () -> {
+                        List<DiscoveredJob> batch = src.fetch(apiQuery, country, location, fetchCap);
+                        // Si la variante API ne donne rien et que la requête d'origine diffère, 2e essai.
+                        if ((batch == null || batch.isEmpty())
+                                && query != null && !query.isBlank()
+                                && !apiQuery.equalsIgnoreCase(query.trim())) {
+                            batch = src.fetch(query.trim(), country, location, fetchCap);
+                        }
+                        return batch == null ? List.of() : batch;
+                    });
                     return new FetchOutcome(safe, null, false, elapsedMs(t0));
                 } catch (Exception e) {
                     return new FetchOutcome(List.of(), e, false, elapsedMs(t0));
                 } catch (Throwable t) {
                     return new FetchOutcome(List.of(), new RuntimeException(t), false, elapsedMs(t0));
                 }
-            }, pool)
+            }, executorFor(code))
                     // Délai propre à chaque source : au-delà, la source est notée TIMEOUT et on continue sans elle.
                     .completeOnTimeout(new FetchOutcome(List.of(), null, true, perSourceTimeoutMs),
                             perSourceTimeoutMs, TimeUnit.MILLISECONDS)
@@ -210,7 +221,7 @@ public class MultiSourceWebJobDiscovery implements WebJobDiscovery {
         if (!running.isEmpty()) {
             try {
                 CompletableFuture.allOf(running.toArray(CompletableFuture[]::new))
-                        .get(perSourceTimeoutMs + 500, TimeUnit.MILLISECONDS);
+                        .get(perSourceTimeoutMs + 100, TimeUnit.MILLISECONDS);
             } catch (Exception ignored) {
                 // On consomme ce qui est déjà terminé ; les appels non finis sont notés TIMEOUT ci-dessous.
             }
@@ -280,33 +291,40 @@ public class MultiSourceWebJobDiscovery implements WebJobDiscovery {
                 && webFallback != null
                 && webFallback.isReady()
                 && merged.size() < webFallback.thinThreshold()) {
-            try {
-                List<DiscoveredJob> extra = CompletableFuture
-                        .supplyAsync(() -> webFallback.search(query, country, location,
-                                Math.min(want, webFallback.thinThreshold())), pool)
-                        .get(perSourceTimeoutMs, TimeUnit.MILLISECONDS);
-                int added = 0;
-                for (DiscoveredJob job : extra == null ? List.<DiscoveredJob>of() : extra) {
-                    if (job == null) continue;
-                    try {
-                        if (!geo.matches(job, country, location)) continue;
-                        if (isDuplicate(merged, job)) continue;
-                    } catch (RuntimeException badJob) {
-                        continue;
-                    }
-                    merged.add(job);
-                    added++;
-                }
-                reports.add(new SourceReport(webFallback.code(), webFallback.providerLabel(), "OK",
-                        "Repli Web (catalogue API mince < " + webFallback.thinThreshold() + ").", added));
-            } catch (java.util.concurrent.TimeoutException e) {
+            long remainingNanos = deadlineNanos - System.nanoTime();
+            if (remainingNanos <= 0) {
                 reports.add(new SourceReport(webFallback.code(), webFallback.providerLabel(), "TIMEOUT",
-                        "Repli Web trop lent : ignoré pour cette recherche.", 0));
-            } catch (Exception e) {
-                Throwable cause = e instanceof java.util.concurrent.ExecutionException && e.getCause() != null ? e.getCause() : e;
-                String msg = cause.getMessage();
-                reports.add(new SourceReport(webFallback.code(), webFallback.providerLabel(), "ERROR",
-                        msg == null ? cause.getClass().getSimpleName() : msg, 0));
+                        "Délai maximum de recherche atteint : repli Web ignoré.", 0));
+            } else {
+                CompletableFuture<List<DiscoveredJob>> fallback = CompletableFuture
+                        .supplyAsync(() -> webFallback.search(query, country, location,
+                                Math.min(want, webFallback.thinThreshold())), executorFor(webFallback.code()));
+                try {
+                    List<DiscoveredJob> extra = fallback.get(remainingNanos, TimeUnit.NANOSECONDS);
+                    int added = 0;
+                    for (DiscoveredJob job : extra == null ? List.<DiscoveredJob>of() : extra) {
+                        if (job == null) continue;
+                        try {
+                            if (!geo.matches(job, country, location)) continue;
+                            if (isDuplicate(merged, job)) continue;
+                        } catch (RuntimeException badJob) {
+                            continue;
+                        }
+                        merged.add(job);
+                        added++;
+                    }
+                    reports.add(new SourceReport(webFallback.code(), webFallback.providerLabel(), "OK",
+                            "Repli Web (catalogue API mince < " + webFallback.thinThreshold() + ").", added));
+                } catch (java.util.concurrent.TimeoutException e) {
+                    fallback.cancel(true);
+                    reports.add(new SourceReport(webFallback.code(), webFallback.providerLabel(), "TIMEOUT",
+                            "Repli Web trop lent : ignoré pour cette recherche.", 0));
+                } catch (Exception e) {
+                    Throwable cause = e instanceof java.util.concurrent.ExecutionException && e.getCause() != null ? e.getCause() : e;
+                    String msg = cause.getMessage();
+                    reports.add(new SourceReport(webFallback.code(), webFallback.providerLabel(), "ERROR",
+                            msg == null ? cause.getClass().getSimpleName() : msg, 0));
+                }
             }
         } else if (webFallback != null && !webFallback.isReady()) {
             reports.add(new SourceReport(webFallback.code(), "Web (Tavily/Serper)", "SKIPPED",

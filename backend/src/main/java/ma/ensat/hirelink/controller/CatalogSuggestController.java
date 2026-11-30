@@ -2,6 +2,8 @@ package ma.ensat.hirelink.controller;
 
 import ma.ensat.hirelink.model.ContractType;
 import ma.ensat.hirelink.service.CompanySuggestService;
+import ma.ensat.hirelink.service.CatalogTermService;
+import ma.ensat.hirelink.service.JobSearchLexicon;
 import ma.ensat.hirelink.service.PlaceCatalogService;
 import ma.ensat.hirelink.service.TextMatcher;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -9,25 +11,16 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.net.URI;
-import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Suggestions d'entreprises, de métiers, lieux, nationalités, écoles, contrats, modes de travail et niveaux.
- * Classement par pertinence (insensible aux accents, tolérant aux fautes de frappe) via {@link TextMatcher} ;
- * ESCO (Commission européenne) complète les métiers. Les compétences sont servies par {@code /api/v1/skills}.
+ * Classement local par pertinence (insensible aux accents et tolérant aux fautes) ;
+ * les compétences sont servies par {@code /api/v1/skills}.
  */
 @RestController
 @RequestMapping("/api/v1/catalog")
@@ -35,17 +28,6 @@ public class CatalogSuggestController {
 
     private static final int LIMIT = 24;
     private static final int LIMIT_RESULTS = 8;
-    private static final Map<String, List<String>> ALIASES = Map.ofEntries(
-            Map.entry("javascript", List.of("JS")),
-            Map.entry("java", List.of("J2EE")),
-            Map.entry("developpeur", List.of("dev")),
-            Map.entry("intelligence artificielle", List.of("IA")),
-            Map.entry("docker", List.of("conteneurs")),
-            Map.entry("teletravail", List.of("remote", "télétravail")),
-            Map.entry("devops", List.of("MLOps", "CI/CD")),
-            Map.entry("developpeuse", List.of("dev")),
-            Map.entry("cybersecurite", List.of("cybersécurité", "sécurité informatique"))
-    );
     private static final List<String> LANGUAGES = List.of(
             "Français", "Anglais", "Arabe", "Espagnol", "Allemand", "Amazigh", "Portugais",
             "Italien", "Néerlandais", "Chinois", "Japonais", "Coréen", "Turc", "Hindi"
@@ -140,12 +122,15 @@ public class CatalogSuggestController {
     private final TextMatcher matcher;
     private final PlaceCatalogService places;
     private final CompanySuggestService companies;
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
-
-    public CatalogSuggestController(TextMatcher matcher, PlaceCatalogService places, CompanySuggestService companies) {
+    private final JobSearchLexicon lexicon;
+    private final CatalogTermService catalogTerms;
+    public CatalogSuggestController(TextMatcher matcher, PlaceCatalogService places, CompanySuggestService companies,
+                                    JobSearchLexicon lexicon, CatalogTermService catalogTerms) {
         this.matcher = matcher;
         this.places = places;
         this.companies = companies;
+        this.lexicon = lexicon;
+        this.catalogTerms = catalogTerms;
     }
 
     @GetMapping("/suggest")
@@ -156,7 +141,13 @@ public class CatalogSuggestController {
             @RequestParam(required = false) String context
     ) {
         String query = q.trim();
-        return switch (kind.toLowerCase(Locale.ROOT)) {
+        String normalizedKind = kind.toLowerCase(Locale.ROOT);
+        String catalogKind = switch (normalizedKind) {
+            case "company", "place", "city", "country", "nationality", "school", "contract",
+                    "mode", "availability", "domain", "language", "skill", "job" -> normalizedKind;
+            default -> "job";
+        };
+        List<Suggestion> fixed = switch (catalogKind) {
             // Noms d'entreprises uniquement (jamais de titres d'offres), 2 caractères minimum, 8 au plus.
             case "company" -> companies.suggest(query, context).stream()
                     .map(name -> new Suggestion(name, "", "")).toList();
@@ -178,6 +169,26 @@ public class CatalogSuggestController {
             case "skill" -> rank(SKILLS, query, "Compétence");
             default -> jobs(query);
         };
+        if ("company".equals(catalogKind)) return fixed;
+        List<Suggestion> merged = new ArrayList<>(fixed);
+        for (Map<String, Object> row : catalogTerms.approved(catalogKind)) {
+            Object value = row.get("label");
+            if (value == null) continue;
+            String label = value.toString();
+            if (TextMatcher.fold(query).isEmpty() || matcher.score(query, label) > 0) {
+                merged.add(new Suggestion(label, "", "Valeur validée"));
+            }
+        }
+        return merged.stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        suggestion -> TextMatcher.fold(suggestion.label()),
+                        suggestion -> suggestion,
+                        (first, ignored) -> first,
+                        java.util.LinkedHashMap::new))
+                .values().stream()
+                .sorted(Comparator.comparingDouble((Suggestion s) -> aliasScore(query, s.label())).reversed())
+                .limit(LIMIT_RESULTS)
+                .toList();
     }
 
     /**
@@ -200,13 +211,7 @@ public class CatalogSuggestController {
     }
 
     private List<Suggestion> jobs(String query) {
-        List<Suggestion> out = rank(JOBS, query);
-        if (query.length() >= 2 && out.size() < 8) {
-            for (String title : esco(query)) {
-                if (out.stream().noneMatch(s -> s.label().equalsIgnoreCase(title))) out.add(new Suggestion(title, "", ""));
-            }
-        }
-        return out;
+        return rank(JOBS, query);
     }
 
     private List<Suggestion> rank(List<String> items, String query) {
@@ -228,31 +233,10 @@ public class CatalogSuggestController {
     }
 
     private double aliasScore(String query, String label) {
-        double score = Math.max(matcher.score(query, label), matcher.score(query, expandedAliasLabel(label)));
-        String foldedLabel = TextMatcher.fold(label);
-        String foldedQuery = TextMatcher.fold(query);
-        for (Map.Entry<String, List<String>> entry : ALIASES.entrySet()) {
-            String foldedKey = TextMatcher.fold(entry.getKey());
-            boolean sameConcept = foldedLabel.equals(foldedKey)
-                    || foldedLabel.contains(foldedKey)
-                    || entry.getValue().stream().anyMatch(alias ->
-                            foldedLabel.equals(TextMatcher.fold(alias)));
-            if (!sameConcept) continue;
-            if (matcher.score(foldedQuery, foldedKey) > 0
-                    || entry.getValue().stream().anyMatch(alias ->
-                            matcher.score(foldedQuery, TextMatcher.fold(alias)) > 0)) {
-                score = Math.max(score, 0.85);
-            }
-        }
-        return score;
-    }
-
-    private String expandedAliasLabel(String label) {
-        String folded = TextMatcher.fold(label);
-        return ALIASES.entrySet().stream()
-                .filter(entry -> TextMatcher.fold(entry.getKey()).equals(folded))
-                .flatMap(entry -> entry.getValue().stream())
-                .reduce(label, (a, b) -> a + " " + b);
+        return Math.max(matcher.score(query, label), lexicon.expand(query).stream()
+                .mapToDouble(alias -> matcher.score(alias, label))
+                .max()
+                .orElse(0));
     }
 
     private List<Suggestion> rankSchools(String query) {
@@ -277,26 +261,4 @@ public class CatalogSuggestController {
         }).toList();
     }
 
-    private List<String> esco(String query) {
-        try {
-            String url = "https://ec.europa.eu/esco/api/search?language=fr&type=occupation"
-                    + "&limit=12&text=" + URLEncoder.encode(query, StandardCharsets.UTF_8);
-            HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-                    .timeout(Duration.ofSeconds(4))
-                    .header("Accept", "application/json")
-                    .GET()
-                    .build();
-            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() >= 400) return List.of();
-            Matcher m = Pattern.compile("\"title\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"").matcher(response.body());
-            List<String> titles = new ArrayList<>();
-            while (m.find() && titles.size() < 12) {
-                String title = m.group(1).replace("\\\"", "\"").replace("\\u0027", "'").trim();
-                if (!title.isBlank() && title.length() < 80) titles.add(title);
-            }
-            return titles;
-        } catch (Exception ignored) {
-            return List.of();
-        }
-    }
 }

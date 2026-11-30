@@ -85,7 +85,6 @@ Ouvrez http://localhost:5500/app/admin.html (compte administrateur), vue **Table
 | Offres | 117, dont **106 en vitrine** |
 | Entreprises | 42, dont **40 avec au moins une offre en vitrine** |
 | Dossiers de candidature | 217 |
-| Signalements à trancher | 4 |
 | Factures | 5 |
 
 Le détail de répartition des dossiers : 61 « Reçues », 51 « Présélection », 23 « Shortlist »,
@@ -117,7 +116,7 @@ Connecté avec `recruteur@hirelink.ma` / `Recruteur123!`. Page de départ : http
 
 | # | Action | Vous devez voir |
 |---|---|---|
-| 2.1 | Ouvrez l’adresse de départ | Titre « Bonjour, Salma », boutons **Ouvrir le pipeline** et **Nouvelle offre**, sections « À faire aujourd’hui », « À traiter en priorité », « Prochains événements », « Entonnoir de recrutement » (Reçues · Présélection · Shortlist · Entretien · Offre · Embauchés), « Indicateurs ». |
+| 2.1 | Ouvrez l’adresse de départ | Titre « Bonjour, Salma », boutons **Ouvrir le pipeline** et **Nouvelle offre**, sections « À faire aujourd’hui », « À traiter en priorité », « Prochains événements », « Entonnoir de recrutement » (Reçues · Présélection · Shortlist · Entretien), « Indicateurs ». |
 | 2.2 | Menu latéral → **Offres** | Liste des offres de l’équipe, puces d’état « En ligne », « Hors ligne », « Clôturée », « Archivée » ; filtres « Toutes · En ligne · Hors ligne · Clôturées · Archivées · Avec candidatures ». |
 | 2.3 | Cliquez **Nouvelle offre** | Assistant en 4 étapes : « Poste », « Conditions », « Profil recherché », « Publication ». |
 | 2.4 | Étape « Poste » : dans « Intitulé du poste » tapez `Développeur Back-End Java — Test soutenance`, puis cliquez **Continuer** sans rien d’autre | Refus en français : « Donnez un intitulé clair (3 caractères minimum). » **↺** Complétez alors la **Description** avec le texte ci-dessous, **Type de contrat** = `CDI`, **Ville du poste** = `Tétouan`, **Mode de travail** = `Hybride`. |
@@ -167,7 +166,7 @@ Déconnexion, puis connexion avec `candidat@hirelink.ma` / `Candidat123!`.
 | 3.10 | Cliquez la ligne, puis **Voir le détail du score** | Section « Compatibilité profil × offre » : compétences couvertes et attendues. |
 | 3.11 | **⚠ FACULTATIF** Cliquez **Synthèse de mon CV** ou **Expliquer ce score** | Réponse de l’assistant en texte simple. Si les crédits IA du mois sont épuisés, une fenêtre « Crédits IA épuisés pour ce mois » s’ouvre avec **Voir les formules** / **Plus tard** : ce n’est pas une panne. |
 | 3.12 | **↺** Sur une ancienne candidature au statut « Envoyée » ou « Présélection », cliquez **Retirer ma candidature**, confirmez par **Retirer** | La ligne bascule en **« Retirée »**, reste dans la liste (filtre « Retirées »), et le message précise : « Le dossier reste dans Mes candidatures… Vous pouvez postuler à nouveau sur cette offre. » |
-| 3.13 | Sur une candidature « Embauché(e) » ou déjà « Retirée », le bouton **Retirer ma candidature** n’est pas proposé | À l’inverse, l’API refuserait : « Retrait impossible à cette étape (R11) ». Le bouton absent est la traduction exacte de la règle serveur. |
+| 3.13 | Sur une candidature déjà « Retirée » ou « Refusée », le bouton **Retirer ma candidature** n’est pas proposé | À l’inverse, l’API refuserait : « Retrait impossible à cette étape (R11) ». Le bouton absent est la traduction exacte de la règle serveur. |
 | 3.14 | Menu **Profil & CV** | Blocs « Recherche », « Compétences et langues », « Prévisualisation CV » (le CV est déjà là), « Analyse de votre CV », bouton **Upload CV** (formats acceptés `.pdf, .txt, .md`, 8 Mo maximum). |
 | 3.15 | Menu **Entreprises**, recherchez `Atlas Digital`, bouton **Page publique** | La fiche publique de l’entreprise, identique à celle vue par un visiteur (scénario 1.5). |
 | 3.16 | Cloche en haut à droite → **Voir toutes les notifications** | Liste filtrable (type, période), bouton **Tout marquer comme lu**. |
@@ -262,11 +261,11 @@ Déconnexion, connexion avec `admin@hirelink.ma` / `Admin123!`. Console : http:/
 | 7.3 | Vue **Entreprises**, puce **À vérifier** | Les 2 entreprises non vérifiées ; bouton **Détails** → fenêtre avec « Créateur de l’espace. », « Équipe », « Plan », « Période de facturation », et le bouton **Marquer comme vérifiée** / **Retirer la vérification**. |
 | 7.4 | **↺** Sur une entreprise à vérifier, **Marquer comme vérifiée**, puis rouvrez et **Retirer la vérification** | L’état bascule dans les deux sens et le compteur de la tuile « À traiter » suit. |
 | 7.5 | Vue **Comptes**, puce **Candidats**, recherchez `Sara` | Pastille « Actif », bouton **Désactiver**. **↺** Désactivez puis **Réactiver** (confirmations « Désactiver ce compte ? » / « Réactiver ce compte ? »). |
-| 7.6 | Vue **Modération** | En-tête : « n offre(s) signalée(s) · k signalement(s) à trancher ». La liste : « Chargé(e) de marketing digital » (Zellige Studio, 3 signalements) et « Développeur Full-Stack Java — produit ATS » (Atlas Digital, 1 signalement). Boutons par ligne : **Suspendre l’offre**, **Rétablir l’offre**, **Écarter le signalement**. |
-| 7.7 | Sur « Développeur Full-Stack Java — produit ATS » : **Suspendre l’offre**, saisissez le « Motif visible par le recruteur » (ex. `Signalement traité : demande de complément de description`), confirmez | L’offre quitte la file et passe en **« Suspendue »** ; elle disparaît de la recherche publique ; le recruteur reçoit une notification « Offre suspendue » avec le motif saisi. |
-| 7.8 | Connectez-vous avec `recruteur@hirelink.ma`, vue **Offres**, filtre **Toutes** | La carte porte le badge **« Suspendue »** et le bouton **Voir le motif** affiche la phrase exacte écrite à l’étape 7.7. |
-| 7.9 | Revenez en administrateur, **Rétablir l’offre**, puis en recruteur cliquez **Publier** | ↺ L’offre est rétablie puis remise en vitrine : la base retrouve son état de départ (106 offres en ligne). Les signalements de cette offre sont tranchés (« Sanction confirmée » dans la table « Dernières décisions »). |
-| 7.10 | Vue **Offres** | Puces « Toutes · En ligne · Suspendues · Hors ligne · Clôturées · Archivées · Signalées » et les actions **Dépublier**, **Rétablir**, **Suspendre**. Confirmation de retrait : « Retirer cette offre de la vitrine ? ». |
+| 7.6 | Vue **Offres** | Liste des offres de la plateforme, avec filtres « Toutes · En ligne · Suspendues · Hors ligne · Clôturées · Archivées » et les actions **Dépublier**, **Rétablir**, **Suspendre**. |
+| 7.7 | Sur « Développeur Full-Stack Java — produit ATS » : **Suspendre**, saisissez le « Motif visible par le recruteur » (ex. `Demande de complément de description`), confirmez | L’offre passe en **« Suspendue »** ; elle disparaît de la recherche publique ; le recruteur est informé et le motif pointe vers l’Aide ou `support@hirelink.ma` si aucun motif n’est précisé. |
+| 7.8 | Connectez-vous avec `recruteur@hirelink.ma`, vue **Offres**, filtre **Toutes** | La carte porte le badge **« Suspendue »**. Le motif affiché est celui saisi à l’étape 7.7 (libellé neutre, sans file de signalements). |
+| 7.9 | Revenez en administrateur, **Rétablir**, puis en recruteur cliquez **Publier** | ↺ L’offre est rétablie puis remise en vitrine : la base retrouve son état de départ (106 offres en ligne). |
+| 7.10 | Vue **Offres**, action **Dépublier** | Confirmation de retrait : « Retirer cette offre de la vitrine ? ». L’offre quitte la vitrine sans être clôturée ni archivée. |
 | 7.11 | Vue **Plans & factures** | Cinq factures (ex. `HL-…-Kasbah Analytics`, plan Premium, montant HT/TVA/TTC, statut). Filtres « Toutes · À encaisser · Payées · Avoirs ». Boutons par ligne : **Ouvrir**, **Marquer payée** / **Marquer non payée**, **Créer un avoir** (avec « Motif de l’avoir »). **↺** Marquez une facture payée puis re-marquez-la non payée. |
 | 7.12 | Vue **Motifs de refus** | Le catalogue des 7 motifs utilisés par le pipeline (ex. « Compétences techniques insuffisamment alignées sur le poste »). **↺** **Ajouter** un motif `TEST_SOUTENANCE` / libellé `Motif créé pendant la soutenance`, vérifiez qu’il est proposé côté recruteur (scénario 4, volet **Refuser**), puis **Supprimer** (« Supprimer « TEST_SOUTENANCE » ? — Les refus déjà enregistrés conservent leur libellé. »). |
 | 7.13 | Vue **Journal d’audit** | Liste horodatée : acteur, action, cible, détail, adresse IP. Filtre « Toutes les actions » avec les codes réels (`LOGIN_SUCCESS`, `STAGE_CHANGE`, `OFFER_PUBLISHED`, `OFFER_SUSPENDED`, `MEMBER_INVITED`, `ACCOUNT_ERASED`…). Boutons **Actualiser** et **Exporter CSV** (titre de l’action : « 2 000 derniers évènements, filtre en cours inclus »). |
@@ -274,7 +273,7 @@ Déconnexion, connexion avec `admin@hirelink.ma` / `Admin123!`. Console : http:/
 | 7.15 | **Exporter CSV** | Le fichier `audit-hirelink-<date>.csv` est téléchargé et contient uniquement les lignes du filtre en cours. |
 | 7.16 | Vue **E-mails envoyés** | Les messages que l’application a produits, avec leur état : « Envoyé », **« Journalisé (sans SMTP) »**, « Échec d’envoi ». Bouton **Voir** : aperçu du contenu. Avec le démarrage du §2, l’état est « Journalisé (sans SMTP) » : l’application ne prétend jamais avoir envoyé ce qu’elle n’a pas envoyé. |
 
-**Ce que ce scénario prouve :** la modération, la vérification légale, la facturation, le catalogue des refus
+**Ce que ce scénario prouve :** la suspension et le retrait d’offres, la vérification légale, la facturation, le catalogue des refus
 et le journal d’audit sont des fonctions réelles de l’administration, pas des écrans décoratifs.
 
 ---
@@ -311,7 +310,7 @@ et l’inscription d’un candidat est possible à tout moment, même sans serve
 | 1 dossier de candidature de Sara, passé jusqu’à « Entretien », noté, avec créneau | Mes candidatures / Pipeline / Agenda | aucun : c’est un dossier réel comme les autres |
 | 1 candidature du nouveau compte `etudiant.test@soutenance.ma` | Comptes /Pipeline | aucune action nécessaire |
 | 1 invitation annulée, 1 rôle changé puis remis, 1 pause puis rétablissement | Entreprise & équipe | déja annulés par les étapes ↺ |
-| 1 offre suspendue, rétablie, republiée ; 1 signalement tranché | Modération | déja annulé par 7.9, sauf le signalement passé à l’état traité |
+| 1 offre suspendue, rétablie, republiée | Offres | déjà annulé par 7.9 |
 | 1 motif de refus ajouté puis supprimé ; 1 bascule de facture ; 1 désactivation de compte | Motifs / Factures / Comptes | déja annulés par les étapes ↺ |
 | Nouvelles lignes dans le journal d’audit | Journal | le journal n’est jamais effacé volontairement |
 

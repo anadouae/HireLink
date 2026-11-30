@@ -27,6 +27,10 @@ public class Membership {
     @Column(name = "suspended_at")
     private Instant suspendedAt;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "department_id")
+    private OrganizationDepartment department;
+
     public Long getId() { return id; }
     public Organization getOrganization() { return organization; }
     public void setOrganization(Organization organization) { this.organization = organization; }
@@ -43,4 +47,6 @@ public class Membership {
     public Instant getSuspendedAt() { return suspendedAt; }
     public void setSuspendedAt(Instant suspendedAt) { this.suspendedAt = suspendedAt; }
     public boolean isSuspended() { return suspendedAt != null; }
+    public OrganizationDepartment getDepartment() { return department; }
+    public void setDepartment(OrganizationDepartment department) { this.department = department; }
 }

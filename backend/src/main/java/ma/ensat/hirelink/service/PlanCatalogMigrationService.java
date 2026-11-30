@@ -84,7 +84,7 @@ public class PlanCatalogMigrationService {
     static final String GRATUIT_FEATURES =
             "Recherche, CV, candidatures et suivi\n5 crédits IA renouvelés tous les 30 jours\nSans plafond de candidatures";
     static final String PERFORMANCE_FEATURES =
-            "40 crédits IA / mois\nOutils IA avancés pour le CV et les entretiens\nSans plafond de candidatures";
+            "40 crédits IA / mois\nServices IA avancés\nSans plafond de candidatures\n1 pack CV avec expert inclus (abonnement annuel)";
 
     private int upsertCatalog() {
         int n = 0;
@@ -92,7 +92,7 @@ public class PlanCatalogMigrationService {
         n += ensure(PlanTier.PROFESSIONNEL, "Professionnel", "RECRUTEUR", 299, 2990, 100, PROFESSIONNEL_FEATURES);
         n += ensure(PlanTier.ENTREPRISE, "Entreprise", "RECRUTEUR", 699, 6990, 200, ENTREPRISE_FEATURES);
         n += ensure(PlanTier.GRATUIT, "Gratuit", "CANDIDAT", 0, 0, 5, GRATUIT_FEATURES);
-        n += ensure(PlanTier.PERFORMANCE, "Performance", "CANDIDAT", 39, 390, 40, PERFORMANCE_FEATURES);
+        n += ensure(PlanTier.PERFORMANCE, "Performance", "CANDIDAT", 49, 490, 40, PERFORMANCE_FEATURES);
         // Anciennes formules : conservées pour l'historique des factures, jamais modifiées ligne à ligne.
         retireLegacy("ACCES");
         retireLegacy("PREMIUM");

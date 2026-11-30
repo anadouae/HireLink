@@ -87,7 +87,7 @@ TRAÇABILITÉ = [
     ("EF-10", "sessions actives et révocation", '@GetMapping("/sessions")', BACKEND / "controller"),
     ("EF-11", "export et effacement RGPD", '@PostMapping("/erase")', BACKEND / "controller"),
     ("EF-13 / RG-09", "liste fermée des niveaux d'expérience", "EXPERIENCE_LEVELS", BACKEND / "controller"),
-    ("EF-16", "analyse de CV", '@PostMapping(value = "/cv"', BACKEND / "controller" / "OcrController.java"),
+    ("EF-16", "lecture de CV PDF texte ou DOCX", '@PostMapping(value = "/read"', BACKEND / "controller" / "CvDocumentController.java"),
     ("EF-21", "liste publique des offres", '@GetMapping("/public")', BACKEND / "controller"),
     ("EF-25", "vitrine publique d'entreprise", '@GetMapping("/public/company")', BACKEND / "controller"),
     ("EF-76 / RG-12", "suivre une entreprise, un seul couple", 'columnNames = {"candidate_user_id", "organization_id"}', BACKEND / "model"),

@@ -37,6 +37,7 @@ public interface CatalogListingRepository extends JpaRepository<CatalogListing, 
               AND (:contract IS NULL OR (:contract = 'NON-PRECISE' AND IFNULL(c.contract_label, '') = '') OR c.contract_label = :contract)
               AND (:workMode IS NULL OR (:workMode = 'NON-PRECISE' AND IFNULL(c.work_mode, '') = '') OR c.work_mode = :workMode)
               AND (:source IS NULL OR c.source_code = :source)
+              AND (:opportunityType IS NULL OR c.opportunity_type = :opportunityType)
               AND (:origin IS NULL OR c.origin = :origin)
               AND (:since IS NULL OR (c.published_trusted = 1 AND c.published_at IS NOT NULL AND c.published_at >= :since))
               AND (:minSalary IS NULL OR IFNULL(c.salary_max, c.salary_min) >= :minSalary)
@@ -52,6 +53,7 @@ public interface CatalogListingRepository extends JpaRepository<CatalogListing, 
             @Param("contract") String contract,
             @Param("workMode") String workMode,
             @Param("source") String source,
+            @Param("opportunityType") String opportunityType,
             @Param("origin") String origin,
             @Param("since") java.time.Instant since,
             @Param("minSalary") Integer minSalary,
@@ -67,6 +69,7 @@ public interface CatalogListingRepository extends JpaRepository<CatalogListing, 
               AND (:contract IS NULL OR (:contract = 'NON-PRECISE' AND IFNULL(c.contract_label, '') = '') OR c.contract_label = :contract)
               AND (:workMode IS NULL OR (:workMode = 'NON-PRECISE' AND IFNULL(c.work_mode, '') = '') OR c.work_mode = :workMode)
               AND (:source IS NULL OR c.source_code = :source)
+              AND (:opportunityType IS NULL OR c.opportunity_type = :opportunityType)
               AND (:origin IS NULL OR c.origin = :origin)
               AND (:since IS NULL OR (c.published_trusted = 1 AND c.published_at IS NOT NULL AND c.published_at >= :since))
               AND (:minSalary IS NULL OR IFNULL(c.salary_max, c.salary_min) >= :minSalary)
@@ -84,6 +87,7 @@ public interface CatalogListingRepository extends JpaRepository<CatalogListing, 
             @Param("contract") String contract,
             @Param("workMode") String workMode,
             @Param("source") String source,
+            @Param("opportunityType") String opportunityType,
             @Param("origin") String origin,
             @Param("since") java.time.Instant since,
             @Param("minSalary") Integer minSalary,
@@ -101,6 +105,7 @@ public interface CatalogListingRepository extends JpaRepository<CatalogListing, 
               AND (:contract IS NULL OR (:contract = 'NON-PRECISE' AND IFNULL(c.contract_label, '') = '') OR c.contract_label = :contract)
               AND (:workMode IS NULL OR (:workMode = 'NON-PRECISE' AND IFNULL(c.work_mode, '') = '') OR c.work_mode = :workMode)
               AND (:source IS NULL OR c.source_code = :source)
+              AND (:opportunityType IS NULL OR c.opportunity_type = :opportunityType)
               AND (:origin IS NULL OR c.origin = :origin)
               AND (:since IS NULL OR (c.published_trusted = 1 AND c.published_at IS NOT NULL AND c.published_at >= :since))
               AND (:minSalary IS NULL OR IFNULL(c.salary_max, c.salary_min) >= :minSalary)
@@ -118,6 +123,7 @@ public interface CatalogListingRepository extends JpaRepository<CatalogListing, 
             @Param("contract") String contract,
             @Param("workMode") String workMode,
             @Param("source") String source,
+            @Param("opportunityType") String opportunityType,
             @Param("origin") String origin,
             @Param("since") java.time.Instant since,
             @Param("minSalary") Integer minSalary,

@@ -13,6 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -32,6 +35,15 @@ public class CvImportDraftService {
 
     @Transactional
     public Map<String, Object> save(User user, MultipartFile file, String payload, String step) {
+        return save(user, file, payload, step, null);
+    }
+
+    /**
+     * @param expectedUpdatedAt ISO-8601 or SQL timestamp of the draft the client last saw ;
+     *                          required when a draft already exists (optimistic lock).
+     */
+    @Transactional
+    public Map<String, Object> save(User user, MultipartFile file, String payload, String step, String expectedUpdatedAt) {
         requireCandidate(user);
         String normalizedPayload = normalizePayload(payload);
         String normalizedStep = normalizeStep(step);
@@ -54,21 +66,44 @@ public class CvImportDraftService {
                     VALUES (?, ?, ?, 'DRAFT', ?, ?, DATE_ADD(CURRENT_TIMESTAMP(6), INTERVAL 7 DAY))
                     """, user.getId(), fileName, stored, normalizedStep, normalizedPayload);
         } else {
+            Instant expected = parseExpected(expectedUpdatedAt);
+            Instant current = toInstant(existing.get("updated_at"));
+            if (expected == null) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Brouillon modifié ailleurs : renvoyez expectedUpdatedAt (verrou optimiste).");
+            }
+            if (current != null && expected.toEpochMilli() != current.toEpochMilli()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Ce brouillon a été modifié dans un autre onglet. Rechargez puis réessayez.");
+            }
+            int updated;
             if (stored == null) {
-                jdbc.update("""
+                updated = jdbc.update("""
                         UPDATE cv_import_drafts
                         SET step = ?, payload_json = ?, updated_at = CURRENT_TIMESTAMP(6),
                             expires_at = DATE_ADD(CURRENT_TIMESTAMP(6), INTERVAL 7 DAY)
-                        WHERE id = ?
-                        """, normalizedStep, normalizedPayload, existing.get("id"));
+                        WHERE id = ? AND user_id = ? AND updated_at = ?
+                        """, normalizedStep, normalizedPayload, existing.get("id"), user.getId(),
+                        existing.get("updated_at"));
             } else {
-                jdbc.update("""
+                Object previousDraftFile = existing.get("cv_storage_name");
+                updated = jdbc.update("""
                         UPDATE cv_import_drafts
                         SET cv_file_name = ?, cv_storage_name = ?, step = ?, payload_json = ?,
                             updated_at = CURRENT_TIMESTAMP(6),
                             expires_at = DATE_ADD(CURRENT_TIMESTAMP(6), INTERVAL 7 DAY)
-                        WHERE id = ?
-                        """, fileName, stored, normalizedStep, normalizedPayload, existing.get("id"));
+                        WHERE id = ? AND user_id = ? AND updated_at = ?
+                        """, fileName, stored, normalizedStep, normalizedPayload,
+                        existing.get("id"), user.getId(), existing.get("updated_at"));
+                if (updated > 0 && previousDraftFile != null && !String.valueOf(previousDraftFile).isBlank()
+                        && !String.valueOf(previousDraftFile).equals(stored)) {
+                    cvStorage.delete(String.valueOf(previousDraftFile));
+                }
+            }
+            if (updated == 0) {
+                if (stored != null) cvStorage.delete(stored);
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Ce brouillon a été modifié dans un autre onglet. Rechargez puis réessayez.");
             }
         }
         Map<String, Object> saved = findLatest(user.getId());
@@ -130,7 +165,8 @@ public class CvImportDraftService {
         out.put("id", draft.get("id"));
         out.put("fileName", draft.get("cv_file_name"));
         out.put("step", draft.get("step"));
-        out.put("updatedAt", draft.get("updated_at"));
+        Instant updated = toInstant(draft.get("updated_at"));
+        out.put("updatedAt", updated == null ? null : updated.toString());
         out.put("expiresAt", draft.get("expires_at"));
         String raw = String.valueOf(draft.get("payload_json") == null ? "{}" : draft.get("payload_json"));
         try {
@@ -199,6 +235,40 @@ public class CvImportDraftService {
     private String jsonValue(JsonNode preferred, JsonNode fallback) {
         JsonNode value = preferred == null || preferred.isNull() ? fallback : preferred;
         return value == null || value.isNull() ? null : (value.isTextual() ? value.asText() : value.toString());
+    }
+
+    static Instant parseExpected(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String value = raw.trim();
+        try {
+            return Instant.parse(value);
+        } catch (DateTimeParseException ignored) {
+            // fall through
+        }
+        try {
+            return Timestamp.valueOf(value.replace('T', ' ').replace("Z", "")).toInstant();
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "expectedUpdatedAt invalide");
+        }
+    }
+
+    static Instant toInstant(Object value) {
+        if (value == null) return null;
+        if (value instanceof Instant instant) return instant;
+        if (value instanceof Timestamp ts) return ts.toInstant();
+        if (value instanceof java.util.Date date) return date.toInstant();
+        if (value instanceof String s) {
+            try {
+                return Instant.parse(s.trim());
+            } catch (DateTimeParseException e) {
+                try {
+                    return Timestamp.valueOf(s.trim().replace('T', ' ').replace("Z", "")).toInstant();
+                } catch (IllegalArgumentException ignored) {
+                    return null;
+                }
+            }
+        }
+        return null;
     }
 
     private void requireCandidate(User user) {

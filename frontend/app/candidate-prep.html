@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https: http://localhost:8081 http://127.0.0.1:8081 http://localhost:18081 http://127.0.0.1:18081 http://localhost:18082 http://127.0.0.1:18082 http://localhost:8095 http://127.0.0.1:8095; connect-src 'self' http://localhost:8081 http://127.0.0.1:8081 http://localhost:18081 http://127.0.0.1:18081 http://localhost:18082 http://127.0.0.1:18082 http://localhost:8095 http://127.0.0.1:8095 https://accounts.google.com; frame-src https://accounts.google.com blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Préparation professionnelle — Candidat — HireLink</title>
+  <meta name="robots" content="noindex" />
+  <link rel="icon" type="image/png" href="../assets/logo-hirelink-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../css/tokens.css?v=20261103a" />
+  <link rel="stylesheet" href="../css/design-system.css?v=20261106b" />
+  <link rel="stylesheet" href="../css/app.css?v=20261105l" />
+  <link rel="stylesheet" href="../css/components.css?v=20261104h" />
+  <link rel="stylesheet" href="../css/search.css?v=20261103d" />
+  <link rel="stylesheet" href="../css/skills.css?v=20261103a" />
+  <link rel="stylesheet" href="../css/shell.css?v=20261105c" />
+  <link rel="stylesheet" href="../css/candidate-guide.css?v=20261121a" />
+  <link rel="stylesheet" href="../css/mascotte.css?v=20261105i" />
+  <link rel="stylesheet" href="../css/premium.css?v=20261107b" />
+  <link rel="stylesheet" href="../css/candidate-prep.css?v=20261130c" />
+  <script data-role="CANDIDAT" src="../js/app-guard.js?v=20261101r"></script>
+  <script src="../js/theme.js?v=20261101r"></script>
+</head>
+<body class="rc" data-role="CANDIDAT" data-active="prep">
+  <div class="rc-app">
+    <aside class="rc-sidebar" id="rc-sidebar" aria-label="Menu principal"></aside>
+    <div class="rc-main">
+      <header class="rc-topbar" id="rc-topbar"></header>
+      <main class="rc-content" id="rc-content">
+        <section class="prep-hero" aria-labelledby="prep-title">
+          <div class="prep-hero__text">
+            <p class="rc-eyebrow">Espace candidat</p>
+            <h1 id="prep-title">Préparation professionnelle</h1>
+            <p class="prep-hero__lead">Des packs ponctuels, distincts des abonnements HireLink, pour un CV qui passe les logiciels de tri, des réponses prêtes pour vos entretiens et un premier emploi bien préparé, avec un expert partenaire.</p>
+          </div>
+          <div class="rc-head-actions"><button type="button" class="btn btn-soft btn-sm" id="prep-refresh">Actualiser</button></div>
+        </section>
+
+        <ul class="prep-bubbles" aria-label="Ce que vous pouvez préparer">
+          <li class="prep-bubble">
+            <span class="prep-bubble__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l5 5v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5"/><path d="M8 13h8M8 17h6"/></svg>
+            </span>
+            <span class="prep-bubble__label">CV lisible par les ATS</span>
+          </li>
+          <li class="prep-bubble">
+            <span class="prep-bubble__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3"/><path d="M5 19a7 7 0 0 1 14 0"/><path d="M19 8v4M21 10h-4"/></svg>
+            </span>
+            <span class="prep-bubble__label">Questions d’entretien</span>
+          </li>
+          <li class="prep-bubble">
+            <span class="prep-bubble__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16v10H4z"/><path d="M8 20h8M12 16v4"/></svg>
+            </span>
+            <span class="prep-bubble__label">Entretien blanc</span>
+          </li>
+          <li class="prep-bubble">
+            <span class="prep-bubble__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/></svg>
+            </span>
+            <span class="prep-bubble__label">Créneau à votre choix</span>
+          </li>
+          <li class="prep-bubble">
+            <span class="prep-bubble__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l2 4 5 .6-3.6 3.2.9 4.7L12 14.8 7.7 16.5l.9-4.7L5 8.6 10 8z"/></svg>
+            </span>
+            <span class="prep-bubble__label">Expert dédié</span>
+          </li>
+        </ul>
+
+        <section class="prep-section" aria-labelledby="prep-packs-t">
+          <h2 class="db-h" id="prep-packs-t">Packs disponibles</h2>
+          <div class="prep-pack-grid" id="prep-packs"></div>
+        </section>
+
+        <section class="prep-section" aria-labelledby="prep-experts-t">
+          <h2 class="db-h" id="prep-experts-t">Nos experts partenaires</h2>
+          <p class="rc-muted">Chaque expert intervient uniquement sur les packs de ses domaines. Il vous est attribué après votre paiement.</p>
+          <div class="prep-expert-grid" id="prep-experts"></div>
+        </section>
+
+        <section class="prep-section" aria-labelledby="prep-compare-t">
+          <h2 class="db-h" id="prep-compare-t">Comparer les packs</h2>
+          <div class="rc-tablewrap prep-compare-wrap">
+            <table class="rc-table prep-compare" id="prep-compare">
+              <thead>
+                <tr>
+                  <th>Inclus</th>
+                  <th>CV lisible par les logiciels de tri</th>
+                  <th>Préparer ses entretiens</th>
+                  <th>Pack premier emploi</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Séance avec un expert</th><td>1 séance</td><td>1 séance</td><td>1 séance complète</td></tr>
+                <tr><th scope="row">CV revu pour les logiciels de tri</th><td>Oui</td><td>—</td><td>Oui</td></tr>
+                <tr><th scope="row">Questions fréquentes d’entretien</th><td>—</td><td>Oui</td><td>Oui</td></tr>
+                <tr><th scope="row">Entretien blanc</th><td>—</td><td>—</td><td>Oui</td></tr>
+                <tr><th scope="row">Retour écrit dans la messagerie</th><td>Oui</td><td>Oui</td><td>Oui</td></tr>
+                <tr><th scope="row">Créneau choisi par vous</th><td>Oui</td><td>Oui</td><td>Oui</td></tr>
+                <tr><th scope="row">Tarif TTC</th><td>299 MAD</td><td>249 MAD</td><td>549 MAD</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="rc-card is-flush db-card prep-requests" aria-labelledby="prep-mine-t">
+          <div class="rc-card-head">
+            <div>
+              <h2 id="prep-mine-t">Mes demandes</h2>
+              <p>Après paiement, l’expert confirme ; vous choisissez ensuite un créneau commun et échangez dans la messagerie.</p>
+            </div>
+          </div>
+          <div class="rc-tablewrap">
+            <table class="rc-table">
+              <thead><tr><th>Pack</th><th>Statut</th><th>Paiement</th><th>Expert</th><th>Montant</th><th></th></tr></thead>
+              <tbody id="prep-mine"><tr><td colspan="6" class="adm-empty-cell">Chargement…</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="rc-card prep-detail" id="prep-detail" aria-labelledby="prep-detail-title" hidden>
+          <div class="rc-card-head">
+            <div>
+              <h2 id="prep-detail-title">Planning</h2>
+              <p id="prep-detail-sub"></p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="prep-detail-close">Fermer</button>
+          </div>
+          <div id="prep-detail-body"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+  <div class="rc-scrim" id="rc-scrim"></div>
+  <div class="prep-flow" id="prep-flow" hidden>
+    <div class="prep-flow__panel" role="dialog" aria-modal="true" aria-labelledby="prep-flow-title">
+      <button type="button" class="prep-flow__close" id="prep-flow-close" aria-label="Fermer">&times;</button>
+      <ol class="prep-flow__steps" id="prep-flow-steps" aria-label="Étapes de la réservation">
+        <li data-step="1">Besoin</li>
+        <li data-step="2">Confirmation</li>
+        <li data-step="3">Paiement</li>
+        <li data-step="4">Terminé</li>
+      </ol>
+      <h2 id="prep-flow-title">Réserver un pack</h2>
+      <div id="prep-flow-body"></div>
+      <div class="prep-flow__actions" id="prep-flow-actions"></div>
+    </div>
+  </div>
+  <script defer src="../js/mascotte.js?v=20261105i"></script>
+  <script defer src="../js/premium.js?v=20261106g"></script>
+  <script defer src="../js/ui.js?v=20261106g"></script>
+  <script defer src="../js/api.js?v=20261130c"></script>
+  <script defer src="../js/search.js?v=20261101r"></script>
+  <script defer src="../js/places.js?v=20261103h"></script>
+  <script defer src="../js/credits.js?v=20261118d"></script>
+  <script defer src="../js/app-shell.js?v=20261130c"></script>
+  <script defer src="../js/candidate-guide.js?v=20261121a"></script>
+  <script defer src="../js/candidate-prep.js?v=20261130c"></script>
+</body>
+</html>

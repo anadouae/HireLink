@@ -48,11 +48,13 @@ class ApplicationServiceApplyValidationTest {
                 mock(OrganizationService.class),
                 mock(MembershipRepository.class),
                 mock(CvStorage.class),
+                mock(CandidateCvLibraryService.class),
                 mock(AuditService.class),
                 mock(InterviewService.class),
                 mock(EventNotifier.class),
                 mock(ResponsivenessService.class),
-                mock(MailService.class));
+                mock(MailService.class),
+                mock(OfferPipelineService.class));
         candidat = new User();
         candidat.setId(42L);
         candidat.setRole(Role.CANDIDAT);
@@ -63,7 +65,7 @@ class ApplicationServiceApplyValidationTest {
     @Test
     void apply_nullJobOfferId_returns400() {
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> service.apply(candidat, new ApiDtos.ApplyRequest(null, null, null, "bonjour", null, null)));
+                () -> service.apply(candidat, new ApiDtos.ApplyRequest(null, null, null, null, "bonjour", null, null)));
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
         assertTrue(ex.getReason() != null && ex.getReason().contains("jobOfferId"));
         verify(jobOfferRepository, never()).findById(anyLong());
@@ -73,7 +75,7 @@ class ApplicationServiceApplyValidationTest {
     void apply_zeroOrNegativeJobOfferId_returns400() {
         for (long id : new long[]{0L, -1L, -999001L}) {
             ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                    () -> service.apply(candidat, new ApiDtos.ApplyRequest(id, null, null, "bonjour", null, null)));
+                    () -> service.apply(candidat, new ApiDtos.ApplyRequest(id, null, null, null, "bonjour", null, null)));
             assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode(), "id=" + id);
             verify(jobOfferRepository, never()).findById(id);
         }
@@ -83,7 +85,7 @@ class ApplicationServiceApplyValidationTest {
     void apply_unknownNumericOffer_returns404() {
         when(jobOfferRepository.findById(99999999L)).thenReturn(Optional.empty());
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> service.apply(candidat, new ApiDtos.ApplyRequest(99999999L, null, null, "bonjour", null, null)));
+                () -> service.apply(candidat, new ApiDtos.ApplyRequest(99999999L, null, null, null, "bonjour", null, null)));
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
     }
 
@@ -94,7 +96,7 @@ class ApplicationServiceApplyValidationTest {
         offer.setPublished(false);
         when(jobOfferRepository.findById(13L)).thenReturn(Optional.of(offer));
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> service.apply(candidat, new ApiDtos.ApplyRequest(13L, null, null, "bonjour", null, null)));
+                () -> service.apply(candidat, new ApiDtos.ApplyRequest(13L, null, null, null, "bonjour", null, null)));
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
         assertTrue(ex.getReason() != null && ex.getReason().toLowerCase().contains("publi"));
     }

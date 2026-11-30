@@ -1,5 +1,7 @@
 # HireLink — Rapport d'implementation Phase 3
 
+
+Note : source de démonstration retirée. Les mentions historiques ci-dessous décrivent un état antérieur.
 **Date :** 2026-11-13  
 **Autorisation :** implementation controlee en environnement isole uniquement  
 **Schema de tests :** `hirelink_ext_phase03` (`ddl-auto=create-drop` dans les tests)  

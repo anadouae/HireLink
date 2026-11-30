@@ -165,11 +165,18 @@
     const token = getToken();
     if (token) headers.Authorization = "Bearer " + token;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), opts.timeoutMs || 20000);
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        reject(new Error("Délai dépassé"));
+      }, opts.timeoutMs || 20000);
+    });
     if (path.indexOf("/auth/") === 0 && (opts.method || "GET") !== "GET") headers["X-HireLink-CSRF"] = "1";
     let res;
+    let text;
     try {
-      res = await fetch(apiBase() + path, {
+      const response = fetch(apiBase() + path, {
         method: opts.method || "GET",
         credentials: "include",
         headers,
@@ -179,13 +186,15 @@
             ? JSON.stringify(opts.body)
             : undefined,
         signal: controller.signal,
-      });
+      }).then(async (response) => ({ response: response, text: await response.text() }));
+      const result = await Promise.race([response, timeout]);
+      res = result.response;
+      text = result.text;
     } catch (e) {
+      throw new Error(e.name === "AbortError" || e.message === "Délai dépassé" ? "Délai dépassé" : "Réseau indisponible");
+    } finally {
       clearTimeout(timer);
-      throw new Error(e.name === "AbortError" ? "Délai dépassé" : "Réseau indisponible");
     }
-    clearTimeout(timer);
-    const text = await res.text();
     let data = null;
     try {
       data = text ? JSON.parse(text) : null;
@@ -218,10 +227,13 @@
     return data;
   }
 
+  /** Chemin depuis la racine du site. Rôle vide ou inconnu : page de connexion. */
   function redirectForRole(role) {
     if (role === "ADMINISTRATEUR") return "app/admin.html";
     if (role === "RECRUTEUR") return "app/recruiter.html";
-    return "app/candidate-dashboard.html";
+    if (role === "FORMATEUR") return "app/trainer.html";
+    if (role === "CANDIDAT") return "app/candidate-dashboard.html";
+    return "auth.html?mode=login";
   }
 
   function requireAuth(roles) {
@@ -244,7 +256,7 @@
     if (roles && roles.length && !roles.includes(s.role)) {
       const target = redirectForRole(s.role);
       location.href = location.pathname.includes("/app/")
-        ? target.replace("app/", "")
+        ? (target.indexOf("app/") === 0 ? target.replace("app/", "") : "../" + target)
         : target;
       return null;
     }

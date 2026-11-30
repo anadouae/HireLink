@@ -21,6 +21,7 @@ import ma.ensat.hirelink.service.SessionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
@@ -44,26 +45,25 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * B0 backend — alignement {@code GET /external-offers} sur la politique catalogue.
- * Base isolée {@code hirelink_b0_backend} (create-drop). Jamais la base {@code hirelink}.
+ * Base temporaire HIRELINK_TEST_DB_B0_BACKEND (create-drop). Jamais la base {@code hirelink}.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         // Pipeline d'import conservé (désactivé par défaut) : ce test vérifie son comportement quand il est rétabli.
         "hirelink.catalog.include-imported=true",
-        "spring.datasource.url=jdbc:mysql://127.0.0.1:3306/hirelink_b0_backend?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&connectTimeout=8000",
+        "spring.datasource.url=jdbc:mysql://127.0.0.1:3306/${HIRELINK_TEST_DB_B0_BACKEND}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&connectTimeout=8000",
         "spring.datasource.username=root",
         "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "hirelink.seed.enabled=false",
         "hirelink.scheduling.enabled=false",
         "hirelink.external-jobs.startup-sync=false",
-        "hirelink.external-jobs.maroc.enabled=false",
         "hirelink.external-jobs.remoteok.enabled=false",
         "hirelink.external-jobs.greenhouse.enabled=false",
         "hirelink.external-jobs.lever.enabled=false",
         "hirelink.external-jobs.ashby.enabled=false",
         "hirelink.external-jobs.jooble.enabled=false",
         "hirelink.external-jobs.jooble.api-key=",
-        "hirelink.catalog.exclude-sources=MAROC_EMPLOI",
+        "hirelink.catalog.exclude-sources=SAMPLE_EXCLUDED",
         "hirelink.jwt.secret=hirelink-b0-backend-isolation-test-key-not-for-real-use-00",
         "hirelink.security.bcrypt-strength=4",
         "hirelink.swagger.enabled=false"
@@ -78,6 +78,7 @@ class ExternalOffersVisibilityB0IsolationTest {
     @Autowired CatalogListingRepository listings;
     @Autowired JobOfferRepository jobOffers;
     @Autowired UserRepository users;
+    @Autowired JdbcTemplate jdbc;
     @Autowired SessionService sessions;
     @Autowired JwtService jwt;
     @Autowired PasswordEncoder encoder;
@@ -92,31 +93,32 @@ class ExternalOffersVisibilityB0IsolationTest {
     void clean() {
         listings.deleteAll();
         externalOffers.deleteAll();
+        jdbc.update("UPDATE applications SET pipeline_stage_id = NULL");
+        jdbc.update("DELETE FROM offer_pipeline_stages");
         jobOffers.deleteAll();
     }
 
     @Test
     void isolationRefuseBaseDemoEtConnecteursDesactives() {
-        assertTrue(datasourceUrl.contains("hirelink_b0_backend"));
+        assertTrue(datasourceUrl.contains(System.getenv("HIRELINK_TEST_DB_B0_BACKEND")));
         assertFalse(datasourceUrl.contains("/hirelink?"));
         assertFalse(datasourceUrl.matches(".*/hirelink(&|$).*"));
-        assertTrue(listability.excludeSources().contains("MAROC_EMPLOI"));
+        assertTrue(listability.excludeSources().contains("SAMPLE_EXCLUDED"));
         assertFalse(sources.all().stream().anyMatch(s -> s.enabled()));
         assertEquals("false", env.getProperty("hirelink.external-jobs.startup-sync"));
-        assertEquals("false", env.getProperty("hirelink.external-jobs.maroc.enabled"));
         assertEquals("false", env.getProperty("hirelink.external-jobs.remoteok.enabled"));
         assertEquals("false", env.getProperty("hirelink.external-jobs.jooble.enabled"));
     }
 
     @Test
-    void externalOffersExclutMarocEmploiMaisGardeSourceAutorisee() {
-        imports.importSnapshot(ExternalSourceCatalog.MAROC_EMPLOI, List.of(
+    void externalOffersExclutSourceIgnoreeMaisGardeSourceAutorisee() {
+        imports.importSnapshot("SAMPLE_EXCLUDED", List.of(
                 deep("m1", "Dev Maroc", "FixtureCo", "https://jobs.lever.co/fixture/abcdef12-3456-7890-abcd-ef1234567890", "Casablanca")));
         imports.importSnapshot(ExternalSourceCatalog.REMOTE_OK, List.of(
                 deep("r1", "Dev Remote", "Acme", "https://remoteok.com/remote-jobs/r1", "Remote")));
 
         assertEquals(2, externalOffers.count());
-        ExternalJobOffer maroc = externalOffers.findBySource(ExternalSourceCatalog.MAROC_EMPLOI).get(0);
+        ExternalJobOffer maroc = externalOffers.findBySource("SAMPLE_EXCLUDED").get(0);
         ExternalJobOffer remote = externalOffers.findBySource(ExternalSourceCatalog.REMOTE_OK).get(0);
         assertTrue(maroc.isAvailable());
         assertTrue(remote.isAvailable());
@@ -136,13 +138,13 @@ class ExternalOffersVisibilityB0IsolationTest {
         Set<String> src = ((List<Object>) list.getBody()).stream()
                 .map(o -> String.valueOf(((Map<?, ?>) o).get("source")))
                 .collect(Collectors.toSet());
-        assertFalse(src.contains("MAROC_EMPLOI"));
+        assertFalse(src.contains("SAMPLE_EXCLUDED"));
         assertTrue(src.contains("REMOTE_OK"));
     }
 
     @Test
     void catalogueEtExternalOffersRestentAlignesSurExcludeSources() {
-        imports.importSnapshot(ExternalSourceCatalog.MAROC_EMPLOI, List.of(
+        imports.importSnapshot("SAMPLE_EXCLUDED", List.of(
                 deep("m2", "Exclu", "X", "https://jobs.lever.co/x/abcdef12-3456-7890-abcd-ef1234567890", "Rabat")));
         imports.importSnapshot(ExternalSourceCatalog.REMOTE_OK, List.of(
                 deep("r2", "Autorise", "Y", "https://remoteok.com/remote-jobs/r2", "Casablanca")));

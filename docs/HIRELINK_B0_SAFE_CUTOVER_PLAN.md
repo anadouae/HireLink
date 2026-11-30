@@ -1,5 +1,7 @@
 # HireLink — Plan de cutover sûr B0 (backend)
 
+
+Note : source de démonstration retirée. Les mentions historiques ci-dessous décrivent un état antérieur.
 **Date :** 2026-11-15
 **Statut :** **PRÉPARATION TERMINÉE** — déploiement 8081 **non autorisé / non exécuté**
 **Objectif :** déployer le fat JAR B0 sur la démo **uniquement après accord explicite**, sans récidive d’arrêt accidentel.

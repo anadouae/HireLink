@@ -158,9 +158,9 @@ html.lenis, html.lenis body { height: auto; }
   list-style: none;
   margin: 1.6rem auto 0;
   padding: 0;
-  max-width: 52rem;
+  max-width: 66rem;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 1.25rem;
   text-align: left;
 }
@@ -193,6 +193,14 @@ html.lenis, html.lenis body { height: auto; }
 }
 .hero-cta .link-arrow { margin-inline: 0.25rem; }
 .motion .hero .hero-lead { --d: 650ms; }
+/* Messages tournants du haut de page (toutes les 3 s, pause au survol) */
+.hero-rotator { margin: 1.1rem auto 0; max-width: 46rem; min-height: 3.2em; }
+.hero-rotator ul { list-style: none; margin: 0; padding: 0; display: grid; }
+.hero-rotator li { grid-area: 1 / 1; margin: 0; font-family: var(--font-serif); font-size: clamp(1.05rem, 1.9vw, 1.35rem); color: var(--ink); opacity: 0; transform: translateY(10px); transition: opacity 0.6s var(--ease-out), transform 0.6s var(--ease-out); pointer-events: none; }
+.hero-rotator li.is-on { opacity: 1; transform: none; pointer-events: auto; }
+.hero-rotator li span { display: inline-block; margin-right: 0.45rem; padding: 0.1rem 0.6rem; border-radius: 999px; background: var(--burgundy); color: #f5f1ec; font-family: var(--font-sans, inherit); font-size: 0.72em; font-weight: 600; letter-spacing: 0.03em; vertical-align: 0.12em; }
+@media (prefers-reduced-motion: reduce) { .hero-rotator li { transition: none; transform: none; } }
+.motion .hero .hero-rotator { --d: 650ms; }
 .motion .hero .hero-pitch { --d: 780ms; }
 .motion .hero .hero-cta { --d: 900ms; }
 
@@ -365,6 +373,7 @@ html.lenis, html.lenis body { height: auto; }
   .nav { display: none; }
 
   .pricing { grid-template-columns: 1fr; }
+  .hero-pitch { grid-template-columns: 1fr; }
   .path-line { left: 1.75rem; right: auto; top: 1.75rem; bottom: 1.75rem; width: 2px; height: auto; }
   .path-fill { transform: scaleY(var(--p)); transform-origin: top center; }
   .path-row { grid-template-columns: 1fr; gap: 2rem; }

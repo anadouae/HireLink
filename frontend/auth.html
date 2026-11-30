@@ -13,12 +13,12 @@
   <link rel="stylesheet" href="css/tokens.css?v=20261103a" />
   <link rel="stylesheet" href="css/design-system.css?v=20261106b" />
   <link rel="stylesheet" href="css/components.css?v=20261104h" />
-  <link rel="stylesheet" href="css/auth.css?v=20261105l" />
+  <link rel="stylesheet" href="css/auth.css?v=20261130c" />
   <link rel="stylesheet" href="css/legal.css?v=20261118a" />
   <link rel="stylesheet" href="css/motion.css?v=20261103a" />
   <link rel="stylesheet" href="css/mascotte.css?v=20261105i" />
   <link rel="stylesheet" href="css/search.css?v=20261103d" />
-  <link rel="stylesheet" href="css/public-dark.css?v=20261107b" />
+  <link rel="stylesheet" href="css/public-dark.css?v=20261130c" />
   <link rel="stylesheet" href="css/premium.css?v=20261107b" />
 </head>
 <body class="auth-body">
@@ -94,6 +94,10 @@
                   <strong>Recruteur</strong>
                   <span>Vous publiez des offres pour une entreprise.</span>
                 </button>
+                <button type="button" class="role-option" data-role="FORMATEUR" id="opt-expert">
+                  <strong>Expert</strong>
+                  <span>Vous accompagnez des candidats : CV, entretiens, premier emploi.</span>
+                </button>
               </div>
               <div class="auth-actions">
                 <button type="button" class="btn btn-primary btn-block" id="btn-role-continue">Continuer</button>
@@ -101,12 +105,6 @@
             </div>
 
             <div id="profile-sheet" class="is-hidden">
-              <div class="progress-head">
-                <span id="progress-label">Progression du profil</span>
-                <strong id="progress-pct">0%</strong>
-              </div>
-              <div class="progress-track" aria-hidden="true"><span id="progress-bar"></span></div>
-
               <div class="sheet" id="sheet-identity">
                 <p class="step-kicker is-hidden" id="step-kicker"><span>Étape 1 sur 2</span></p>
                 <p class="sheet-label is-hidden" id="sheet-label">Informations personnelles</p>
@@ -155,6 +153,36 @@
                     <label for="reg-job">Fonction / poste *</label>
                     <input id="reg-job" data-suggest="job" autocomplete="off" placeholder="Ex. Responsable des ressources humaines" />
                   </div>
+                </div>
+                <div id="fields-expert" class="is-hidden">
+                  <p class="sheet-label">Votre accompagnement</p>
+                  <fieldset class="auth-choices" id="xp-packs">
+                    <legend>Packs que vous proposez *</legend>
+                    <label><input type="checkbox" name="xp-domain" value="CV" /> CV lisible par les logiciels de tri</label>
+                    <label><input type="checkbox" name="xp-domain" value="ENTRETIEN" /> Préparer ses entretiens</label>
+                    <label><input type="checkbox" name="xp-domain" value="COMPLET" /> Pack premier emploi</label>
+                  </fieldset>
+                  <fieldset class="auth-choices" id="xp-methods">
+                    <legend>Comment accompagnez-vous ? *</legend>
+                    <label><input type="checkbox" name="xp-method" value="VISIO" /> Visio</label>
+                    <label><input type="checkbox" name="xp-method" value="TELEPHONE" /> Téléphone</label>
+                    <label><input type="checkbox" name="xp-method" value="EMAIL" /> E-mail</label>
+                    <label><input type="checkbox" name="xp-method" value="PRESENTIEL" /> Présentiel</label>
+                  </fieldset>
+                  <div class="field">
+                    <label for="xp-job">Fonction actuelle</label>
+                    <input id="xp-job" maxlength="120" placeholder="Ex. Responsable recrutement" />
+                  </div>
+                  <div class="field">
+                    <label for="xp-bio">Présentation *</label>
+                    <textarea id="xp-bio" rows="4" minlength="40" maxlength="1500" placeholder="Votre parcours, les profils que vous accompagnez, votre approche."></textarea>
+                    <p class="field-hint">40 caractères minimum. Visible des candidats après vérification de votre profil.</p>
+                  </div>
+                  <div class="field">
+                    <label for="xp-url">Lien de profil ou portfolio</label>
+                    <input id="xp-url" type="url" maxlength="300" placeholder="https://" />
+                  </div>
+                  <p class="field-hint">L’équipe HireLink vérifie chaque profil expert avant de le montrer aux candidats. Les prix des packs sont fixés par HireLink ; vous recevez 85 % de chaque séance terminée.</p>
                 </div>
                 <div class="field" id="field-password">
                   <label for="reg-password">Mot de passe *</label>
@@ -344,13 +372,13 @@
   <script src="js/config.js?v=20261109a"></script>
   <script src="js/mascotte.js?v=20261105i"></script>
   <script src="js/ui.js?v=20261106g"></script>
-  <script src="js/api.js?v=20261109a"></script>
+  <script src="js/api.js?v=20261130c"></script>
   <script src="js/password-toggle.js?v=20261101r"></script>
   <script src="js/search.js?v=20261101r"></script>
   <script src="js/places.js?v=20261103h"></script>
   <script src="js/suggest.js?v=20261103g"></script>
   <script src="js/webauthn.js?v=20261101r"></script>
-  <script src="js/auth.js?v=20261118c"></script>
+  <script src="js/auth.js?v=20261130c"></script>
 <script defer src="js/premium.js?v=20261106g"></script>
 </body>
 </html>

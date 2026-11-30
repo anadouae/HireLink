@@ -17,18 +17,17 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Smoke live optionnel : GET Lever demo uniquement, ecriture sur hirelink_ext_phase02.
+ * Smoke live optionnel : GET Lever demo uniquement, ecriture sur le schema temporaire phase 2.
  * Lancer : mvn -Dtest=Phase2LiveAtsImportSmokeTest -Dhirelink.phase2.live=true test
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
-        "spring.datasource.url=jdbc:mysql://127.0.0.1:3306/hirelink_ext_phase02?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&connectTimeout=8000",
+        "spring.datasource.url=jdbc:mysql://127.0.0.1:3306/${HIRELINK_TEST_DB_PHASE02}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&connectTimeout=8000",
         "spring.datasource.username=root",
         "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=update",
         "hirelink.seed.enabled=false",
         "hirelink.scheduling.enabled=false",
         "hirelink.external-jobs.startup-sync=false",
-        "hirelink.external-jobs.maroc.enabled=false",
         "hirelink.external-jobs.remoteok.enabled=false",
         "hirelink.external-jobs.greenhouse.enabled=false",
         "hirelink.external-jobs.lever.enabled=false",
@@ -46,7 +45,7 @@ class Phase2LiveAtsImportSmokeTest {
     @Test
     void importLeverDemoSurSchemaIsole() {
         String url = env.getProperty("spring.datasource.url", "");
-        assertTrue(url.contains("hirelink_ext_phase02"));
+        assertTrue(url.contains(System.getenv("HIRELINK_TEST_DB_PHASE02")));
         assertFalse(url.contains("/hirelink?"));
 
         AtsHttpClient http = new AtsHttpClient(8000, 20000, 2_000_000, 500,

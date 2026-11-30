@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ExternalOfferListabilityTest {
 
     private final ExternalOfferListability policy =
-            new ExternalOfferListability("MAROC_EMPLOI, SAMPLE_FEED");
+            new ExternalOfferListability("SAMPLE_EXCLUDED, SAMPLE_FEED");
 
     @Test
     void deepAvailableNonExcludedIsListable() {
@@ -28,8 +28,8 @@ class ExternalOfferListabilityTest {
 
     @Test
     void excludedSourceNeverListableEvenIfAvailableDeep() {
-        assertTrue(policy.isSourceExcluded("maroc_emploi"));
-        assertFalse(policy.isListable(offer("MAROC_EMPLOI", true, false, false, "DEEP")));
+        assertTrue(policy.isSourceExcluded("sample_excluded"));
+        assertFalse(policy.isListable(offer("SAMPLE_EXCLUDED", true, false, false, "DEEP")));
         assertFalse(policy.isListable(offer("sample_feed", true, false, false, "DEEP")));
     }
 

@@ -23,7 +23,7 @@ import java.util.Map;
 
 /**
  * Reconstruit la projection catalog_listings a partir des tables sources.
- * Exclut MAROC_EMPLOI (sample) et les offres non listables.
+ * Exclut les sources listées dans hirelink.catalog.exclude-sources et les offres non listables.
  */
 @Service
 public class CatalogListingIndexer {
@@ -36,7 +36,7 @@ public class CatalogListingIndexer {
     private final PlaceCatalogService places;
     private final ExternalOfferListability listability;
 
-    /** Projection des annonces importées dans le catalogue candidat (désactivée : recherche = HireLink + Web direct). */
+    /** Projection des annonces importées dans le catalogue (fusionnées avec la recherche Web live côté service). */
     @org.springframework.beans.factory.annotation.Value("${hirelink.catalog.include-imported:false}")
     private boolean includeImported;
 
@@ -77,6 +77,22 @@ public class CatalogListingIndexer {
         }
         log.info("Catalogue reconstruit : {} lignes (sources exclues={})", kept, listability.excludeSources());
         return kept;
+    }
+
+    @Transactional
+    public int refreshInternalMoroccoGeography() {
+        int refreshed = 0;
+        for (JobOffer offer : jobOffers.findAll()) {
+            if (!isInternalListable(offer)
+                    || offer.getWorkMode() == null
+                    || offer.getWorkMode() == ma.ensat.hirelink.model.WorkMode.REMOTE) {
+                continue;
+            }
+            if (!"MA".equals(geoOf(offer.getLocation()).country())) continue;
+            syncInternal(offer);
+            refreshed++;
+        }
+        return refreshed;
     }
 
     /** Synchronise une offre interne : upsert si listable, sinon retrait. Idempotent. */
@@ -135,6 +151,7 @@ public class CatalogListingIndexer {
         target.setRefId(src.getRefId());
         target.setPublicId(src.getPublicId());
         target.setSourceCode(src.getSourceCode());
+        target.setSourceJobId(src.getSourceJobId());
         target.setBoardKey(src.getBoardKey());
         target.setTitle(src.getTitle());
         target.setCompanyName(src.getCompanyName());
@@ -144,6 +161,13 @@ public class CatalogListingIndexer {
         target.setCountryCode(src.getCountryCode());
         target.setContractLabel(src.getContractLabel());
         target.setWorkMode(src.getWorkMode());
+        target.setOpportunityType(src.getOpportunityType());
+        target.setGeographyScope(src.getGeographyScope());
+        target.setRemoteEligibility(src.getRemoteEligibility());
+        target.setApplicationDeadline(src.getApplicationDeadline());
+        target.setSourceAttribution(src.getSourceAttribution());
+        target.setSourceLicense(src.getSourceLicense());
+        target.setSourceLicenseUrl(src.getSourceLicenseUrl());
         target.setSkillsText(src.getSkillsText());
         target.setDescription(src.getDescription());
         target.setOriginUrl(src.getOriginUrl());
@@ -213,6 +237,11 @@ public class CatalogListingIndexer {
         row.setCountryCode(geo.country);
         row.setContractLabel(offer.getContractType());
         row.setWorkMode(offer.getWorkMode() == null ? null : offer.getWorkMode().name());
+        row.setOpportunityType("JOB");
+        boolean remote = offer.getWorkMode() == ma.ensat.hirelink.model.WorkMode.REMOTE;
+        row.setGeographyScope(remote ? "REMOTE" : geo.country == null ? "UNKNOWN" : "MOROCCO");
+        row.setRemoteEligibility(remote ? "UNKNOWN" : "NOT_APPLICABLE");
+        row.setApplicationDeadline(offer.getDeadline());
         row.setSkillsText(blankToNull(offer.getRequiredSkills()));
         row.setDescription(offer.getDescription());
         row.setSalaryMin(offer.getSalaryMin());
@@ -240,6 +269,7 @@ public class CatalogListingIndexer {
         row.setRefId(offer.getId());
         row.setPublicId("ext-" + offer.getId());
         row.setSourceCode(offer.getSource());
+        row.setSourceJobId(offer.getExternalId());
         row.setBoardKey(offer.getBoardKey());
         row.setTitle(offer.getTitle());
         row.setCompanyName(offer.getCompany());
@@ -254,7 +284,14 @@ public class CatalogListingIndexer {
         row.setCityFold(geo.city == null ? null : ma.ensat.hirelink.service.TextMatcher.fold(geo.city));
         row.setCountryCode(geo.country != null && geo.country.length() <= 8 ? geo.country : null);
         row.setContractLabel(offer.getContractLabel());
-        row.setWorkMode(null);
+        row.setWorkMode(offer.getWorkMode());
+        row.setOpportunityType(offer.getOpportunityType());
+        row.setGeographyScope(offer.getGeographyScope());
+        row.setRemoteEligibility(offer.getRemoteEligibility());
+        row.setApplicationDeadline(offer.getApplicationDeadline());
+        row.setSourceAttribution(offer.getSourceAttribution());
+        row.setSourceLicense(offer.getSourceLicense());
+        row.setSourceLicenseUrl(offer.getSourceLicenseUrl());
         row.setSkillsText(blankToNull(offer.getSkills()));
         row.setDescription(offer.getDescription());
         row.setOriginUrl(offer.getOriginUrl());
@@ -286,21 +323,21 @@ public class CatalogListingIndexer {
     private Geo geoOf(String location) {
         if (location == null || location.isBlank()) return new Geo(null, null);
         String city = null;
+        String country = null;
         for (String segment : location.split("[·|,/]")) {
             String s = segment.trim();
             if (s.isEmpty()) continue;
-            if (places.isCountry(s)) continue;
+            if (places.isCountry(s) || PlaceCatalogService.normalizeCountryCode(s) != null) {
+                country = s;
+                continue;
+            }
             city = s;
             break;
         }
-        if (city == null) city = location.trim();
+        if (city == null) return new Geo(null, PlaceCatalogService.normalizeCountryCode(country == null ? location : country));
         city = places.canonicalCity(city);
-        String countryName = places.countryOf(city);
-        String code = null;
-        if (countryName != null && !countryName.isBlank()) {
-            String fold = countryName.toLowerCase(Locale.ROOT);
-            if (fold.contains("maroc") || fold.contains("morocco")) code = "MA";
-        }
+        String countryName = country == null ? places.countryOf(city) : country;
+        String code = PlaceCatalogService.normalizeCountryCode(countryName);
         return new Geo(city, code);
     }
 

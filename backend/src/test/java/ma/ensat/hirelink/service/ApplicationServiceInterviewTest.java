@@ -65,10 +65,14 @@ class ApplicationServiceInterviewTest {
         ResponsivenessService responsiveness = mock(ResponsivenessService.class);
         MailService mail = mock(MailService.class);
         when(mail.deliveryHint(any(), any())).thenReturn("SMTP_OFF");
+        OfferPipelineService pipeline = mock(OfferPipelineService.class);
+        when(pipeline.ensureDefaults(any())).thenReturn(List.of());
+        when(pipeline.findBySystemCode(anyLong(), any())).thenReturn(Optional.empty());
         service = new ApplicationService(applicationRepository, mock(JobOfferRepository.class), matching,
                 mock(TimelineService.class), refusalReasonRepository, mock(NotificationService.class),
-                organizationService, mock(MembershipRepository.class), mock(CvStorage.class), audit,
-                interviews, notifier, responsiveness, mail);
+                organizationService, mock(MembershipRepository.class), mock(CvStorage.class),
+                mock(CandidateCvLibraryService.class), audit,
+                interviews, notifier, responsiveness, mail, pipeline);
 
         candidat = utilisateur(12L, Role.CANDIDAT, "Sara Bennani");
         recruteur = utilisateur(7L, Role.RECRUTEUR, "Karim Idrissi");
@@ -78,7 +82,6 @@ class ApplicationServiceInterviewTest {
         offre.setId(4L);
         offre.setTitle("Développeur Java");
         offre.setRecruiter(recruteur);
-        offre.setResponseSlaDays(5);
 
         app = new Application();
         app.setId(9L);
@@ -89,9 +92,9 @@ class ApplicationServiceInterviewTest {
         when(applicationRepository.findById(9L)).thenReturn(Optional.of(app));
         when(applicationRepository.save(any(Application.class))).thenAnswer(i -> i.getArgument(0));
         when(matching.evaluate(any(), any())).thenReturn(
-                new SkillMatchingService.Compatibility(0.42, false, 0.42, List.of(), List.of(), List.of()));
+                new SkillMatchingService.Compatibility(42, 100.0, false, List.of(), List.of(), List.of(), List.of(), false, List.of()));
         when(matching.evaluateIfAvailable(any(), any())).thenReturn(
-                new SkillMatchingService.Compatibility(0.42, false, 0.42, List.of(), List.of(), List.of()));
+                new SkillMatchingService.Compatibility(42, 100.0, false, List.of(), List.of(), List.of(), List.of(), false, List.of()));
         when(responsiveness.signalOf(anyLong())).thenReturn(ResponsivenessService.Signal.NONE);
     }
 
@@ -317,7 +320,7 @@ class ApplicationServiceInterviewTest {
 
         ApiDtos.ApplicationResponse reponse = service.advance(recruteur, 9L,
                 new ApiDtos.AdvanceRequest(ApplicationStatus.REJECTED, "REF01", "Merci pour votre temps.",
-                        true, true, true));
+                        true, true, true, null));
 
         assertEquals(ApplicationStatus.REJECTED, reponse.status());
         assertEquals(InterviewService.CANCELLED, reponse.interviewStatus());
@@ -340,7 +343,7 @@ class ApplicationServiceInterviewTest {
         when(refusalReasonRepository.findByCode("REF02")).thenReturn(Optional.of(motif));
 
         ApiDtos.ApplicationResponse reponse = service.advance(recruteur, 9L,
-                new ApiDtos.AdvanceRequest(ApplicationStatus.REJECTED, "REF02", null, true, true, true));
+                new ApiDtos.AdvanceRequest(ApplicationStatus.REJECTED, "REF02", null, true, true, true, null));
 
         assertEquals(ApplicationStatus.REJECTED, reponse.status());
         assertTrue(reponse.interviewStatus() == null || reponse.interviewStatus().isBlank());

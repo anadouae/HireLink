@@ -24,7 +24,7 @@ rectangle "Couche données" #DCFCE7 {
 }
 rectangle "Capacités externes" #FCE7F3 {
   [IA : Gemini · Groq · Mistral\nHttpLlmProvider, fallback LocalLlmProvider] as AI
-  [OCR : analyse de CV\nOcrService] as OCR
+  [Lecture CV PDF texte / DOCX\nCvDocumentService] as CVREAD
   [OAuth : GoogleTokenService] as GOOG
   [WebAuthn : passkeys] as WA
   [SMTP (désactivable\npar --spring.mail.host=)] as MAILX
@@ -47,7 +47,7 @@ DTO2 --> JPA
 JPA --> HB
 HB --> MDB
 SB --> AI
-SB --> OCR
+SB --> CVREAD
 SB --> GOOG
 SB --> WA
 SB --> MAILX

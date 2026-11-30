@@ -37,7 +37,6 @@ public class ApiDtos {
             String verificationStatus,
             String soughtRoles,
             String preferredLocations,
-            String preferredContracts,
             String experienceLevel,
             Instant createdAt,
             String cvFileName,
@@ -69,7 +68,6 @@ public class ApiDtos {
             @Size(max = 20) String companyIce,
             @Size(max = 400) String soughtRoles,
             @Size(max = 300) String preferredLocations,
-            @Size(max = 120) String preferredContracts,
             @Size(max = 40) String experienceLevel,
             @Size(max = 800) String companyPresentation,
             @Size(max = 80) String firstName,
@@ -96,8 +94,6 @@ public class ApiDtos {
             @Size(max = 500) String requiredSkills,
             @Size(max = 120) String location,
             @NotBlank @Size(max = 40) String contractType,
-            /** Suivi interne uniquement : le candidat ne voit plus de délai promis. Absent = valeur en place. */
-            Integer responseSlaDays,
             boolean published,
             CompensationType compensationType,
             @Min(0) @Max(10_000_000) Integer salaryMin,
@@ -118,7 +114,9 @@ public class ApiDtos {
             @Min(1) @Max(500) Integer positions,
             LocalDate deadline,
             @Size(max = 400) String benefits,
-            @Size(max = 500) String niceToHaveSkills
+            @Size(max = 500) String niceToHaveSkills,
+            /** Département interne (T07) — null = sans département. */
+            Long departmentId
     ) {}
 
     public record JobOfferResponse(
@@ -128,10 +126,8 @@ public class ApiDtos {
             String requiredSkills,
             String location,
             String contractType,
-            int responseSlaDays,
             boolean published,
             boolean suspended,
-            int reportCount,
             String quarantineReason,
             Long recruiterId,
             String recruiterName,
@@ -174,7 +170,9 @@ public class ApiDtos {
             ma.ensat.hirelink.service.SkillMatchingService.Compatibility matchBreakdown,
             /** Cycle de vie côté entreprise : {@code null} tant que l'offre n'est ni clôturée ni archivée. */
             Instant closedAt,
-            Instant archivedAt
+            Instant archivedAt,
+            Long departmentId,
+            String departmentName
     ) {}
 
     public record ApplyRequest(
@@ -182,6 +180,8 @@ public class ApiDtos {
             Long jobOfferId,
             @Size(max = 20) String cvSource,
             @Size(max = 160) String cvFileName,
+            /** Identifiant d'un CV de la bibliothèque (cvSource=LIBRARY). */
+            Long cvId,
             @Size(max = 5000) String coverLetter,
             @Size(max = 20000) String cvSections,
             /** Disponibilité, préavis, prétentions salariales, mobilité… (JSON, facultatif). */
@@ -238,7 +238,13 @@ public class ApiDtos {
             Double currentMatchScore,
             boolean matchingAvailable,
             /** Vague 4 : TO_SCHEDULE | SCHEDULED | CANCELLED | NONE — jamais une date inventée. */
-            String interviewPlanningState
+            String interviewPlanningState,
+            /** Étape pipeline personnalisée (T04). */
+            Long pipelineStageId,
+            /** Libellé recruteur de l'étape. */
+            String stageLabel,
+            /** Libellé public pour le candidat (sans notes internes). */
+            String candidateStageLabel
     ) {}
 
     /** Vélocité mesurée du recruteur sur ses propres offres ; {@code badge} vide sous l'échantillon minimum. */
@@ -267,7 +273,9 @@ public class ApiDtos {
             @Size(max = 4000) String advanceNote,
             Boolean confirmIdentity,
             Boolean confirmCvReviewed,
-            Boolean confirmSlaAware
+            Boolean confirmSlaAware,
+            /** Déplacement vers une étape personnalisée de l'offre (T04). */
+            Long stageId
     ) {}
 
     public record AdminStats(

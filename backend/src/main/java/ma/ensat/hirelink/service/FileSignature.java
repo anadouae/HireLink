@@ -4,10 +4,14 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.ByteBuffer;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 /**
  * Reconnaissance du type réel d'un fichier par ses « magic bytes » (l'extension et le Content-Type envoyés par le
- * client ne sont jamais crus). Liste blanche stricte : PDF, PNG, JPEG, WEBP, GIF et texte brut UTF-8.
+ * client ne sont jamais crus). Types reconnus : PDF, DOCX et images utilisées pour les logos.
  */
 public final class FileSignature {
 
@@ -19,6 +23,7 @@ public final class FileSignature {
     public static final Kind WEBP = new Kind("webp", "image/webp");
     public static final Kind GIF = new Kind("gif", "image/gif");
     public static final Kind TEXT = new Kind("txt", "text/plain; charset=UTF-8");
+    public static final Kind DOCX = new Kind("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
 
     private FileSignature() {}
 
@@ -26,6 +31,7 @@ public final class FileSignature {
     public static Kind detect(byte[] b) {
         if (b == null || b.length < 4) return null;
         if (startsWith(b, "%PDF-")) return PDF;
+        if (isDocxPackage(b)) return DOCX;
         if ((b[0] & 0xff) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') return PNG;
         if ((b[0] & 0xff) == 0xFF && (b[1] & 0xff) == 0xD8 && (b[2] & 0xff) == 0xFF) return JPEG;
         if (startsWith(b, "GIF87a") || startsWith(b, "GIF89a")) return GIF;
@@ -49,8 +55,33 @@ public final class FileSignature {
             case "webp" -> WEBP.mime();
             case "gif" -> GIF.mime();
             case "txt" -> TEXT.mime();
+            case "docx" -> DOCX.mime();
             default -> "application/octet-stream";
         };
+    }
+
+    private static boolean isDocxPackage(byte[] bytes) {
+        if (bytes.length < 4 || bytes[0] != 'P' || bytes[1] != 'K') return false;
+        boolean contentTypes = false;
+        boolean document = false;
+        int expanded = 0;
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
+            ZipEntry entry;
+            byte[] buffer = new byte[8192];
+            while ((entry = zip.getNextEntry()) != null) {
+                if ("[Content_Types].xml".equals(entry.getName())) contentTypes = true;
+                if ("word/document.xml".equals(entry.getName())) document = true;
+                int read;
+                while ((read = zip.read(buffer)) != -1) {
+                    expanded += read;
+                    if (expanded > 20_000_000) return false;
+                }
+                if (contentTypes && document) return true;
+            }
+        } catch (IOException ignored) {
+            return false;
+        }
+        return false;
     }
 
     private static boolean looksLikeText(byte[] b) {

@@ -42,8 +42,8 @@
   }
 
   const KIND = {
-    HR: ["Entretien RH", "k-hr"], TECHNICAL: ["Technique", "k-tech"], MANAGER: ["Manager", "k-man"],
-    CASE: ["Étude de cas", "k-case"], TEAM: ["Équipe", "k-team"], FINAL: ["Final", "k-final"],
+    HR: ["Entretien RH", "k-hr"], TECHNICAL: ["Technique", "k-tech"], TECH_TEST: ["Test technique", "k-techtest"],
+    MANAGER: ["Manager", "k-man"], CASE: ["Étude de cas", "k-case"], TEAM: ["Équipe", "k-team"], FINAL: ["Final", "k-final"],
   };
   const qp = new URLSearchParams(location.search);
   let groupBy = ["date", "kind", "offer"].includes(qp.get("group")) ? qp.get("group") : "date";

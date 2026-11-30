@@ -31,6 +31,11 @@ public class Application {
     @Column(nullable = false, length = 32)
     private ApplicationStatus status = ApplicationStatus.SUBMITTED;
 
+    /** Étape du pipeline personnalisé de l'offre (T04) ; indépendante du statut ATS. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "pipeline_stage_id")
+    private OfferPipelineStage pipelineStage;
+
     /** Score d'appariement local (0–100), sans API tierce. */
     @Column(name = "match_score")
     private Double matchScore;
@@ -73,7 +78,7 @@ public class Application {
     @Column(name = "interview_notes", length = 1000)
     private String interviewNotes;
 
-    /** Nature de l'entretien : HR, TECHNICAL, MANAGER ou FINAL. */
+    /** Nature de l'entretien : HR, TECHNICAL, TECH_TEST, MANAGER, CASE, TEAM ou FINAL. */
     @Column(name = "interview_kind", length = 16)
     private String interviewKind;
 
@@ -168,6 +173,9 @@ public class Application {
 
     public ApplicationStatus getStatus() { return status; }
     public void setStatus(ApplicationStatus status) { this.status = status; }
+
+    public OfferPipelineStage getPipelineStage() { return pipelineStage; }
+    public void setPipelineStage(OfferPipelineStage pipelineStage) { this.pipelineStage = pipelineStage; }
 
     public Double getMatchScore() { return matchScore; }
     public void setMatchScore(Double matchScore) { this.matchScore = matchScore; }

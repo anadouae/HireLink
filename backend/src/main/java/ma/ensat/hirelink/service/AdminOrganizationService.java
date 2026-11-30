@@ -103,19 +103,6 @@ public class AdminOrganizationService {
         return organizations.save(org);
     }
 
-    /** Déconnecte un compte de tous ses appareils. */
-    @Transactional
-    public int revokeSessions(User admin, Long userId) {
-        User u = users.findById(userId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Compte introuvable"));
-        if (u.getId().equals(admin.getId())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Utilisez « Se déconnecter partout » depuis votre propre compte.");
-        }
-        int n = sessions.revokeAll(u.getId(), "ADMIN_REVOKE_SESSIONS", null);
-        audit.ok("ADMIN_REVOKE_SESSIONS", admin, "USER", u.getId(), u.getEmail() + " · " + n + " session(s)");
-        return n;
-    }
-
     private void pause(Organization org, User admin, String reason) {
         Set<Long> pausedUsers = new LinkedHashSet<>(ids(org.getPausedMemberIds()));
         Set<Long> memberIds = new LinkedHashSet<>();

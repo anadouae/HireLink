@@ -44,8 +44,8 @@ public class BillingInvoice {
     private double amountTtc;
 
     /**
-     * NON_PAYEE, PAYEE ou ANNULEE pour les factures de cette version.
-     * EMISE, REGLEE, OFFERTE et AVOIR restent lisibles : ce sont des documents déjà émis, non réécrits.
+     * Statuts courants : NON_PAYEE, PAYEE.
+     * EMISE, REGLEE et OFFERTE restent lisibles en base et sont normalisés à la lecture.
      */
     @Column(nullable = false, length = 16)
     private String status = "NON_PAYEE";
@@ -81,11 +81,11 @@ public class BillingInvoice {
     @Column(name = "period_end")
     private Instant periodEnd;
 
-    /** Motif libre, lu à l'écran : le motif de l'avoir, la raison d'un changement de statut. */
+    /** Motif libre éventuel, conservé pour l'historique. */
     @Column(length = 255)
     private String note;
 
-    /** Une facture d'avoir annule une facture d'origine : le lien rend les deux lisibles ensemble. */
+    /** Lien historique éventuel vers une autre facture ; colonne conservée, plus utilisée pour un statut dédié. */
     @Column(name = "cancels_invoice_id")
     private Long cancelsInvoiceId;
 
@@ -139,13 +139,12 @@ public class BillingInvoice {
         return switch (s) {
             case "PAYEE", "REGLEE", "OFFERTE" -> "PAYEE";
             case "NON_PAYEE", "EMISE" -> "NON_PAYEE";
-            case "ANNULEE" -> "ANNULEE";
-            case "AVOIR" -> "AVOIR";
-            default -> s;
+            default -> "NON_PAYEE";
         };
     }
 
     public boolean payable() {
-        return "NON_PAYEE".equals(canonicalStatus()) && amountTtc > 0 && !"AVOIR".equals(status);
+        String s = status == null ? "" : status;
+        return ("NON_PAYEE".equals(s) || "EMISE".equals(s)) && amountTtc > 0;
     }
 }

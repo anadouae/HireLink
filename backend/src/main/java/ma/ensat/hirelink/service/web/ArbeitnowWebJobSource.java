@@ -65,16 +65,20 @@ public class ArbeitnowWebJobSource implements WebJobSource {
         }
         String cacheKey = "ARBEITNOW|" + (query == null ? "" : query.trim().toLowerCase())
                 + "|" + (countryCode == null ? "ALL" : countryCode) + "|" + (location == null ? "" : location);
-        List<DiscoveredJob> cached = cache.get(cacheKey);
-        if (cached != null) return cached.size() <= limit ? cached : cached.subList(0, limit);
+        List<DiscoveredJob> cached = cache.getOrLoad(cacheKey, cacheTtlSec,
+                () -> loadRemote(query, countryCode, location, limit));
+        return cached.size() <= limit ? cached : cached.subList(0, limit);
+    }
+
+    private List<DiscoveredJob> loadRemote(String query, String countryCode, String location, int limit) {
+        boolean worldwide = geo.isWorldwideFilter(countryCode);
         try {
             List<DiscoveredJob> out = new ArrayList<>();
             boolean wantUk = worldwide || "GB".equalsIgnoreCase(countryCode);
             boolean wantEu = worldwide || (countryCode != null && ZONE.contains(countryCode.toUpperCase(Locale.ROOT)) && !"GB".equalsIgnoreCase(countryCode));
             if (wantEu) scrape(apiEu, query, countryCode, location, Math.max(limit, 20), out, "DE");
             if (wantUk && out.size() < Math.max(limit, 20)) scrape(apiUk, query, countryCode, location, Math.max(limit, 20), out, "GB");
-            cache.put(cacheKey, out, cacheTtlSec);
-            return out.size() > limit ? out.subList(0, limit) : out;
+            return out;
         } catch (Exception e) {
             throw new IllegalStateException("Arbeitnow indisponible : " + e.getMessage(), e);
         }

@@ -1,5 +1,7 @@
 # HireLink — Plan Phase 3 : catalogue unifie Maroc + international
 
+
+Note : source de démonstration retirée. Les mentions historiques ci-dessous décrivent un état antérieur.
 **Mode :** etude et planification uniquement (lecture seule) — **aucune implementation**  
 **Date :** 2026-11-13  
 **Autorisation :** creation de ce document uniquement  

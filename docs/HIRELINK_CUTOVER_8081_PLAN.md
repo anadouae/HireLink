@@ -1,5 +1,7 @@
 # Cutover 8081 — plan sécurisé (NE PAS EXÉCUTER sans autorisation explicite)
 
+
+Note : source de démonstration retirée. Les mentions historiques ci-dessous décrivent un état antérieur.
 Date de préparation : 2026-11-15. JAR candidat isolé déjà construit ; ce document ne lance **aucun** stop/start sur 8081.
 
 ## Candidat

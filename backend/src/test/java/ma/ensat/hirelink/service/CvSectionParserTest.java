@@ -3,6 +3,8 @@ package ma.ensat.hirelink.service;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -107,6 +109,34 @@ class CvSectionParserTest {
     }
 
     @Test
+    void lesEntreesAvecPucesEtLesProjetsRestentDistingues() {
+        CvSectionParser.Parsed parsed = parser.parse("""
+                EXPÉRIENCE PROFESSIONNELLE
+                • Développeuse Java — Atlas Digital 2021 - 2024
+                • Création d'une API de recrutement et tests automatisés
+                PROJETS ACADÉMIQUES
+                • Application de gestion de bibliothèque — ENSA Tétouan 2023
+                """, List.of());
+
+        assertEquals(2, parsed.experiences().size());
+        assertEquals("EMPLOI", parsed.experiences().get(0).kind());
+        assertEquals("Développeuse Java", parsed.experiences().get(0).title());
+        assertEquals("Atlas Digital", parsed.experiences().get(0).organization());
+        assertEquals("PROJET", parsed.experiences().get(1).kind());
+        assertTrue(parsed.sections().get("projects").contains("bibliothèque"));
+    }
+
+    @Test
+    void languagesFromOneLineKeepTheirOwnLevels() {
+        CvSectionParser.Parsed parsed = parser.parse("""
+                LANGUAGES
+                English B2, French C1, Portuguese B1
+                """, List.of());
+
+        assertEquals("Anglais (B2), Français (C1), Portugais (B1)", parsed.sections().get("languages"));
+    }
+
+    @Test
     void desColonnesNonSepareesNeSontPasDevinees() {
         CvSectionParser.Parsed parsed = parser.parse("EXPERIENCES FORMATION\nStage Java Atlas ENSA\n", List.of());
         assertTrue(parsed.experiences().isEmpty());
@@ -153,6 +183,27 @@ class CvSectionParserTest {
         assertEquals("Français (C1), Anglais (B2), Arabe (Natif)", parsed.sections().get("languages"));
         assertEquals("Tétouan", parsed.sections().get("preferred_locations"));
         assertEquals("Télétravail", parsed.sections().get("work_mode"));
+        assertTrue(parsed.sections().get("preferred_contracts").contains("CDI"));
+    }
+
+    @Test
+    void extractsPhoneCityContractsAndLevelWithoutInventing() {
+        CvSectionParser.Parsed parsed = parser.parse("""
+                CONTACT
+                Téléphone : 06 12 34 56 78
+                Ville : Casablanca
+                Objectif : Développeur Full-Stack
+                Contrats recherchés : CDI, Alternance
+                Niveau : Junior
+                EXPERIENCES
+                Développeur junior, Atlas Digital 2023 - 2024
+                """, List.of());
+        assertEquals("06 12 34 56 78", parsed.sections().get("phone"));
+        assertEquals("Casablanca", parsed.sections().get("city"));
+        assertEquals("Développeur Full-Stack", parsed.sections().get("sought_roles"));
+        assertTrue(parsed.sections().get("preferred_contracts").contains("CDI"));
+        assertTrue(parsed.sections().get("preferred_contracts").contains("Alternance"));
+        assertEquals("Junior", parsed.sections().get("experience_level"));
     }
 
     @Test
@@ -185,5 +236,92 @@ class CvSectionParserTest {
                 Java, SQL
                 """, List.of());
         assertEquals("", withoutLanguageHeading.sections().get("languages"));
+    }
+
+    @Test
+    void huitCvSynthétiquesCouvrentLesMisesEnPageEtContenusDemandés() {
+        CvSectionParser.Parsed frenchOneColumn = parser.parse("""
+                Sara El Amrani
+                EXPÉRIENCES
+                Stage développeuse Java, Atlas Digital
+                2023 - 2024
+                FORMATION
+                ENSA Tétouan — Cycle ingénieur
+                COMPÉTENCES
+                Java, Spring Boot
+                """, List.of());
+        assertEquals(1, frenchOneColumn.experiences().size());
+
+        CvSectionParser.Parsed frenchTwoColumnText = parser.parse("""
+                PROFIL
+                Développeuse Java — Rabat
+                EXPÉRIENCE
+                Développeuse Java, Atlas Digital
+                2022 - 2024
+                FORMATION
+                ENSA Rabat — Cycle ingénieur
+                COMPÉTENCES
+                Java, SQL
+                """, List.of());
+        assertEquals(1, frenchTwoColumnText.experiences().size());
+
+        CvSectionParser.Parsed englishWithProjects = parser.parse("""
+                Jane Doe
+                WORK EXPERIENCE
+                Software Engineer at Northwind
+                January 2021 - March 2023
+                PROJECTS
+                Campus library application
+                EDUCATION
+                BSc Computer Science
+                """, List.of());
+        assertEquals(1, englishWithProjects.experiences().stream()
+                .filter(experience -> !"PROJET".equals(experience.kind())).count());
+        assertTrue(englishWithProjects.sections().get("projects").contains("Campus"));
+
+        CvSectionParser.Parsed englishWithoutProjects = parser.parse("""
+                John Smith
+                PROFESSIONAL EXPERIENCE
+                Data Analyst — Contoso
+                2020 - 2022
+                EDUCATION
+                Bachelor of Statistics
+                """, List.of());
+        assertEquals(1, englishWithoutProjects.experiences().size());
+        assertTrue(englishWithoutProjects.sections().get("projects").isBlank());
+
+        CvSectionParser.Parsed variedDates = parser.parse("""
+                EXPÉRIENCE PROFESSIONNELLE
+                Analyste — Atlas
+                2019
+                Développeuse — Northwind
+                2020 - 2021
+                Ingénieure — Contoso
+                2022 - présent
+                """, List.of());
+        assertEquals(3, variedDates.experiences().size());
+
+        CvSectionParser.Parsed shortCv = parser.parse("""
+                Ali Ben
+                Étudiant en informatique
+                Java, SQL
+                """, List.of());
+        assertTrue(shortCv.experiences().isEmpty());
+
+        String longBullets = IntStream.range(0, 100)
+                .mapToObj(i -> "• Livraison de la fonctionnalité " + i + " avec tests automatisés et documentation.")
+                .collect(Collectors.joining("\n"));
+        CvSectionParser.Parsed longCv = parser.parse("""
+                EXPÉRIENCES
+                Développeur, Atlas Digital
+                2018 - 2024
+                """ + longBullets, List.of());
+        assertEquals(1, longCv.experiences().size());
+        assertTrue(longBullets.length() > 5000);
+
+        CvSectionParser.Parsed ambiguousTwoColumn = parser.parse(
+                "EXPERIENCES FORMATION\nStage Java Atlas ENSA\n", List.of());
+        assertTrue(ambiguousTwoColumn.experiences().isEmpty());
+        assertTrue(ambiguousTwoColumn.note().contains("colonnes"));
     }
 }

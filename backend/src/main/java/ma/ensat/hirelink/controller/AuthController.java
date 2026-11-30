@@ -162,6 +162,14 @@ public class AuthController {
         return respond(authService.passkeyEnrollFinish(body.email(), body.requestId(), body.credential().toString(), body.name(), ClientInfo.from(req)), req, res);
     }
 
+    /** Lien d'accès envoyé à un expert partenaire : ouvre une session sans mot de passe. */
+    @PostMapping("/expert-link")
+    public ResponseEntity<AuthResponse> expertLink(@RequestBody Map<String, Object> body,
+                                                   HttpServletRequest req, HttpServletResponse res) {
+        Object token = body == null ? null : body.get("token");
+        return respond(authService.expertLink(token == null ? null : String.valueOf(token), ClientInfo.from(req)), req, res);
+    }
+
     // ---- session ----
 
     /** Renouvelle le jeton d'accès avec le cookie HttpOnly ; le jeton de rafraîchissement est renouvelé (rotation). */

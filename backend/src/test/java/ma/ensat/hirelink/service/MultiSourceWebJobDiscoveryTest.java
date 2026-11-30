@@ -6,12 +6,19 @@ import ma.ensat.hirelink.service.WebJobDiscovery.SourceReport;
 import ma.ensat.hirelink.service.web.JobGeoVerifier;
 import ma.ensat.hirelink.service.web.SourceCircuitBreaker;
 import ma.ensat.hirelink.service.web.WebJobSource;
+import ma.ensat.hirelink.service.web.WebJobFetchCache;
+import ma.ensat.hirelink.service.web.WebSearchFallbackSource;
 import ma.ensat.hirelink.service.web.WebSearchResultCache;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
@@ -87,6 +94,82 @@ class MultiSourceWebJobDiscoveryTest {
         assertEquals("ERROR", status(r, "ERR"));
         assertEquals("OK", status(r, "OK_SRC"));
         assertTrue(took < 2000, "le délai par source borne la recherche (" + took + " ms)");
+    }
+
+    @Test
+    void lesRecherchesSimultaneesNeMultiplientPasLesThreadsDuneSourceLente() throws Exception {
+        CountDownLatch slowStarted = new CountDownLatch(1);
+        CountDownLatch releaseSlow = new CountDownLatch(1);
+        AtomicInteger inFlight = new AtomicInteger();
+        AtomicInteger maxInFlight = new AtomicInteger();
+        FakeSource slow = new FakeSource("SLOW_SERIAL", () -> {
+            int current = inFlight.incrementAndGet();
+            maxInFlight.accumulateAndGet(current, Math::max);
+            slowStarted.countDown();
+            try {
+                releaseSlow.await(5, TimeUnit.SECONDS);
+                return List.of();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return List.of();
+            } finally {
+                inFlight.decrementAndGet();
+            }
+        });
+        FakeSource fast = new FakeSource("FAST_SERIAL", () -> List.of(
+                job("FAST_SERIAL", "Développeur Java", "Acme", "Remote",
+                        "https://fast.example/jobs/1", null)));
+        MultiSourceWebJobDiscovery d = discovery(List.of(slow, fast), 250,
+                new SourceCircuitBreaker(3, 60_000), new WebSearchResultCache(0, 10));
+        ExecutorService callers = Executors.newFixedThreadPool(2);
+        try {
+            Future<DiscoveryResult> first = callers.submit(() -> d.search("java", null, null, 10));
+            assertTrue(slowStarted.await(1, TimeUnit.SECONDS));
+            Future<DiscoveryResult> second = callers.submit(() -> d.search("java", null, null, 10));
+
+            assertEquals("TIMEOUT", status(first.get(2, TimeUnit.SECONDS), "SLOW_SERIAL"));
+            assertEquals("TIMEOUT", status(second.get(2, TimeUnit.SECONDS), "SLOW_SERIAL"));
+            assertTrue(first.get().jobs().stream().anyMatch(job -> "FAST_SERIAL".equals(job.sourceCode())));
+            assertTrue(second.get().jobs().stream().anyMatch(job -> "FAST_SERIAL".equals(job.sourceCode())));
+            assertEquals(1, maxInFlight.get(), "une source isolée ne lance qu'un appel à la fois");
+        } finally {
+            releaseSlow.countDown();
+            callers.shutdownNow();
+        }
+    }
+
+    @Test
+    void leRepliWebNeDepassePasLeBudgetGlobalDeRecherche() throws Exception {
+        CountDownLatch fallbackStarted = new CountDownLatch(1);
+        CountDownLatch releaseFallback = new CountDownLatch(1);
+        WebSearchFallbackSource fallback = new WebSearchFallbackSource(
+                new JobGeoVerifier(), new WebJobFetchCache(), true, "test-key", "", 1, 1, 300) {
+            @Override
+            public List<DiscoveredJob> search(String query, String countryCode, String location, int limit) {
+                fallbackStarted.countDown();
+                try {
+                    releaseFallback.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return List.of();
+            }
+        };
+        FakeSource empty = new FakeSource("EMPTY", List::of);
+        MultiSourceWebJobDiscovery d = new MultiSourceWebJobDiscovery(
+                List.of(empty), new JobGeoVerifier(), new JobSearchLexicon(), fallback, 15, 250,
+                new SourceCircuitBreaker(3, 60_000), new WebSearchResultCache(0, 10));
+
+        long start = System.nanoTime();
+        try {
+            DiscoveryResult result = d.search("developer", null, null, 10);
+            long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+            assertEquals("TIMEOUT", status(result, "WEB_FALLBACK"));
+            assertTrue(elapsedMs < 1200, "le repli partage le délai total (" + elapsedMs + " ms)");
+            assertTrue(fallbackStarted.await(1, TimeUnit.SECONDS));
+        } finally {
+            releaseFallback.countDown();
+        }
     }
 
     @Test

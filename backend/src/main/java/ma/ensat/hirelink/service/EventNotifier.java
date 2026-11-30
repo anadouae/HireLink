@@ -76,8 +76,7 @@ public class EventNotifier {
                     candidate.getFullName() + " a postulé à « " + offer.getTitle() + " »", "APPLICATION", Kind.APPLICATION,
                     "nouvelle candidature : " + offer.getTitle(),
                     Email.of("Nouvelle candidature reçue",
-                            candidate.getFullName() + " vient de postuler à votre offre « " + offer.getTitle() + " ».",
-                            "Objectif interne de première réponse : " + offer.getResponseSlaDays() + " jours.")
+                            candidate.getFullName() + " vient de postuler à votre offre « " + offer.getTitle() + " ».")
                             .withFacts(new Fact("Candidat", candidate.getFullName()),
                                     new Fact("Compatibilité au dépôt", app.getMatchScore() == null ? "Non disponible" : Math.round(app.getMatchScore()) + " %"))
                             .withButton("Ouvrir le pipeline", page("recruiter-pipeline.html")),
@@ -113,29 +112,6 @@ public class EventNotifier {
             notifications.pushAndMail("application:" + app.getId(), candidate, "Candidature non retenue",
                     "« " + job + " »" + (reason != null ? " — " + reason : ""), "STATUS", Kind.APPLICATION,
                     "votre candidature : " + job, email.withButton("Voir les offres", page("candidate.html")), null);
-            return;
-        }
-        if (app.getStatus() == ApplicationStatus.OFFER) {
-            notifications.pushAndMail("application:" + app.getId(), candidate, "Une offre pour vous !",
-                    "L'entreprise souhaite vous faire une offre pour « " + job + " ».", "STATUS", Kind.APPLICATION,
-                    "une offre pour vous : " + job,
-                    Email.of("Félicitations : l'entreprise vous fait une offre",
-                            "Suite à vos échanges, l'entreprise souhaite vous proposer le poste « " + job + " ».",
-                            "Le recruteur vous contactera pour les conditions détaillées. Vous pouvez suivre la suite depuis votre espace candidat.")
-                            .withButton("Voir ma candidature", page("candidate-applications.html?id=" + app.getId())),
-                    null);
-            return;
-        }
-        if (app.getStatus() == ApplicationStatus.HIRED) {
-            String company = organizations.companyNameOf(app.getJobOffer());
-            notifications.pushAndMail("application:" + app.getId(), candidate, "Vous êtes embauché(e) !",
-                    "Bienvenue chez " + company + " : « " + job + " ». Toutes nos félicitations !", "HIRED", Kind.APPLICATION,
-                    "félicitations, vous êtes embauché(e) : " + job,
-                    Email.of("Félicitations, vous êtes embauché(e) !",
-                            "C'est officiel : vous rejoignez " + company + " au poste « " + job + " ».",
-                            "Toute l'équipe HireLink vous souhaite une excellente prise de poste.")
-                            .withButton("Voir ma candidature", page("candidate-applications.html?id=" + app.getId())),
-                    null);
             return;
         }
         boolean interview = app.getStatus() == ApplicationStatus.INTERVIEW;

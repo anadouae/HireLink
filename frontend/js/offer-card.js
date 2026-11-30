@@ -284,6 +284,11 @@
     const chips = el("ul", "offer-card__chips");
     const type = o.durationMonths && o.contractType !== "CDI" ? o.contractType + " · " + o.durationMonths + " mois" : o.contractType;
     if (type) chips.appendChild(chip("briefcase", type, "oc-chip--type"));
+    if (o.opportunityType === "PUBLIC_COMPETITION") {
+      chips.appendChild(chip("flag", "Concours public", "oc-chip--type"));
+    } else if (o.external && o.opportunityType === "JOB") {
+      chips.appendChild(chip("briefcase", "Offre d’emploi", "oc-chip--type"));
+    }
     const place = o.external ? (o.location || "Non précisée") : placeWithCountry(o);
     if (place) {
       const li = el("li", "oc-chip");
@@ -294,6 +299,13 @@
     }
     const mode = workModeOf(o);
     if (mode) chips.appendChild(chip("home", mode));
+    if (o.geographyScope === "REMOTE" && o.remoteEligibility === "UNKNOWN") {
+      chips.appendChild(chip("flag", "Éligibilité Maroc à vérifier", "oc-chip--type"));
+    } else if (o.remoteEligibility === "CONFIRMED") {
+      chips.appendChild(chip("flag", "Accessible depuis le Maroc", "oc-chip--type"));
+    } else if (o.remoteEligibility === "RESTRICTED") {
+      chips.appendChild(chip("flag", "Non ouvert au Maroc", "oc-chip--type"));
+    }
     const comp = compensation(o);
     if (comp) chips.appendChild(chip("money", comp, "oc-chip--money"));
     const pace = paceOf(o);
@@ -318,14 +330,27 @@
     const WEB_LABEL = { REMOTIVE: "Remotive", ARBEITNOW: "Arbeitnow", REMOTE_OK: "Remote OK", JOOBLE: "Jooble" };
     const srcCode = String(o.source || "").toUpperCase();
     const srcHome = o.sourceHome || WEB_HOME[srcCode] || "";
+    // Lien de crédit vers l'annonce elle-même quand la source l'exige (Wadifa Info, Himalayas).
+    const srcCreditUrl = (srcCode === "WADIFA_INFO" && /^https:\/\/www\.wadifa-info\.com\//i.test(o.originUrl || ""))
+      || (srcCode === "HIMALAYAS" && /^https:\/\/himalayas\.app\//i.test(o.originUrl || ""))
+      ? o.originUrl
+      : srcHome;
     const srcLabel = (o.sourceLabel && o.sourceLabel !== "Recherche Web" ? o.sourceLabel : null) || WEB_LABEL[srcCode] || o.sourceLabel || o.source || "Partenaire";
-    if (o.external && /^https:\/\//i.test(srcHome)) {
+    if (o.external && /^https:\/\//i.test(srcCreditUrl)) {
       const credit = el("a", "offer-card__source");
-      credit.href = srcHome;
+      credit.href = srcCreditUrl;
       credit.target = "_blank";
       credit.rel = "noopener";
-      credit.textContent = "Source : " + srcLabel;
+      credit.textContent = o.sourceAttribution || "Source : " + srcLabel;
       root.appendChild(credit);
+    }
+    if (o.external && o.sourceLicenseUrl && /^https:\/\//i.test(o.sourceLicenseUrl)) {
+      const license = el("a", "offer-card__source");
+      license.href = o.sourceLicenseUrl;
+      license.target = "_blank";
+      license.rel = "noopener";
+      license.textContent = o.sourceLicense === "CC-BY-4.0" ? "Licence : CC BY 4.0" : "Licence : " + o.sourceLicense;
+      root.appendChild(license);
     }
     return root;
   }
@@ -385,7 +410,17 @@
     add("layers", "Expérience", o.experienceLevel ? LABELS.experience[o.experienceLevel] : "");
     add("cap", "Niveau d’études", o.educationLevel ? LABELS.education[o.educationLevel] : "");
     add("users", "Postes à pourvoir", o.positions ? String(o.positions) : "");
-    add("flag", "Date limite", dateFr(o.deadline));
+    add("flag", "Type d’opportunité", o.opportunityType === "PUBLIC_COMPETITION" ? "Concours public" : o.external ? "Offre d’emploi" : "");
+    add("flag", "Portée géographique", {
+      MOROCCO: "Emploi au Maroc",
+      REMOTE: "Télétravail",
+      INTERNATIONAL: "International",
+    }[o.geographyScope] || "");
+    add("flag", "Éligibilité depuis le Maroc", o.remoteEligibility === "CONFIRMED"
+      ? "Confirmée"
+      : o.remoteEligibility === "UNKNOWN" ? "À vérifier auprès de l’employeur"
+      : o.remoteEligibility === "RESTRICTED" ? "Non ouverte (pays réservés par l’employeur)" : "");
+    add("flag", "Date limite", dateFr(o.applicationDeadline || o.deadline));
 
     const dl = el("dl", "offer-facts");
     rows.forEach(function (r) {
@@ -410,7 +445,7 @@
   }
 
   const REQUEST_FIELDS = [
-    "title", "description", "requiredSkills", "location", "contractType", "responseSlaDays", "published", "compensationType",
+    "title", "description", "requiredSkills", "location", "contractType", "published", "compensationType",
     "salaryMin", "salaryMax", "salaryPeriod", "salaryBasis", "currency", "durationMonths", "startDate", "startAsap",
     "agreementRequired", "hiringPossible", "probationMonths", "schedule", "workMode", "experienceLevel", "educationLevel",
     "positions", "deadline", "benefits",

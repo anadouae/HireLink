@@ -76,6 +76,7 @@ public class SecurityConfig {
                             "/api/v1/auth/logout",
                             "/api/v1/auth/forgot-password",
                             "/api/v1/auth/reset-password",
+                            "/api/v1/auth/expert-link",
                             "/api/v1/auth/mfa/verify",
                             "/api/v1/auth/mfa/enroll/start",
                             "/api/v1/auth/mfa/enroll/finish",

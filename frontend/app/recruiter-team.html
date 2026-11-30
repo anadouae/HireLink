@@ -107,6 +107,15 @@
               <div class="rc-field"><label for="co-website">Site web</label><input id="co-website" placeholder="https://" /></div>
               <div class="rc-field"><label for="co-sector">Secteur</label><input id="co-sector" placeholder="Technologie, Banque…" /></div>
               <div class="rc-field"><label for="co-city">Ville</label><input id="co-city" data-suggest="city" autocomplete="off" /></div>
+              <div class="rc-field is-full" id="dept-panel">
+                <label>Départements</label>
+                <p class="muted" style="margin:.2rem 0 .55rem;font-size:var(--text-sm)">IT, Finance, RH, Marketing… Associés aux offres. Gestion réservée au propriétaire.</p>
+                <div id="dept-list" class="hq-office"></div>
+                <div class="rc-row" style="margin-top:.55rem;gap:.45rem;flex-wrap:wrap">
+                  <input id="dept-name" maxlength="80" placeholder="Nouveau département" style="flex:1;min-width:10rem" />
+                  <button type="button" class="btn btn-soft btn-sm" id="dept-add">Ajouter</button>
+                </div>
+              </div>
               <div class="rc-field"><label for="co-color">Couleur de l’entreprise</label><div class="hq-color"><input type="color" id="co-color" value="#7a2032" /><button type="button" class="btn btn-ghost btn-sm" id="co-color-auto">Couleur du logo</button></div></div>
               <div class="rc-field is-full"><label for="co-bio">Présentation</label><textarea id="co-bio" rows="4" maxlength="1200" placeholder="Ce que fait l’entreprise, pour qui, et comment elle recrute."></textarea></div>
               <div class="is-full rc-row"><button type="submit" class="btn btn-primary">Enregistrer la fiche</button><button type="button" class="btn btn-soft" id="btn-recheck" hidden>Relancer la vérification</button></div>
@@ -140,11 +149,11 @@
   <script defer src="../js/mascotte.js?v=20261105i"></script>
   <script defer src="../js/premium.js?v=20261106g"></script>
   <script defer src="../js/ui.js?v=20261106g"></script>
-  <script defer src="../js/api.js?v=20261109a"></script>
+  <script defer src="../js/api.js?v=20261130c"></script>
   <script defer src="../js/search.js?v=20261101r"></script>
   <script defer src="../js/places.js?v=20261103h"></script>
   <script defer src="../js/credits.js?v=20261118d"></script>
-  <script defer src="../js/app-shell.js?v=20261118v8"></script>
-  <script defer src="../js/recruiter-team.js?v=20261118b"></script>
+  <script defer src="../js/app-shell.js?v=20261130c"></script>
+  <script defer src="../js/recruiter-team.js?v=20261124t07"></script>
 </body>
 </html>

@@ -15,6 +15,7 @@ import ma.ensat.hirelink.service.CatalogOfferService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -26,17 +27,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Vague 1 — forYou classe sans masquer les scores faibles ; profil vide reste utilisable.
- * Base dédiée hirelink_foryou_nohide_iso — ne touche ni 8081 ni hirelink.
+ * Base temporaire HIRELINK_TEST_DB_FORYOU_NOHIDE — ne touche ni 8081 ni hirelink.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "spring.datasource.url=jdbc:mysql://127.0.0.1:3306/hirelink_foryou_nohide_iso?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&connectTimeout=8000",
+        "spring.datasource.url=jdbc:mysql://127.0.0.1:3306/${HIRELINK_TEST_DB_FORYOU_NOHIDE}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&connectTimeout=8000",
         "spring.datasource.username=root",
         "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "hirelink.seed.enabled=false",
         "hirelink.scheduling.enabled=false",
         "hirelink.external-jobs.startup-sync=false",
-        "hirelink.external-jobs.maroc.enabled=false",
         "hirelink.external-jobs.remoteok.enabled=false",
         "hirelink.external-jobs.greenhouse.enabled=false",
         "hirelink.external-jobs.lever.enabled=false",
@@ -54,6 +54,7 @@ class CatalogForYouNoHideIsolationTest {
     @Autowired CatalogListingRepository listings;
     @Autowired JobOfferRepository jobOffers;
     @Autowired UserRepository users;
+    @Autowired JdbcTemplate jdbc;
     @Autowired OrganizationRepository orgs;
     @Autowired PasswordEncoder encoder;
 
@@ -65,6 +66,8 @@ class CatalogForYouNoHideIsolationTest {
     @BeforeEach
     void seed() {
         listings.deleteAll();
+        jdbc.update("UPDATE applications SET pipeline_stage_id = NULL");
+        jdbc.update("DELETE FROM offer_pipeline_stages");
         jobOffers.deleteAll();
 
         Organization org = orgs.findAll().stream().findFirst().orElseGet(() -> {

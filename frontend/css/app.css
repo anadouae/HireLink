@@ -1219,7 +1219,6 @@ html[data-theme="dark"] .hl-fact {
   border-radius: 14px;
   background: var(--surface, #fff);
 }
-.cv-doc-view img { width: 100%; border-radius: 14px; }
 .cv-section-field { display: grid; gap: 0.3rem; margin-bottom: 0.7rem; }
 .cv-section-field label { font-weight: 600; font-size: var(--text-sm); }
 .cv-section-field textarea {
@@ -1232,7 +1231,7 @@ html[data-theme="dark"] .hl-fact {
   font: inherit;
   background: var(--surface, #fff);
 }
-.ocr-preview {
+.cv-text-preview {
   white-space: pre-wrap; font-size: var(--text-xs); background: #f7f4f1; border-radius: 12px;
   padding: 0.75rem; max-height: 180px; overflow: auto;
 }

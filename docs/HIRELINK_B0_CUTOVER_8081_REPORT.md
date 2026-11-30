@@ -1,5 +1,7 @@
 # HireLink — Rapport cutover B0 backend sur 8081
 
+
+Note : source de démonstration retirée. Les mentions historiques ci-dessous décrivent un état antérieur.
 **Verdict : CUTOVER PASS**
 **Date :** 2026-11-15
 **Rollback :** non effectué (non nécessaire)

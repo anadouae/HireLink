@@ -1,5 +1,7 @@
 # HireLink — Architecture d’agrégation mondiale d’offres (étude technique)
 
+
+Note : source de démonstration retirée. Les mentions historiques ci-dessous décrivent un état antérieur.
 **Statut :** étude en lecture seule — **aucune implémentation autorisée** sans validation produit  
 **Date :** 2026-11-13  
 **Bases :** code actuel (`ExternalJob*`, parsers, frontend), `docs/HIRELINK_PRODUCT_REALITY_AUDIT.md`, `docs/sources-offres-externes.md` (partiellement obsolète), documentation publique Greenhouse / Lever / Ashby / Adzuna / Remotive / Remote OK  

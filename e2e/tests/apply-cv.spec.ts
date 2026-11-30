@@ -62,10 +62,8 @@ test.describe("Candidature avec CV", () => {
       );
     }
 
-    const cvBuf = Buffer.from(
-      "CV DEMO HIRELINK\nSara El Amrani\nJava Spring Boot MySQL\nExperience fictive Vague 7.\n",
-      "utf8"
-    );
+    // Application CV storage rejects .txt — only PDF-with-text or DOCX (FileSignature).
+    const cvBuf = minimalTextPdf("HireLink CV Demo Sara Java Spring Boot");
 
     const cvRes = await request.post(API + `/applications/${appId}/cv`, {
       headers: {
@@ -74,8 +72,8 @@ test.describe("Candidature avec CV", () => {
       },
       multipart: {
         file: {
-          name: "cv-demo.txt",
-          mimeType: "text/plain",
+          name: "cv-demo.pdf",
+          mimeType: "application/pdf",
           buffer: cvBuf,
         },
       },
@@ -146,12 +144,9 @@ test.describe("Candidature avec CV", () => {
       },
       multipart: {
         file: {
-          name: "cv-atlas.txt",
-          mimeType: "text/plain",
-          buffer: Buffer.from(
-            "CV DEMO ATLAS\nAmine Tazi\nExperience fictive Vague 7.\n",
-            "utf8"
-          ),
+          name: "cv-atlas.pdf",
+          mimeType: "application/pdf",
+          buffer: minimalTextPdf("HireLink CV Atlas Amine Tazi"),
         },
       },
     });
@@ -164,3 +159,30 @@ test.describe("Candidature avec CV", () => {
     expect((await recOk.body()).byteLength).toBeGreaterThan(10);
   });
 });
+
+/** Minimal PDF with selectable text (accepted by CvStorage / FileSignature). */
+function minimalTextPdf(line: string): Buffer {
+  const safe = String(line || "HireLink CV").replace(/[()\\]/g, " ").slice(0, 80);
+  const stream = `BT /F1 18 Tf 72 720 Td (${safe}) Tj ET`;
+  const objs = [
+    "1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n",
+    "2 0 obj<< /Type /Pages /Kids [3 0 R] /Count 1 >>endobj\n",
+    "3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources<< /Font<< /F1 5 0 R >> >> >>endobj\n",
+    `4 0 obj<< /Length ${stream.length} >>stream\n${stream}\nendstream\nendobj\n`,
+    "5 0 obj<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>endobj\n",
+  ];
+  let body = "%PDF-1.4\n";
+  const offsets = [0];
+  for (const o of objs) {
+    offsets.push(Buffer.byteLength(body, "utf8"));
+    body += o;
+  }
+  const xrefStart = Buffer.byteLength(body, "utf8");
+  let xref = `xref\n0 6\n0000000000 65535 f \n`;
+  for (let i = 1; i <= 5; i++) {
+    xref += String(offsets[i]).padStart(10, "0") + " 00000 n \n";
+  }
+  body += xref;
+  body += `trailer<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF\n`;
+  return Buffer.from(body, "utf8");
+}

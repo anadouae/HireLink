@@ -16,12 +16,16 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 
 @Service
@@ -50,19 +54,29 @@ public class ExternalJobImportService {
     private final boolean enforceUrlQuality;
     private final int maxAgeDays;
     private final CatalogListingIndexer catalogIndexer;
-    private final ReentrantLock syncLock = new ReentrantLock();
+    private final ExternalJobAlertService jobAlerts;
+    /**
+     * Himalayas demande de retirer les offres qui ne figurent plus dans son flux (relu chaque jour) :
+     * délai d'absence plus court que la règle générale de sept jours.
+     */
+    @Value("${hirelink.external-jobs.himalayas.absence-hours:48}")
+    private long himalayasAbsenceHours = 48;
+    /** Un verrou par source : Remote OK et Greenhouse peuvent tourner en parallèle ; même source = skip. */
+    private final ConcurrentHashMap<String, ReentrantLock> sourceLocks = new ConcurrentHashMap<>();
 
     public ExternalJobImportService(
             ExternalJobOfferRepository offers,
             ExternalSyncRunRepository runs,
             UrlQualityService urlQuality,
             CatalogListingIndexer catalogIndexer,
+            ExternalJobAlertService jobAlerts,
             @Value("${hirelink.external-jobs.url-quality.enforce:true}") boolean enforceUrlQuality,
             @Value("${hirelink.external-jobs.url-quality.max-age-days:180}") int maxAgeDays) {
         this.offers = offers;
         this.runs = runs;
         this.urlQuality = urlQuality;
         this.catalogIndexer = catalogIndexer;
+        this.jobAlerts = jobAlerts;
         this.enforceUrlQuality = enforceUrlQuality;
         this.maxAgeDays = Math.max(1, maxAgeDays);
     }
@@ -75,8 +89,10 @@ public class ExternalJobImportService {
      */
     @Transactional
     public SyncReport importSnapshot(String source, List<ParsedExternalJob> jobs) {
-        if (!syncLock.tryLock()) {
-            return new SyncReport(source, 0, 0, 0, 0, 0, 0, true, "Une synchronisation est deja en cours.");
+        ReentrantLock lock = lockForSource(source);
+        if (!lock.tryLock()) {
+            return new SyncReport(source, 0, 0, 0, 0, 0, 0, true,
+                    "Une synchronisation de cette source est deja en cours.");
         }
         boolean releaseAfterCommit = false;
         try {
@@ -85,15 +101,21 @@ public class ExternalJobImportService {
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                     @Override
                     public void afterCompletion(int status) {
-                        syncLock.unlock();
+                        lock.unlock();
                     }
                 });
                 releaseAfterCommit = true;
             }
             return report;
         } finally {
-            if (!releaseAfterCommit) syncLock.unlock();
+            if (!releaseAfterCommit) lock.unlock();
         }
+    }
+
+    /** Verrou dédié à une source (clé normalisée). Exposé pour les tests de concurrence. */
+    public ReentrantLock lockForSource(String source) {
+        String key = source == null || source.isBlank() ? "_" : source.trim().toUpperCase(Locale.ROOT);
+        return sourceLocks.computeIfAbsent(key, k -> new ReentrantLock());
     }
 
     private SyncReport importLocked(String source, List<ParsedExternalJob> jobs) {
@@ -103,21 +125,29 @@ public class ExternalJobImportService {
         }
         Map<String, ExternalJobOffer> existing = new LinkedHashMap<>();
         for (ExternalJobOffer row : offers.findBySource(source)) existing.put(row.getExternalId(), row);
+        Set<String> otherSourceKeys = crossSourceDedupe(source) ? otherSourceKeys(source) : Set.of();
         Set<String> seen = new HashSet<>();
         int created = 0;
         int updated = 0;
         int rejected = 0;
         int duplicates = 0;
         int quarantined = 0;
+        List<ExternalJobOffer> newlyAvailable = new java.util.ArrayList<>();
         Instant now = Instant.now();
         for (ParsedExternalJob job : jobs) {
             if (!structurallyAcceptable(job)) {
                 rejected++;
                 continue;
             }
+            if (!existing.containsKey(job.externalId()) && otherSourceKeys.contains(titleCompanyKey(job.title(), job.company()))) {
+                // Déjà proposée par une autre source autorisée (même intitulé, même employeur) : pas de doublon.
+                duplicates++;
+                continue;
+            }
             boolean duplicate = !seen.add(job.externalId());
             if (duplicate) duplicates++;
             ExternalJobOffer row = existing.get(job.externalId());
+            boolean newOffer = row == null;
             if (row == null) {
                 row = new ExternalJobOffer();
                 row.setSource(source);
@@ -130,8 +160,12 @@ public class ExternalJobImportService {
             if (row.isQuarantined()) quarantined++;
             offers.save(row);
             catalogIndexer.syncExternal(row);
+            if (newOffer && row.isAvailable() && !row.isQuarantined()) {
+                newlyAvailable.add(row);
+            }
             existing.put(job.externalId(), row);
         }
+        if (!newlyAvailable.isEmpty()) jobAlerts.notifyNewOffers(newlyAvailable);
         int withdrawn = 0;
         if (!seen.isEmpty()) withdrawn = hideLongAbsences(source, seen, now);
         if (created == 0 && updated == 0) {
@@ -144,7 +178,7 @@ public class ExternalJobImportService {
     }
 
     private int hideLongAbsences(String source, Set<String> seen, Instant now) {
-        Instant limit = now.minus(ABSENCE_BEFORE_HIDE);
+        Instant limit = now.minus(absenceBeforeHide(source));
         int withdrawn = 0;
         for (ExternalJobOffer row : offers.findBySource(source)) {
             if (seen.contains(row.getExternalId()) || !row.isAvailable() || row.isHiddenByAdmin()) continue;
@@ -157,6 +191,36 @@ public class ExternalJobImportService {
             }
         }
         return withdrawn;
+    }
+
+    private Duration absenceBeforeHide(String source) {
+        if (ExternalSourceCatalog.HIMALAYAS.equals(source)) {
+            return Duration.ofHours(Math.max(24, himalayasAbsenceHours));
+        }
+        return ABSENCE_BEFORE_HIDE;
+    }
+
+    /** Dédoublonnage inter-sources (intitulé + employeur normalisés) pour les sources ajoutées en dernier. */
+    private static boolean crossSourceDedupe(String source) {
+        return ExternalSourceCatalog.HIMALAYAS.equals(source)
+                || ExternalSourceCatalog.JAWB.equals(source)
+                || ExternalSourceCatalog.ALWADIFA.equals(source)
+                || ExternalSourceCatalog.TELETRAVAIL_MA.equals(source);
+    }
+
+    private Set<String> otherSourceKeys(String source) {
+        Set<String> keys = new HashSet<>();
+        for (ExternalJobOffer row : offers.findByAvailableTrueOrderByPublishedAtDesc()) {
+            if (source.equals(row.getSource()) || row.isQuarantined()) continue;
+            keys.add(titleCompanyKey(row.getTitle(), row.getCompany()));
+        }
+        return keys;
+    }
+
+    static String titleCompanyKey(String title, String company) {
+        String t = TextMatcher.fold(title == null ? "" : title).replaceAll("[^a-z0-9]+", " ").trim();
+        String c = TextMatcher.fold(company == null ? "" : company).replaceAll("[^a-z0-9]+", " ").trim();
+        return t + "|" + c;
     }
 
     private SyncReport remember(SyncReport report) {
@@ -190,6 +254,22 @@ public class ExternalJobImportService {
 
     private void copy(ExternalJobOffer row, ParsedExternalJob job, Instant now) {
         UrlQualityService.Assessment origin = urlQuality.classifyOrigin(job.originUrl());
+        if ("WADIFA_INFO".equals(row.getSource())) {
+            row.setSourceAttribution("Source : Wadifa Info");
+            row.setSourceLicense("CC-BY-4.0");
+            row.setSourceLicenseUrl("https://creativecommons.org/licenses/by/4.0/");
+        } else if (ExternalSourceCatalog.REMOTE_OK.equals(row.getSource())) {
+            row.setSourceAttribution("Source : Remote OK");
+        } else if (ExternalSourceCatalog.HIMALAYAS.equals(row.getSource())) {
+            row.setSourceAttribution("Source : Himalayas");
+        } else if (ExternalSourceCatalog.JAWB.equals(row.getSource())) {
+            row.setSourceAttribution("Source : Jawb.ma");
+        } else if (ExternalSourceCatalog.ALWADIFA.equals(row.getSource())) {
+            row.setSourceAttribution("Source : Alwadifa Maroc");
+        } else if (ExternalSourceCatalog.TELETRAVAIL_MA.equals(row.getSource())) {
+            row.setSourceAttribution("Source : Teletravail.ma");
+        }
+        row.setSourceFetchedAt(now);
         String applyRaw = blankToNull(job.applyUrl());
         // Ne jamais inventer un lien de candidature a partir de l'origine.
         if (applyRaw != null) {
@@ -205,6 +285,12 @@ public class ExternalJobImportService {
         row.setApplyUrl(applyRaw);
         row.setBoardKey(blankToNull(job.boardKey()));
         row.setCountryCode(normalizeIsoCountry(job.countryCode()));
+        row.setWorkMode(normalizeWorkMode(job.workMode()));
+        row.setOpportunityType(normalizeOpportunityType(job.opportunityType(), row.getSource()));
+        row.setGeographyScope(normalizeGeographyScope(job.geographyScope(), row.getWorkMode(), row.getCountryCode()));
+        row.setRemoteEligibility(normalizeRemoteEligibility(
+                job.remoteEligibility(), row.getWorkMode(), row.getCountryCode()));
+        row.setApplicationDeadline(job.applicationDeadline());
         row.setUrlQuality(origin.quality().name());
         row.setUrlQualityReason(clip(origin.reason(), 240));
         row.setLocation(job.location());
@@ -218,8 +304,13 @@ public class ExternalJobImportService {
         row.setLastSeenAt(now);
         row.setContentHash(hashOf(job));
 
+        String expiredDeadline = expiredDeadline(job.applicationDeadline());
         String quarantineWhy = quarantineReason(origin, job, now);
-        if (enforceUrlQuality && quarantineWhy != null) {
+        if (expiredDeadline != null) {
+            row.setQuarantined(true);
+            row.setQuarantineReason(clip(expiredDeadline, 240));
+            row.setAvailable(false);
+        } else if (enforceUrlQuality && quarantineWhy != null) {
             row.setQuarantined(true);
             row.setQuarantineReason(clip(quarantineWhy, 240));
             row.setAvailable(false);
@@ -240,6 +331,12 @@ public class ExternalJobImportService {
             return "EXPIRED: publication anterieure a " + maxAgeDays + " jours (presomption, non preuve HTTP)";
         }
         return null;
+    }
+
+    private static String expiredDeadline(LocalDate deadline) {
+        return deadline != null && deadline.isBefore(LocalDate.now(ZoneId.of("Africa/Casablanca")))
+                ? "EXPIRED: date limite de candidature depassee"
+                : null;
     }
 
     private static String hashOf(ParsedExternalJob job) {
@@ -280,6 +377,43 @@ public class ExternalJobImportService {
         if (fold.contains("australia")) return "AU";
         if (fold.contains("india")) return "IN";
         return null;
+    }
+
+    private static String normalizeWorkMode(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String value = TextMatcher.fold(raw).toUpperCase(Locale.ROOT);
+        if (value.contains("REMOTE") || value.contains("TELETRAVAIL") || value.equals("WFH")) return "REMOTE";
+        if (value.contains("HYBRID") || value.contains("HYBRIDE")) return "HYBRID";
+        if (value.contains("ONSITE") || value.contains("ON-SITE") || value.contains("SUR SITE")
+                || value.contains("PRESENTIEL")) return "ONSITE";
+        return null;
+    }
+
+    private static String normalizeOpportunityType(String raw, String source) {
+        if (ExternalSourceCatalog.WADIFA_INFO.equals(source)) return "PUBLIC_COMPETITION";
+        return "PUBLIC_COMPETITION".equalsIgnoreCase(raw) ? "PUBLIC_COMPETITION" : "JOB";
+    }
+
+    private static String normalizeGeographyScope(String raw, String workMode, String countryCode) {
+        if (raw != null && Set.of("MOROCCO", "REMOTE", "INTERNATIONAL", "UNKNOWN")
+                .contains(raw.trim().toUpperCase(Locale.ROOT))) {
+            return raw.trim().toUpperCase(Locale.ROOT);
+        }
+        if ("REMOTE".equals(workMode)) return "REMOTE";
+        if ("MA".equals(countryCode)) return "MOROCCO";
+        if (countryCode != null) return "INTERNATIONAL";
+        return "UNKNOWN";
+    }
+
+    private static String normalizeRemoteEligibility(String raw, String workMode, String countryCode) {
+        if ("NOT_APPLICABLE".equalsIgnoreCase(raw)) return "NOT_APPLICABLE";
+        if (!"REMOTE".equals(workMode)) return "NOT_APPLICABLE";
+        // Éligibilité déclarée par la source (restrictions géographiques de l'employeur) : prioritaire.
+        if (raw != null && Set.of("CONFIRMED", "RESTRICTED", "UNKNOWN").contains(raw.trim().toUpperCase(Locale.ROOT))) {
+            return raw.trim().toUpperCase(Locale.ROOT);
+        }
+        if ("MA".equals(countryCode)) return "CONFIRMED";
+        return "UNKNOWN";
     }
 
     private static String blankToNull(String value) {

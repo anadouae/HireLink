@@ -5,14 +5,29 @@
   if (!session) return;
 
   const esc = App.esc;
-  const VIEWS = ["dash", "orgs", "users", "support", "offers", "external", "plans", "audit", "emails"];
+  const VIEWS = ["dash", "users", "orgs", "offers", "apps", "prep", "billing", "logs", "settings", "support", "catalog"];
   /** Un seul fichier pour plusieurs vues : l'onglet du navigateur dit laquelle est ouverte. */
   const VIEW_TITLE = {
-    dash: "Vue d’ensemble", orgs: "Entreprises", users: "Comptes", support: "Messages du support", offers: "Offres",
-    plans: "Formules et factures", audit: "Journal d’audit", emails: "Journal des e-mails", external: "Offres hors HireLink",
+    dash: "Aperçu", users: "Utilisateurs", orgs: "Entreprises", offers: "Offres", apps: "Candidatures",
+    prep: "Préparation & experts",
+    billing: "Facturation", logs: "Journaux", settings: "Réglages",
+    support: "Messages du support", catalog: "Valeurs proposées",
+  };
+  const VIEW_ALIASES = {
+    plans: "billing", audit: "logs", emails: "logs", external: "settings",
+  };
+  const SOURCE_ROLE = {
+    maroc: "Import catalogue — offres stockées puis proposées aux candidats",
+    "web-search": "Recherche instantanée — interrogé à chaque recherche, rien n’est stocké",
+    "web-fallback": "Secours web — utilisé si les autres sites ne répondent pas",
+    remote: "Import catalogue — offres remote synchronisées",
+    ats: "Import catalogue — carrières d’entreprise (Greenhouse, Lever, Ashby…)",
+    aggregator: "Import catalogue — agrégateur d’annonces",
+    "public-competition": "Import catalogue — concours publics",
+    "pending-authorization": "En attente d’accord écrit de l’éditeur — aucune offre importée",
   };
   const STATUS_FR = App.STATUS_FR;
-  const PAY_FR = { NON_PAYEE: "Non payée", PAYEE: "Payée", ANNULEE: "Annulée", AVOIR: "Avoir", EMISE: "Non payée", REGLEE: "Payée", OFFERTE: "Payée" };
+  const PAY_FR = { NON_PAYEE: "Non payée", PAYEE: "Payée", EMISE: "Non payée", REGLEE: "Payée", OFFERTE: "Payée" };
   const ROLE_FR = { CANDIDAT: "Candidat", RECRUTEUR: "Recruteur", ADMINISTRATEUR: "Administrateur" };
   const ORG_ROLE_FR = { OWNER: "Créateur", RECRUTEUR: "Recruteur", HIRING_MANAGER: "Accès limité" };
   const ORG_ROLE_TONE = { OWNER: "rc-pill--rose", RECRUTEUR: "", HIRING_MANAGER: "rc-pill--info" };
@@ -24,7 +39,7 @@
     return u.role === f;
   }
 
-  const state = { orgs: [], plans: [], invoices: [], users: [], aiUsage: {}, overview: null, granularity: "week", orgFilter: "all", userFilter: "all", offers: [], reports: { queue: [], handled: [] }, offerFilter: "all", invoiceFilter: "all", planPane: "plans" };
+  const state = { orgs: [], plans: [], invoices: [], users: [], aiUsage: {}, overview: null, charts: null, granularity: "week", orgFilter: "all", userFilter: "all", offers: [], reports: { queue: [], handled: [] }, offerFilter: "all", invoiceFilter: "all", planPane: "plans", logPane: "audit", prepPane: "reservations", prepResFilter: "", trainers: [], packs: [] };
 
   const money = (n) => Number(n || 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " MAD";
   const mad = (n) => Math.round(Number(n || 0)).toLocaleString("fr-FR") + " MAD";
@@ -39,23 +54,63 @@
     // Lien contextuel : #orgs/pending, #users/CANDIDAT… ouvre l'onglet déjà filtré.
     const sub = String(view || "").split("/")[1];
     view = String(view || "").split("/")[0];
+    if (VIEW_ALIASES[view]) {
+      if (view === "emails") state.logPane = "emails";
+      if (view === "audit") state.logPane = "audit";
+      if (view === "plans" || view === "invoices") state.planPane = view === "invoices" ? "invoices" : "plans";
+      view = VIEW_ALIASES[view];
+    }
     if (VIEWS.indexOf(view) < 0) view = "dash";
     if (sub) setTimeout(() => {
       const bar = $(({ orgs: "org-filter", users: "user-filter", offers: "offer-filter" })[view] || "");
       const chip = bar && bar.querySelector('[data-f="' + sub + '"]');
       if (chip) chip.click();
-      if (view === "plans") setPlanPane(sub);
+      if (view === "billing") {
+        const pane = sub === "pending" ? "invoices" : (["plans", "invoices", "ai"].indexOf(sub) >= 0 ? sub : state.planPane);
+        if (sub === "pending") state.invoiceFilter = "NON_PAYEE";
+        setPlanPane(pane);
+      }
+      if (view === "logs") setLogPane(sub === "emails" ? "emails" : "audit");
     }, 0);
-    VIEWS.forEach((id) => { $("view-" + id).hidden = id !== view; });
+    VIEWS.forEach((id) => {
+      const el = $("view-" + id);
+      if (el) el.hidden = id !== view;
+    });
     document.title = (VIEW_TITLE[view] || "Administration") + " · Administration — HireLink";
     App.setActive(view);
-    if (view === "audit") loadAudit();
-    if (view === "emails") loadEmails();
-    if (view === "external") loadExternal();
+    if (view === "logs") {
+      setLogPane(state.logPane);
+      if (state.logPane === "emails") loadEmails(); else loadAudit();
+    }
+    if (view === "settings") loadExternal();
+    if (view === "apps") paintApps();
+    if (view === "billing") setPlanPane(state.planPane);
+    if (view === "catalog") loadCatalogTerms();
     if (view === "support") loadSupport();
+    if (view === "prep") {
+      setPrepPane(state.prepPane);
+      loadPrep();
+    }
     window.scrollTo(0, 0);
   }
   window.addEventListener("hashchange", () => show((location.hash || "").slice(1)));
+
+  function setLogPane(pane) {
+    state.logPane = pane === "emails" ? "emails" : "audit";
+    const sw = $("logs-switch");
+    if (sw) sw.querySelectorAll("[data-lv]").forEach((b) => {
+      const on = b.dataset.lv === state.logPane;
+      b.classList.toggle("is-on", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    document.querySelectorAll("#view-logs [data-log]").forEach((p) => { p.hidden = p.dataset.log !== state.logPane; });
+  }
+  if ($("logs-switch")) $("logs-switch").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-lv]");
+    if (!b) return;
+    setLogPane(b.dataset.lv);
+    if (state.logPane === "emails") loadEmails(); else loadAudit();
+  });
 
   const verifyPill = (o) => '<span class="rc-pill ' + (o.verified ? "rc-pill--ok" : "rc-pill--warn") + '">' + esc(o.verified ? "Vérifiée" : (o.statusLabel || "Non vérifiée")) + "</span>";
   const accessPill = (o) => {
@@ -133,12 +188,12 @@
     const rev = o.revenue || {}, people = o.people || {}, co = o.companies || {}, act = o.activity || {}, pend = o.pending || {};
     const kpi = (label, value, hint, href, cls) => '<a class="adm-kpi' + (cls ? " " + cls : "") + '" href="' + href + '"><small>' + esc(label) + "</small><b>" + esc(value) + "</b><span>" + esc(hint || "") + "</span></a>";
     $("dash-kpis").innerHTML =
-      kpi("Revenu mensuel des formules actives", mad(rev.monthlyActive), "Somme des prix mensuels des abonnements en cours", "#plans/plans", "is-money") +
-      kpi("Encaissé sur 30 jours", money(rev.collectedLast30Days), "Total encaissé depuis le lancement : " + money(rev.collectedTotal), "#plans/invoices", "is-money") +
+      kpi("Revenu mensuel des formules actives", mad(rev.monthlyActive), "Somme des prix mensuels des abonnements en cours", "#billing/plans", "is-money") +
+      kpi("Encaissé sur 30 jours", money(rev.collectedLast30Days), "Total encaissé depuis le lancement : " + money(rev.collectedTotal), "#billing/invoices", "is-money") +
       kpi("Entreprises actives", num(co.active), num(co.verified) + " vérifiées · " + num(co.disabled) + " désactivées", "#orgs/all") +
       kpi("Comptes actifs", num(people.active), num(people.seenLast30Days) + " connectés ces 30 derniers jours", "#users/all") +
       kpi("Offres en ligne", num(act.publishedOffers), num(act.offers) + " offres au total", "#offers/online") +
-      kpi("Candidatures", num(act.applications), "Toutes offres confondues", "#offers/all");
+      kpi("Candidatures", num(act.applications), "Toutes offres confondues", "#apps");
 
     const byPlan = rev.byPlan || [];
     const maxRev = Math.max(0, ...byPlan.map((p) => p.monthlyTotal));
@@ -158,12 +213,102 @@
     const tile = (t) => '<a class="db-action' + (!t.count ? " is-zero" : "") + (t.tone && t.count ? " is-" + t.tone : "") + '" href="' + t.href + '"><span class="db-action-ico" aria-hidden="true">' + ico(t.icon) +
       '</span><span class="db-action-txt"><b>' + (t.count ? num(t.count) : "0") + "</b><strong>" + esc(t.title) + "</strong><small>" + esc(t.count ? t.sub : t.calm) + '</small></span><span class="db-go" aria-hidden="true">' + ico("right") + "</span></a>";
     $("db-actions").innerHTML = [
-      { icon: "card", title: "Factures non payées", count: pend.unpaidInvoices, tone: "warn", sub: "Reste à recevoir : " + money(pend.unpaidAmount), calm: "Aucune facture en attente", href: "#plans/invoices" },
+      { icon: "card", title: "Factures non payées", count: pend.unpaidInvoices, tone: "warn", sub: "Reste à recevoir : " + money(pend.unpaidAmount), calm: "Aucune facture non payée", href: "#billing/invoices" },
       { icon: "shield", title: "Entreprises sans badge", count: pend.companiesWithoutBadge, tone: "info", sub: "E-mail professionnel non confirmé", calm: "Toutes les entreprises actives sont vérifiées", href: "#orgs/pending" },
-      { icon: "inbox", title: "E-mails en échec", count: pend.failedEmails7Days, tone: "danger", sub: "Ces 7 derniers jours", calm: "Aucun échec d’envoi cette semaine", href: "#emails" },
+      { icon: "inbox", title: "E-mails en échec", count: pend.failedEmails7Days, tone: "danger", sub: "Ces 7 derniers jours", calm: "Aucun échec d’envoi cette semaine", href: "#logs/emails" },
       { icon: "ban", title: "Offres suspendues", count: pend.suspendedOffers, tone: "warn", sub: "En attente d’une décision", calm: "Aucune offre suspendue", href: "#offers/suspended" },
     ].map(tile).join("");
+    paintRevenueTimeline();
+    syncNavBadges();
   }
+
+  function paintRevenueTimeline() {
+    const box = $("dash-revenue-time");
+    const note = $("dash-revenue-time-note");
+    if (!box) return;
+    const months = [];
+    const now = new Date();
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      months.push({ key: d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"), label: d.toLocaleDateString("fr-FR", { month: "short", year: "2-digit" }), total: 0 });
+    }
+    (state.invoices || []).forEach((inv) => {
+      if (inv.status !== "PAYEE") return;
+      const m = String(inv.paidAt || inv.issuedAt || "").slice(0, 7);
+      const row = months.find((x) => x.key === m);
+      if (row) row.total += Number(inv.amountTtc || 0);
+    });
+    const max = Math.max(0, ...months.map((m) => m.total));
+    const w = 520, h = 180, pad = 28, gap = 8;
+    const barW = (w - pad * 2 - gap * (months.length - 1)) / months.length;
+    box.innerHTML = '<svg viewBox="0 0 ' + w + ' ' + h + '" ' + SVGNS + ' role="img" aria-label="Encaissements mensuels">' +
+      months.map((m, i) => {
+        const bh = max ? Math.max(2, (m.total / max) * (h - 48)) : 2;
+        const x = pad + i * (barW + gap);
+        const y = h - 24 - bh;
+        return '<rect class="adm-rev-bar" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="3"></rect>' +
+          '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (h - 8) + '" text-anchor="middle">' + esc(m.label) + "</text>";
+      }).join("") + "</svg>";
+    if (note) note.textContent = "Total 12 mois : " + money(months.reduce((a, m) => a + m.total, 0)) + ".";
+  }
+
+  function syncNavBadges() {
+    if (!App.setNavBadges) return;
+    const pend = (state.overview && state.overview.pending) || {};
+    const inactive = (state.users || []).filter((u) => u.active === false).length;
+    App.setNavBadges({
+      users: inactive,
+      orgs: Number(pend.companiesWithoutBadge || 0),
+      offers: Number(pend.suspendedOffers || 0),
+      apps: 0,
+      billing: Number(pend.unpaidInvoices || 0),
+      logs: Number(pend.failedEmails7Days || 0),
+    });
+  }
+
+  async function paintApps() {
+    const statusBox = $("apps-status");
+    const topBody = $("apps-top-body");
+    const kpis = $("apps-kpis");
+    if (!statusBox) return;
+    try {
+      if (!state.charts) state.charts = await HireLinkAPI.api("/admin/charts", { noDedupe: true });
+    } catch (err) { fail("Candidatures", err); return; }
+    const by = (state.charts && state.charts.applicationsByStatus) || {};
+    const order = ["SUBMITTED", "SCREENING", "SHORTLISTED", "INTERVIEW", "REJECTED", "WITHDRAWN"];
+    const keys = order.filter((k) => by[k] != null).concat(Object.keys(by).filter((k) => order.indexOf(k) < 0));
+    const rows = keys.map((k) => ({ code: k, label: STATUS_FR[k] || k, count: Number(by[k] || 0) }));
+    const total = rows.reduce((a, r) => a + r.count, 0);
+    const max = Math.max(0, ...rows.map((r) => r.count));
+    const active = rows.filter((r) => App.ACTIVE.indexOf(r.code) >= 0).reduce((a, r) => a + r.count, 0);
+    if (kpis) {
+      kpis.innerHTML =
+        '<div class="adm-kpi"><small>Total candidatures</small><b>' + num(total) + "</b><span>Toutes offres</span></div>" +
+        '<div class="adm-kpi"><small>En cours</small><b>' + num(active) + "</b><span>Soumise → entretien</span></div>" +
+        '<div class="adm-kpi"><small>Entretiens</small><b>' + num(by.INTERVIEW || 0) + "</b><span>Statut entretien</span></div>" +
+        '<div class="adm-kpi"><small>Refus</small><b>' + num(by.REJECTED || 0) + "</b><span>Statut refusée</span></div>";
+    }
+    statusBox.innerHTML = rows.length
+      ? rows.map((r) =>
+        '<div class="adm-hbar"><div class="adm-hbar-label"><strong>' + esc(r.label) + "</strong><span>" + num(r.count) + "</span></div>" +
+        hbar(r.count, max) + '<div class="adm-hbar-val">' + (total ? Math.round((r.count / total) * 100) : 0) + " %</div></div>").join("")
+      : '<p class="rc-muted">Aucune candidature.</p>';
+    if (topBody) {
+      const top = (state.offers || []).slice().sort((a, b) => Number(b.applications || 0) - Number(a.applications || 0)).slice(0, 12);
+      topBody.innerHTML = top.length ? top.map((o) => {
+        const st = App.offerState(o);
+        return "<tr><td><strong>" + esc(o.title) + "</strong></td><td>" + esc(o.organization || "compte individuel") +
+          '</td><td><span class="rc-pill ' + (st.key === "online" ? "rc-pill--ok" : st.key === "suspended" ? "rc-pill--danger" : "") + '">' + esc(st.label) +
+          "</span></td><td>" + num(o.applications || 0) + "</td></tr>";
+      }).join("") : '<tr><td colspan="4" class="adm-empty-cell">Aucune offre.</td></tr>';
+    }
+  }
+
+  if ($("apps-refresh")) $("apps-refresh").addEventListener("click", () => {
+    state.charts = null;
+    refresh("charts", "offers").then(() => paintApps()).catch((err) => fail("Candidatures", err));
+  });
+
   $("dash-refresh").addEventListener("click", () => refresh("overview").catch((err) => fail("Vue d’ensemble", err)));
   $("dash-gran").addEventListener("click", (e) => {
     const b = e.target.closest("[data-g]");
@@ -294,9 +439,9 @@
     }
     body.innerHTML = rows.map((u) => {
       const self = u.id === session.userId;
+      // La désactivation d'un compte coupe aussi ses sessions.
       const acts = self ? '<span class="rc-cell-sub">Votre compte</span>'
-        : '<button type="button" class="btn btn-ghost btn-sm" data-user="' + u.id + '" data-act="revoke">Déconnecter</button>' +
-          '<button type="button" class="btn ' + (u.active ? "btn-ghost btn-danger-ghost" : "btn-soft") + ' btn-sm" data-user="' + u.id + '" data-act="toggle">' + (u.active ? "Désactiver" : "Réactiver") + "</button>";
+        : '<button type="button" class="btn ' + (u.active ? "btn-ghost btn-danger-ghost" : "btn-soft") + ' btn-sm" data-user="' + u.id + '" data-act="toggle">' + (u.active ? "Désactiver" : "Réactiver") + "</button>";
       return '<tr><td><div class="rc-logo-row"><span class="rc-orgmark">' + esc(App.initials(u.fullName)) + '</span><div class="rc-cell-main"><strong>' + esc(u.fullName) + (self ? " (vous)" : "") +
         '</strong><span class="rc-cell-sub">' + esc(u.email) + "</span></div></div></td><td>" + esc(ROLE_FR[u.role] || u.role) +
         (u.orgRole ? ' <span class="rc-pill ' + (ORG_ROLE_TONE[u.orgRole] || "") + '">' + esc(ORG_ROLE_FR[u.orgRole] || u.orgRole) + "</span>" : "") + "</td>" +
@@ -312,18 +457,6 @@
     const b = e.target.closest("[data-user]");
     const u = b && state.users.find((x) => String(x.id) === b.dataset.user);
     if (!u) return;
-    if (b.dataset.act === "revoke") {
-      const ok = await Mascotte.confirm({
-        title: "Déconnecter ce compte ?", description: u.fullName + " · " + u.email + " — toutes ses sessions sont fermées sur tous ses appareils. Le compte reste actif : la personne peut se reconnecter.",
-        confirmLabel: "Déconnecter", cancelLabel: "Annuler", danger: true,
-      });
-      if (!ok) return;
-      try {
-        const r = await HireLinkAPI.api("/admin/users/" + u.id + "/revoke-sessions", { method: "POST" });
-        App.toast("Compte déconnecté", u.email + " · " + App.plural(r.revoked || 0, "session fermée", "sessions fermées"), "ok");
-      } catch (err) { fail("Compte", err); }
-      return;
-    }
     const ok = await Mascotte.confirm({
       title: u.active ? "Désactiver ce compte ?" : "Réactiver ce compte ?",
       description: u.fullName + " · " + u.email + (u.active ? " — la personne est déconnectée et ne peut plus se connecter." : " — la personne pourra de nouveau se connecter."),
@@ -353,91 +486,6 @@
     $("user-filter").querySelectorAll(".rc-chip").forEach((c) => c.classList.toggle("is-on", c === b));
     paintUsers();
   });
-
-  /* ------------------------------------------------------------- modération */
-  const DECISION_FR = { FONDE: "Sanction confirmée", ECARTE: "Signalement écarté" };
-
-  function paintModeration() {
-    const queue = state.reports.queue || [];
-    const box = $("mod-queue");
-    $("mod-note").textContent = queue.length
-      ? App.plural(queue.length, "offre signalée", "offres signalées") + " · "
-        + App.plural(state.reports.pendingCount || 0, "signalement à trancher", "signalements à trancher")
-      : "Aucun signalement en attente.";
-    if (!queue.length) {
-      box.innerHTML = '<div class="db-empty">' + (window.HLIcons ? HLIcons.svg("check") : "") +
-        "<strong>Rien à modérer</strong><span>Les offres signalées par les candidats arrivent ici, avec tous leurs signalements.</span></div>";
-    } else {
-      box.innerHTML = '<div class="rc-list mod-list">' + queue.map((o) => {
-        const st = App.offerState(o);
-        return '<div class="rc-item mod-item"><div class="rc-item-main"><strong>' + esc(o.title) + "</strong>" +
-          '<span class="rc-muted">' + esc(o.organization || "compte individuel") + " · " + esc(o.recruiter) + " · " +
-          App.plural(o.applications, "candidature") + "</span>" +
-          '<ul class="mod-reasons">' + o.reports.map((r) =>
-            "<li><b>" + esc(r.reason) + "</b><span>" + esc(r.reporter) + " · " + esc(App.fmtDate(r.at)) + "</span></li>").join("") + "</ul>" +
-          (o.quarantineReason ? '<p class="mod-why">Motif retenu : ' + esc(o.quarantineReason) + "</p>" : "") +
-          '</div><div class="mod-actions"><span class="rc-pill ' + (st.key === "suspended" ? "rc-pill--danger" : st.key === "online" ? "rc-pill--ok" : "") + '">' + esc(st.label) + "</span>" +
-          (st.key === "suspended"
-            ? '<button type="button" class="btn btn-primary btn-sm" data-mod="restore" data-id="' + o.id + '">Rétablir l’offre</button>'
-            : '<button type="button" class="btn btn-soft btn-sm" data-mod="suspend" data-id="' + o.id + '">Suspendre l’offre</button>') +
-          '<button type="button" class="btn btn-ghost btn-sm" data-mod="detail" data-id="' + o.id + '">Voir les détails</button>' +
-          '<button type="button" class="btn btn-ghost btn-sm" data-mod="dismiss" data-id="' + o.id + '">' +
-          (o.reports.length > 1 ? "Écarter les signalements" : "Écarter le signalement") + "</button>" +
-          "</div></div>";
-      }).join("") + "</div>";
-    }
-    const done = state.reports.handled || [];
-    $("mod-handled").innerHTML = done.length
-      ? done.map((r) => "<tr><td><strong>" + esc(r.offerTitle) + "</strong></td><td>" + esc(r.reason || "—") +
-        '</td><td><span class="rc-pill ' + (r.decision === "FONDE" ? "rc-pill--danger" : "rc-pill--ok") + '">' + esc(DECISION_FR[r.decision] || r.decision) + "</span></td><td>" +
-        esc(r.resolvedAt ? App.fmtDateTime(r.resolvedAt) : "—") + "</td><td class=\"rc-muted\">" + esc(r.handledBy || "—") + "</td></tr>").join("")
-      : '<tr><td colspan="5" class="adm-empty-cell">Aucune décision enregistrée pour le moment.</td></tr>';
-  }
-
-  $("mod-queue").addEventListener("click", async (e) => {
-    const btn = e.target.closest("[data-mod]");
-    const id = btn && Number(btn.dataset.id);
-    if (!id) return;
-    const offer = (state.reports.queue || []).find((o) => o.id === id);
-    if (!offer) return;
-    try {
-      if (btn.dataset.mod === "detail") {
-        openOfferDetail(offer);
-        return;
-      }
-      if (btn.dataset.mod === "suspend") {
-        const reason = await Mascotte.confirm({
-          title: "Suspendre cette offre ?",
-          description: "« " + offer.title + " » quitte la vitrine et n'accepte plus de candidature. Le recruteur est prévenu avec le motif.",
-          confirmLabel: "Suspendre", cancelLabel: "Y renoncer", danger: true,
-          field: { label: "Motif visible par le recruteur", placeholder: "Annonce qui demande un paiement avant l'embauche", maxlength: 200, required: true },
-        });
-        if (!reason) return;
-        await HireLinkAPI.api("/admin/offers/" + id + "/suspend", { method: "POST", body: { reason } });
-        App.toast("Offre suspendue", offer.title, "danger");
-      } else if (btn.dataset.mod === "restore") {
-        const ok = await Mascotte.confirm({
-          title: "Rétablir cette offre ?",
-          description: "La suspension est levée. L'offre reste hors ligne : le recruteur la republie lui-même.",
-          confirmLabel: "Rétablir", cancelLabel: "Garder suspendue",
-        });
-        if (!ok) return;
-        await HireLinkAPI.api("/admin/offers/" + id + "/restore", { method: "POST" });
-        App.toast("Offre rétablie", offer.title, "ok");
-      } else {
-        const ok = await Mascotte.confirm({
-          title: "Écarter ce signalement ?",
-          description: "Aucune sanction : l'offre garde son état et les signalements sont clos comme non confirmés.",
-          confirmLabel: "Écarter", cancelLabel: "Y réfléchir",
-        });
-        if (!ok) return;
-        const r = await HireLinkAPI.api("/admin/offers/" + id + "/dismiss-reports", { method: "POST" });
-        App.toast("Signalements écartés", App.plural(r.handled || 0, "signalement clôturé", "signalements clôturés"), "ok");
-      }
-      await refresh("reports", "offers");
-    } catch (err) { fail("Modération", err); }
-  });
-  $("mod-refresh").addEventListener("click", () => refresh("reports", "offers"));
 
   /* ------------------------------------------------------------------ offres */
   function paintOffers() {
@@ -600,16 +648,25 @@
 
   /* ------------------------------------------------------- formules et factures */
   function setPlanPane(pane) {
+    if (pane === "pending") pane = "invoices";
     if (["plans", "invoices", "ai"].indexOf(pane) < 0) return;
     state.planPane = pane;
-    $("plans-switch").querySelectorAll("[data-pv]").forEach((b) => {
+    const sw = $("plans-switch");
+    if (sw) sw.querySelectorAll("[data-pv]").forEach((b) => {
       const on = b.dataset.pv === pane;
       b.classList.toggle("is-on", on);
       b.setAttribute("aria-selected", on ? "true" : "false");
     });
-    document.querySelectorAll("#view-plans [data-pane]").forEach((p) => { p.hidden = p.dataset.pane !== pane; });
+    document.querySelectorAll("#view-billing [data-pane]").forEach((p) => { p.hidden = p.dataset.pane !== pane; });
+    if (pane === "invoices") {
+      const chips = $("invoice-filter");
+      if (chips) chips.querySelectorAll(".rc-chip").forEach((c) => c.classList.toggle("is-on", c.dataset.f === state.invoiceFilter));
+      paintInvoices();
+    }
+    if (pane === "ai") paintAiUsage();
+    if (pane === "plans") paintPlans();
   }
-  $("plans-switch").addEventListener("click", (e) => {
+  if ($("plans-switch")) $("plans-switch").addEventListener("click", (e) => {
     const b = e.target.closest("[data-pv]");
     if (b) setPlanPane(b.dataset.pv);
   });
@@ -729,8 +786,7 @@
     paintInvoices();
   });
   if ($("invoice-q")) $("invoice-q").addEventListener("input", paintInvoices);
-  $("invoices-body").addEventListener("click", async (e) => {
-    const btn = e.target.closest("[data-pdf]");
+  async function openInvoicePdf(btn) {
     if (!btn) return;
     try {
       const res = await HireLinkAPI.authFetch("/admin/invoices/" + btn.dataset.pdf + "/pdf");
@@ -742,30 +798,29 @@
         a.href = url;
         a.download = "facture-" + btn.dataset.pdf + ".pdf";
         a.click();
+      } else if (btn.dataset.mode === "view") {
+        HireLink.openModal({
+          title: "Aperçu de facture",
+          description: "Consultez le PDF, puis téléchargez-le ou fermez cette fenêtre.",
+          confirmLabel: "Fermer",
+          cancelLabel: "Télécharger",
+          large: true,
+          bodyHtml: '<div class="adm-invoice-preview"><iframe src="' + esc(url) + '" title="Aperçu du PDF"></iframe></div>',
+          onCancel: () => {
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = "facture-" + btn.dataset.pdf + ".pdf";
+            a.click();
+          },
+        });
       } else {
-        if (btn.dataset.mode === "view") {
-          HireLink.openModal({
-            title: "Aperçu de facture",
-            description: "Consultez le PDF, puis téléchargez-le ou fermez cette fenêtre.",
-            confirmLabel: "Fermer",
-            cancelLabel: "Télécharger",
-            large: true,
-            bodyHtml: '<div class="adm-invoice-preview"><iframe src="' + esc(url) + '" title="Aperçu du PDF"></iframe></div>',
-            onCancel: () => {
-              const a = document.createElement("a");
-              a.href = url;
-              a.download = "facture-" + btn.dataset.pdf + ".pdf";
-              a.click();
-            },
-          });
-        } else {
-          const w = window.open(url);
-          if (btn.dataset.mode === "print" && w) w.addEventListener("load", () => { try { w.print(); } catch (_) {} });
-        }
+        const w = window.open(url);
+        if (btn.dataset.mode === "print" && w) w.addEventListener("load", () => { try { w.print(); } catch (_) {} });
       }
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (err) { fail("Facture", err); }
-  });
+  }
+  if ($("invoices-body")) $("invoices-body").addEventListener("click", (e) => openInvoicePdf(e.target.closest("[data-pdf]")));
 
 
   /* --------------------------------------------------- filtres de période partagés */
@@ -841,7 +896,7 @@
       OFFER_PUBLISHED: "Offre publiée", OFFER_UPDATED: "Offre modifiée", OFFER_CLOSED: "Offre clôturée", OFFER_REOPENED: "Offre rouverte",
       OFFER_ARCHIVED: "Offre archivée", OFFER_UNARCHIVED: "Offre désarchivée", OFFER_DELETED: "Offre supprimée", OFFER_DUPLICATED: "Offre dupliquée",
       OFFER_DEADLINE_EXTENDED: "Date limite prolongée", OFFER_SUSPENDED: "Offre suspendue", OFFER_RESTORED: "Offre rétablie", OFFER_UNPUBLISHED: "Offre retirée de la vitrine",
-      OFFER_REPORTS_DISMISSED: "Signalements écartés", APPLICATION_REFUSED: "Candidature refusée", STAGE_CHANGE: "Étape de candidature modifiée",
+  APPLICATION_REFUSED: "Candidature refusée", STAGE_CHANGE: "Étape de candidature modifiée",
       INTERVIEW_CANCELLED: "Entretien annulé",
     },
     billing: {
@@ -1003,7 +1058,7 @@
     $("sup-filter").innerHTML = chips.map((x) => '<button type="button" class="rc-chip' + (sup.status === x[0] ? " is-on" : "") + '" data-st="' + x[0] + '">' + esc(x[1]) +
       (x[2] != null ? '<span class="adm-chip-count">' + num(x[2]) + "</span>" : "") + "</button>").join("");
   }
-  $("sup-filter").addEventListener("click", (e) => {
+  if ($("sup-filter")) $("sup-filter").addEventListener("click", (e) => {
     const b = e.target.closest("[data-st]");
     if (!b) return;
     sup.status = b.dataset.st;
@@ -1044,8 +1099,8 @@
       loadSupport();
     } catch (err) { fail("Support", err); }
   }
-  $("sup-refresh").addEventListener("click", () => loadSupport());
-  $("sup-body").addEventListener("click", (e) => {
+  if ($("sup-refresh")) $("sup-refresh").addEventListener("click", () => loadSupport());
+  if ($("sup-body")) $("sup-body").addEventListener("click", (e) => {
     const set = e.target.closest("[data-sup-set]");
     if (set) { setSupportStatus(set.dataset.supSet, set.dataset.to); return; }
     const read = e.target.closest("[data-sup-read]");
@@ -1067,45 +1122,88 @@
     });
   });
 
-  /* ------------------------------------------------------- offres hors HireLink */
+  /* -------------------------------------------------- validation du catalogue */
+  async function loadCatalogTerms() {
+    const body = $("catalog-terms-body");
+    body.innerHTML = '<tr><td colspan="4" class="adm-empty-cell">Chargement…</td></tr>';
+    try {
+      const rows = await HireLinkAPI.api("/admin/catalog-terms", { noDedupe: true });
+      body.innerHTML = rows.length ? rows.map((row) =>
+        "<tr><td>" + esc(row.kind) + "</td><td><strong>" + esc(row.label) + "</strong></td><td>" +
+        esc(App.fmtDateTime(row.submitted_at)) + '</td><td class="adm-row-actions">' +
+        '<button type="button" class="btn btn-soft btn-sm" data-catalog-review="' + row.id + '" data-decision="approve">Valider</button>' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-catalog-review="' + row.id + '" data-decision="reject">Refuser</button></td></tr>'
+      ).join("") : '<tr><td colspan="4" class="adm-empty-cell">Aucune valeur à valider.</td></tr>';
+    } catch (err) {
+      body.innerHTML = '<tr><td colspan="4"></td></tr>';
+      App.errorState(body.firstChild.firstChild, err.message, loadCatalogTerms);
+    }
+  }
+  if ($("catalog-terms-refresh")) $("catalog-terms-refresh").addEventListener("click", loadCatalogTerms);
+  if ($("catalog-terms-body")) $("catalog-terms-body").addEventListener("click", async (e) => {
+    const button = e.target.closest("[data-catalog-review]");
+    if (!button) return;
+    button.disabled = true;
+    try {
+      const result = await HireLinkAPI.api("/admin/catalog-terms/" + button.dataset.catalogReview, {
+        method: "PATCH",
+        body: { decision: button.dataset.decision },
+      });
+      App.toast(result.status === "APPROVED" ? "Valeur validée" : "Proposition refusée", "", "ok");
+      loadCatalogTerms();
+    } catch (err) {
+      button.disabled = false;
+      fail("Catalogue", err);
+    }
+  });
+
+  /* ----------------------------------------------- sources de recherche */
+  function isLiveSearchKind(kind) {
+    return kind === "web-search" || kind === "web-fallback";
+  }
   async function loadExternal() {
     const boxes = $("ext-boxes"), body = $("ext-body");
+    if (!boxes || !body) return;
     try {
       const s = await HireLinkAPI.api("/admin/external-offers/status", { noDedupe: true });
-      const imp = s.importCatalog || {}, web = s.webDirectSearch || {};
-      const box = (on, title, text, extra) => '<article class="adm-source ' + (on ? "is-on" : "is-off") + '"><div class="adm-source-head"><h2>' + esc(title) + "</h2>" +
-        '<span class="rc-pill ' + (on ? "rc-pill--ok" : "") + '">' + (on ? "Active" : "En pause") + "</span></div><p>" + esc(text) + "</p>" + extra + "</article>";
+      const web = s.webDirectSearch || {};
+      const sources = s.sources || [];
+      const liveSearchOn = !!web.enabled;
+      const importedOn = sources.filter((x) => x.enabled && !isLiveSearchKind(x.kind));
+      const importOn = importedOn.length > 0;
+      const chips = (names) => names.length
+        ? '<div class="adm-provider-list">' + names.map((n) => "<span>" + esc(n) + "</span>").join("") + "</div>"
+        : "";
+      const box = (on, title, text, extra) =>
+        '<article class="adm-source ' + (on ? "is-on" : "is-off") + '"><div class="adm-source-head"><h2>' + esc(title) + "</h2>" +
+        '<span class="rc-pill ' + (on ? "rc-pill--ok" : "") + '">' + (on ? "Disponible" : "Indisponible") + "</span></div><p>" + esc(text) + "</p>" + (extra || "") + "</article>";
       boxes.innerHTML =
-        box(!!imp.enabled, "Offres importées", imp.summary || "",
-          '<div class="adm-source-stats"><div><b>' + num(s.availableCount) + "</b><span>visibles par les candidats</span></div><div><b>" + num(s.hiddenCount) + "</b><span>masquées</span></div></div>") +
-        box(!!web.enabled, "Recherche web en direct", web.summary || "",
-          '<div class="adm-provider-list">' + (web.providers || []).map((p) => "<span>" + esc(p) + "</span>").join("") + "</div>");
-      const sources = (s.sources || []).filter((x) => x.kind !== "web-search" && x.kind !== "web-fallback");
-      body.innerHTML = sources.length ? sources.map((x) => {
-        const last = x.last && x.last.finishedAt ? App.fmtDateTime(x.last.finishedAt) : "Jamais";
-        return "<tr><td><strong>" + esc(x.label) + "</strong></td><td><span class=\"rc-pill " + (x.enabled ? "rc-pill--ok" : "") + "\">" + (x.enabled ? "Active" : "En pause") + "</span></td><td>" +
-          num(x.availableCount) + "</td><td>" + num(x.hiddenCount) + "</td><td>" + esc(last) + "</td></tr>";
-      }).join("") : '<tr><td colspan="5" class="adm-empty-cell">Aucune source d’import.</td></tr>';
-      $("ext-sync").disabled = !imp.enabled;
+        box(liveSearchOn, "Recherche instantanée",
+          liveSearchOn
+            ? "À chaque recherche, HireLink interroge des sites d’emploi publics. Les résultats ne sont pas stockés : le candidat postule sur le site d’origine."
+            : "La recherche instantanée est désactivée. Les candidats voient les offres HireLink et, le cas échéant, le catalogue importé.",
+          chips(web.providers || [])) +
+        box(importOn, "Offres importées",
+          importOn
+            ? "Catalogue synchronisé depuis les sources activées. Les annonces sont stockées puis proposées aux candidats."
+            : "Aucune source d’import n’est activée pour le moment.",
+          chips(importedOn.map((x) => x.label)));
+      const rows = sources.filter((x) => x.kind !== "web-fallback");
+      body.innerHTML = rows.length ? rows.map((x) => {
+        const role = SOURCE_ROLE[x.kind] || "Source externe";
+        const open = x.enabled || (liveSearchOn && isLiveSearchKind(x.kind));
+        return "<tr><td><strong>" + esc(x.label) + "</strong>" +
+          (x.homeUrl ? '<span class="rc-cell-sub">' + esc(x.homeUrl.replace(/^https?:\/\//, "")) + "</span>" : "") +
+          "</td><td>" + esc(role) + "</td><td><span class=\"rc-pill " + (open ? "rc-pill--ok" : "") + "\">" +
+          (open ? "Oui" : "Non") + "</span></td></tr>";
+      }).join("") : '<tr><td colspan="3" class="adm-empty-cell">Aucune source configurée.</td></tr>';
     } catch (err) {
       boxes.innerHTML = "";
-      body.innerHTML = '<tr><td colspan="5"></td></tr>';
+      body.innerHTML = '<tr><td colspan="3"></td></tr>';
       App.errorState(body.firstChild.firstChild, err.message, loadExternal);
     }
   }
-  $("ext-refresh").addEventListener("click", loadExternal);
-  $("ext-sync").addEventListener("click", async () => {
-    const ok = await Mascotte.confirm({ title: "Mettre à jour les offres importées ?", description: "HireLink interroge les sources actives. Les offres retirées à la source disparaissent, les nouvelles apparaissent.", confirmLabel: "Mettre à jour", cancelLabel: "Annuler" });
-    if (!ok) return;
-    const btn = $("ext-sync");
-    btn.disabled = true;
-    try {
-      await HireLinkAPI.api("/external-offers/sync", { method: "POST" });
-      App.toast("Mise à jour terminée", "Les offres importées sont à jour.", "ok");
-    } catch (err) { fail("Mise à jour", err); }
-    btn.disabled = false;
-    loadExternal();
-  });
+  if ($("ext-refresh")) $("ext-refresh").addEventListener("click", loadExternal);
 
   /* ------------------------------------------------------------------ données */
   const SOURCES = {
@@ -1116,14 +1214,589 @@
     users: [() => "/admin/users", (d) => { state.users = d || []; paintUserOrgs(); }],
     aiUsage: [() => "/admin/ai-usage", (d) => { state.aiUsage = d || {}; }],
     offers: [() => "/admin/offers", (d) => { state.offers = d || []; }],
-    reports: [() => "/admin/reports", (d) => { state.reports = d || { queue: [], handled: [] }; }],
+    charts: [() => "/admin/charts", (d) => { state.charts = d || {}; }],
   };
-  function paintAll() { paintDash(); paintOrgs(); paintUsers(); paintModeration(); paintOffers(); paintPlans(); paintAiUsage(); paintInvoices(); }
+  function paintAll() {
+    paintDash();
+    paintOrgs();
+    paintUsers();
+    paintOffers();
+    paintPlans();
+    paintAiUsage();
+    paintInvoices();
+    paintApps();
+    syncNavBadges();
+  }
   async function refresh(...names) {
     const list = names.length ? names : Object.keys(SOURCES);
-    await Promise.all(list.map(async (k) => SOURCES[k][1](await HireLinkAPI.api(SOURCES[k][0](), { noDedupe: true }))));
+    await Promise.all(list.map(async (k) => {
+      if (!SOURCES[k]) return;
+      SOURCES[k][1](await HireLinkAPI.api(SOURCES[k][0](), { noDedupe: true }));
+    }));
     paintAll();
   }
+
+  /* ------------------------------------------------ T10/T11 préparation */
+  const PREP_STATUS_FR = { PENDING: "En attente", CONFIRMED: "Confirmée", SCHEDULED: "Séance réservée", IN_PROGRESS: "En cours", COMPLETED: "Terminée", CANCELLED: "Annulée" };
+  const PREP_PAY_FR = { UNPAID: "Non payé", PAID: "Payé", FAILED: "Échec" };
+  function setPrepPane(pane) {
+    state.prepPane = ["reservations", "applications", "trainers", "earnings", "packs", "ratings"].indexOf(pane) >= 0 ? pane : "reservations";
+    const sw = $("prep-switch");
+    if (sw) sw.querySelectorAll("[data-pv]").forEach((b) => {
+      const on = b.dataset.pv === state.prepPane;
+      b.classList.toggle("is-on", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    document.querySelectorAll("#view-prep [data-prep]").forEach((p) => { p.hidden = p.dataset.prep !== state.prepPane; });
+  }
+  if ($("prep-switch")) $("prep-switch").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-pv]");
+    if (!b) return;
+    setPrepPane(b.dataset.pv);
+    loadPrep();
+  });
+  if ($("prep-res-filter")) $("prep-res-filter").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-f]");
+    if (!b) return;
+    state.prepResFilter = b.dataset.f || "";
+    $("prep-res-filter").querySelectorAll(".rc-chip").forEach((x) => x.classList.toggle("is-on", x === b));
+    loadPrepReservations();
+  });
+  async function loadPrep() {
+    if (state.prepPane === "packs") return loadPrepPacks();
+    if (state.prepPane === "trainers") return loadPrepTrainers();
+    if (state.prepPane === "applications") return loadPrepApplications();
+    if (state.prepPane === "earnings") return loadPrepEarnings();
+    if (state.prepPane === "ratings") return loadPrepRatings();
+    return loadPrepReservations();
+  }
+  async function loadPrepReservations() {
+    const body = $("prep-res-body");
+    if (!body) return;
+    body.innerHTML = '<tr><td colspan="7" class="adm-empty-cell">Chargement…</td></tr>';
+    try {
+      const q = state.prepResFilter ? ("?status=" + encodeURIComponent(state.prepResFilter)) : "";
+      const rows = await HireLinkAPI.api("/admin/prep/reservations" + q, { noDedupe: true });
+      state.trainers = state.trainers.length ? state.trainers : await HireLinkAPI.api("/admin/prep/trainers", { noDedupe: true });
+      if (!rows.length) {
+        body.innerHTML = '<tr><td colspan="7" class="adm-empty-cell">Aucune réservation.</td></tr>';
+        return;
+      }
+      body.innerHTML = rows.map((r) => {
+        // Seuls les experts habilités sur ce pack sont proposés.
+        const fit = (state.trainers || []).filter((t) => t.id === r.trainerId || (t.active && (t.packIds || []).indexOf(r.packId) >= 0));
+        const opts = ['<option value="">—</option>'].concat(fit.map((t) =>
+          '<option value="' + t.id + '"' + (r.trainerId === t.id ? " selected" : "") + '>' + esc(t.fullName) + "</option>")).join("");
+        const allowed = r.paymentStatus === "PAID"
+          ? ["PENDING", "CONFIRMED"].concat(["SCHEDULED", "IN_PROGRESS"].indexOf(r.status) >= 0 ? [r.status] : [], ["COMPLETED", "CANCELLED"])
+          : ["PENDING", "CONFIRMED", "CANCELLED"].concat(
+              ["IN_PROGRESS", "COMPLETED"].indexOf(r.status) >= 0 ? [r.status] : []);
+        const statuses = allowed.map((s) =>
+          '<option value="' + s + '"' + (r.status === s ? " selected" : "") + ">" + esc(PREP_STATUS_FR[s]) + "</option>").join("");
+        return "<tr><td><strong>" + esc(r.candidateName) + '</strong><div class="rc-cell-sub">' + esc(r.candidateEmail) + "</div></td>" +
+          "<td>" + esc(r.packLabel) + '</td><td><select data-prep-status="' + r.id + '">' + statuses + "</select></td>" +
+          "<td>" + esc(PREP_PAY_FR[r.paymentStatus] || r.paymentStatus) + "</td>" +
+          '<td><select data-prep-assign="' + r.id + '" data-current="' + (r.trainerId || "") + '" data-status="' + r.status + '">' + opts + "</select>" +
+          (r.trainerId ? '<div class="rc-cell-sub">' + (r.trainerAccepted ? "Acceptée par l’expert" : "En attente de l’expert") + (r.scheduledAt ? " · " + esc(when(r.scheduledAt)) : "") + "</div>" : "") + "</td>" +
+          "<td>" + esc(mad(r.amountTtc)) + '</td><td class="adm-row-actions">' +
+          '<button type="button" class="btn btn-soft btn-sm" data-prep-save="' + r.id + '">Enregistrer</button>' +
+          (r.trainerId ? '<button type="button" class="btn btn-ghost btn-sm" data-prep-thread="' + r.id + '">Messages</button>' : "") + "</td></tr>";
+      }).join("");
+    } catch (err) {
+      body.innerHTML = '<tr><td colspan="7" class="adm-empty-cell">' + esc(err.message || "Erreur") + "</td></tr>";
+    }
+  }
+  const sharePct = (p) => (p && p.expertSharePct != null ? Number(p.expertSharePct) : 85);
+  const VERIFY_FR = { PENDING: "À vérifier", APPROVED: "Vérifié", REJECTED: "Refusé" };
+  const shareField = (p) => "<div class='rc-field'><label for='prep-pack-share'>Part expert (%)</label><input id='prep-pack-share' type='number' min='0' max='100' step='1' value='" + sharePct(p) + "' /></div>";
+  function readShare() {
+    const v = Number($("prep-pack-share").value);
+    return Number.isInteger(v) && v >= 0 && v <= 100 ? v : null;
+  }
+  async function loadPrepPacks() {
+    const body = $("prep-packs-body");
+    if (!body) return;
+    try {
+      state.packs = await HireLinkAPI.api("/admin/prep/packs", { noDedupe: true });
+      body.innerHTML = state.packs.length ? state.packs.map((p) =>
+        "<tr><td>" + esc(p.code) + "</td><td>" + esc(p.label) + "</td><td>" + esc(mad(p.priceTtcMad)) + "</td>" +
+        "<td>" + esc(String(sharePct(p))) + ' %<div class="rc-cell-sub">HireLink ' + esc(String(100 - sharePct(p))) + " %</div></td>" +
+        "<td>" + (p.active ? "Oui" : "Non") + '</td><td class="adm-row-actions">' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-prep-pack-edit="' + p.id + '">Modifier</button></td></tr>'
+      ).join("") : '<tr><td colspan="6" class="adm-empty-cell">Aucun pack.</td></tr>';
+    } catch (err) { body.innerHTML = '<tr><td colspan="6" class="adm-empty-cell">' + esc(err.message) + "</td></tr>"; }
+  }
+  async function loadPrepTrainers() {
+    const body = $("prep-trainers-body");
+    if (!body) return;
+    try {
+      const [trainers, packs] = await Promise.all([
+        HireLinkAPI.api("/admin/prep/trainers", { noDedupe: true }),
+        state.packs.length ? state.packs : HireLinkAPI.api("/admin/prep/packs", { noDedupe: true }),
+      ]);
+      state.trainers = trainers;
+      state.packs = packs;
+      const packLabel = (id) => ((state.packs || []).find((p) => p.id === id) || {}).label || ("#" + id);
+      body.innerHTML = state.trainers.length ? state.trainers.map((t) =>
+        "<tr><td><strong>" + esc(t.fullName) + '</strong><div class="rc-cell-sub">' + esc(t.email || t.userEmail || "—") + (t.phone ? " · " + esc(t.phone) : "") + "</div>" +
+          (t.ratingCount ? '<div class="rc-cell-sub">★ ' + esc(Number(t.ratingAverage).toLocaleString("fr-FR", { maximumFractionDigits: 1 })) + " / 5 · " + esc(String(t.ratingCount)) + " avis</div>" : "") + "</td>" +
+        "<td>" + esc(VERIFY_FR[t.verificationStatus] || "Vérifié") + (t.verificationNote ? '<div class="rc-cell-sub">' + esc(t.verificationNote) + "</div>" : "") + "</td>" +
+        "<td>" + esc((t.domains || []).join(", ") || "—") + "</td>" +
+        "<td>" + esc((t.packIds || []).map(packLabel).join(", ") || "—") + "</td>" +
+        "<td>" + (t.published ? "Publié" : "Non publié") + "</td>" +
+        "<td>" + (t.userId ? "Lié" : "Sans compte") + "</td>" +
+        "<td>" + (t.active ? "Oui" : "Non") + '</td><td class="adm-row-actions">' +
+        (t.verificationStatus === "PENDING" || t.verificationStatus === "REJECTED"
+          ? '<button type="button" class="btn btn-primary btn-sm" data-prep-trainer-verify="' + t.id + '">Vérifier</button>' : "") +
+        (t.verificationStatus === "PENDING"
+          ? '<button type="button" class="btn btn-ghost btn-sm" data-prep-trainer-refuse="' + t.id + '">Refuser</button>' : "") +
+        '<button type="button" class="btn btn-ghost btn-sm" data-prep-trainer-packs="' + t.id + '">Packs</button>' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-prep-trainer-invite="' + t.id + '">Lien d’accès</button>' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-prep-trainer-edit="' + t.id + '">Modifier</button></td></tr>'
+      ).join("") : '<tr><td colspan="8" class="adm-empty-cell">Aucun expert.</td></tr>';
+    } catch (err) { body.innerHTML = '<tr><td colspan="8" class="adm-empty-cell">' + esc(err.message) + "</td></tr>"; }
+  }
+
+  /* Candidatures experts, liens d'accès et gains */
+  const EXPERT_DOMAINS = { CV: "CV optimisé ATS", ENTRETIEN: "Préparation aux entretiens", COMPLET: "Accompagnement premier emploi" };
+  const EXPERT_DELIVERY = { VISIO: "Visio", TELEPHONE: "Téléphone", EMAIL: "E-mail", PRESENTIEL: "Présentiel" };
+  const APP_STATUS_FR = { PENDING: "À étudier", APPROVED: "Validée", REJECTED: "Refusée" };
+  const when = (iso) => (iso ? new Date(iso).toLocaleString("fr-FR", { timeZone: "Africa/Casablanca", dateStyle: "medium", timeStyle: "short" }) : "—");
+  const checksHtml = (name, catalog, chosen) => "<div class='adm-checks'>" + Object.keys(catalog).map((c) =>
+    "<label><input type='checkbox' name='" + name + "' value='" + c + "'" + ((chosen || []).indexOf(c) >= 0 ? " checked" : "") + " /> " + esc(catalog[c]) + "</label>").join("") + "</div>";
+  const picked = (name) => Array.prototype.map.call(document.querySelectorAll("input[name='" + name + "']:checked"), (i) => i.value);
+  state.prepAppFilter = "PENDING";
+  state.prepEarnFilter = "DUE";
+  state.applications = [];
+  state.earnings = [];
+
+  async function loadPrepApplications() {
+    const body = $("prep-app-body");
+    if (!body) return;
+    body.innerHTML = '<tr><td colspan="7" class="adm-empty-cell">Chargement…</td></tr>';
+    try {
+      const q = state.prepAppFilter ? "?status=" + encodeURIComponent(state.prepAppFilter) : "";
+      state.applications = await HireLinkAPI.api("/admin/prep/expert-applications" + q, { noDedupe: true });
+      body.innerHTML = state.applications.length ? state.applications.map((a) =>
+        "<tr><td><strong>" + esc(a.fullName) + '</strong><div class="rc-cell-sub">' + esc(a.email) + (a.phone ? " · " + esc(a.phone) : "") + "</div>" +
+          (a.profileUrl ? '<div class="rc-cell-sub"><a href="' + esc(a.profileUrl) + '" target="_blank" rel="noopener noreferrer">Profil</a></div>' : "") +
+          '<div class="rc-cell-sub">Reçue le ' + esc(when(a.createdAt)) + "</div></td>" +
+        "<td>" + esc((a.domains || []).join(", ")) + "</td>" +
+        "<td>" + esc((a.deliveryMethods || []).join(", ")) + "</td>" +
+        '<td><div class="adm-clip" title="' + esc(a.bio || "") + '">' + esc(a.bio || "") + "</div></td>" +
+        '<td><button type="button" class="btn btn-ghost btn-sm" data-app-proof="' + a.id + '">' + esc(a.proofName || "Justificatif") + "</button></td>" +
+        "<td>" + esc(APP_STATUS_FR[a.status] || a.status) + (a.adminNote ? '<div class="rc-cell-sub">' + esc(a.adminNote) + "</div>" : "") + "</td>" +
+        '<td class="adm-row-actions">' + (a.status === "PENDING"
+          ? '<button type="button" class="btn btn-primary btn-sm" data-app-approve="' + a.id + '">Valider</button><button type="button" class="btn btn-ghost btn-sm" data-app-reject="' + a.id + '">Refuser</button>'
+          : "—") + "</td></tr>"
+      ).join("") : '<tr><td colspan="7" class="adm-empty-cell">Aucune candidature dans ce filtre.</td></tr>';
+    } catch (err) { body.innerHTML = '<tr><td colspan="7" class="adm-empty-cell">' + esc(err.message) + "</td></tr>"; }
+  }
+
+  function waNumber(phone) {
+    let d = String(phone || "").replace(/\D/g, "");
+    if (d.indexOf("00") === 0) d = d.slice(2);
+    if (d.length === 10 && d[0] === "0") d = "212" + d.slice(1);
+    return d;
+  }
+
+  async function showInvite(name, invite) {
+    const text = "Bonjour " + name + ", votre espace expert HireLink est prêt. Ouvrez ce lien personnel, valable 7 jours et utilisable une seule fois : " + invite.link;
+    const mail = "mailto:" + encodeURIComponent(invite.email || "") + "?subject=" + encodeURIComponent("Votre espace expert HireLink") + "&body=" + encodeURIComponent(text);
+    const wa = "https://wa.me/" + waNumber(invite.phone) + "?text=" + encodeURIComponent(text);
+    const copy = (e) => {
+      if (!e.target.closest("[data-copy-invite]")) return;
+      const input = $("prep-invite-link");
+      (navigator.clipboard ? navigator.clipboard.writeText(invite.link) : Promise.reject())
+        .then(() => App.toast("Lien copié", "Envoyez-le à l’expert par e-mail ou WhatsApp.", "ok"))
+        .catch(() => { input.select(); App.toast("Copie", "Sélectionnez le lien puis copiez-le.", "warn"); });
+    };
+    document.addEventListener("click", copy);
+    await HireLink.openModal({
+      title: "Lien d’accès de " + name,
+      description: "Lien personnel, valable jusqu’au " + when(invite.expiresAt) + ", utilisable une seule fois. Il n’est plus affiché ensuite : un nouveau lien remplace l’ancien.",
+      confirmLabel: "Fermer",
+      bodyHtml: "<div class='rc-form'><div class='rc-field is-full'><label for='prep-invite-link'>Lien</label><input id='prep-invite-link' readonly value='" + esc(invite.link) + "' /></div>" +
+        "<div class='adm-row-actions'><button type='button' class='btn btn-primary btn-sm' data-copy-invite='1'>Copier le lien</button>" +
+        "<a class='btn btn-soft btn-sm' href='" + esc(mail) + "'>Préparer un e-mail</a>" +
+        "<a class='btn btn-soft btn-sm' href='" + esc(wa) + "' target='_blank' rel='noopener noreferrer'>Préparer un message WhatsApp</a></div></div>",
+    });
+    document.removeEventListener("click", copy);
+  }
+
+  if ($("prep-app-filter")) $("prep-app-filter").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-f]");
+    if (!b) return;
+    state.prepAppFilter = b.dataset.f || "";
+    $("prep-app-filter").querySelectorAll(".rc-chip").forEach((x) => x.classList.toggle("is-on", x === b));
+    loadPrepApplications();
+  });
+  if ($("prep-app-body")) $("prep-app-body").addEventListener("click", async (e) => {
+    const proof = e.target.closest("[data-app-proof]");
+    if (proof) {
+      HireLinkAPI.openFile("/admin/prep/expert-applications/" + proof.getAttribute("data-app-proof") + "/proof").catch((err) => fail("Justificatif", err));
+      return;
+    }
+    const ap = e.target.closest("[data-app-approve]");
+    const rj = e.target.closest("[data-app-reject]");
+    if (!ap && !rj) return;
+    const id = Number((ap || rj).getAttribute(ap ? "data-app-approve" : "data-app-reject"));
+    const a = state.applications.find((x) => x.id === id) || {};
+    const ok = await HireLink.openModal({
+      title: ap ? "Valider " + (a.fullName || "la candidature") : "Refuser " + (a.fullName || "la candidature"),
+      description: ap
+        ? "Crée le compte expert, publie son profil sur les packs de ses domaines et génère un lien d’accès à lui transmettre."
+        : "La candidature est classée. Aucun message n’est envoyé automatiquement.",
+      confirmLabel: ap ? "Valider" : "Refuser",
+      bodyHtml: "<div class='rc-form'><div class='rc-field is-full'><label for='prep-app-note'>Note interne (facultative)</label><textarea id='prep-app-note' rows='2' maxlength='500'></textarea></div></div>",
+    });
+    if (!ok) return;
+    const note = ($("prep-app-note").value || "").trim();
+    try {
+      const res = await HireLinkAPI.api("/admin/prep/expert-applications/" + id + (ap ? "/approve" : "/reject"), { method: "POST", body: { note } });
+      loadPrepApplications();
+      state.trainers = [];
+      if (ap && res && res.invite) await showInvite(a.fullName || "l’expert", res.invite);
+      else App.toast("Candidature refusée", a.fullName || "", "ok");
+    } catch (err) { fail("Candidature", err); }
+  });
+
+  async function loadPrepEarnings() {
+    const body = $("prep-earn-body");
+    if (!body) return;
+    body.innerHTML = '<tr><td colspan="7" class="adm-empty-cell">Chargement…</td></tr>';
+    try {
+      state.earnings = await HireLinkAPI.api("/admin/prep/earnings", { noDedupe: true });
+      const rows = state.earnings.filter((g) => !state.prepEarnFilter || g.status === state.prepEarnFilter);
+      const due = state.earnings.filter((g) => g.status === "DUE").reduce((s, g) => s + Number(g.expertAmount || 0), 0);
+      $("prep-earn-total").textContent = "Total à verser aux experts : " + money(due);
+      body.innerHTML = rows.length ? rows.map((g) =>
+        "<tr><td><strong>" + esc(g.trainerName || "—") + "</strong></td>" +
+        "<td>" + esc(g.packLabel || "—") + '<div class="rc-cell-sub">' + esc(g.candidateName || "") + " · " + esc(when(g.sessionAt || g.createdAt)) + "</div></td>" +
+        "<td>" + esc(money(g.grossAmount)) + "</td><td><strong>" + esc(money(g.expertAmount)) + "</strong></td><td>" + esc(money(g.platformAmount)) + "</td>" +
+        "<td>" + (g.status === "PAID" ? "Versé" : "À verser") + (g.status === "PAID" ? '<div class="rc-cell-sub">' + esc(when(g.paidAt)) + (g.payoutRef ? " · " + esc(g.payoutRef) : "") + "</div>" : "") + "</td>" +
+        '<td class="adm-row-actions">' + (g.status === "DUE" ? '<button type="button" class="btn btn-soft btn-sm" data-earn-paid="' + g.id + '">Marquer versé</button>' : "—") + "</td></tr>"
+      ).join("") : '<tr><td colspan="7" class="adm-empty-cell">Aucun gain dans ce filtre.</td></tr>';
+    } catch (err) { body.innerHTML = '<tr><td colspan="7" class="adm-empty-cell">' + esc(err.message) + "</td></tr>"; }
+  }
+  if ($("prep-earn-filter")) $("prep-earn-filter").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-f]");
+    if (!b) return;
+    state.prepEarnFilter = b.dataset.f || "";
+    $("prep-earn-filter").querySelectorAll(".rc-chip").forEach((x) => x.classList.toggle("is-on", x === b));
+    loadPrepEarnings();
+  });
+  if ($("prep-earn-body")) $("prep-earn-body").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-earn-paid]");
+    if (!b) return;
+    const g = state.earnings.find((x) => x.id === Number(b.getAttribute("data-earn-paid"))) || {};
+    const ok = await HireLink.openModal({
+      title: "Marquer comme versé",
+      description: money(g.expertAmount) + " pour " + (g.trainerName || "l’expert") + ". L’expert est prévenu par notification.",
+      confirmLabel: "Marquer versé",
+      bodyHtml: "<div class='rc-form'><div class='rc-field is-full'><label for='prep-earn-ref'>Référence du virement (facultative)</label><input id='prep-earn-ref' maxlength='120' /></div></div>",
+    });
+    if (!ok) return;
+    try {
+      await HireLinkAPI.api("/admin/prep/earnings/" + g.id + "/paid", { method: "POST", body: { reference: ($("prep-earn-ref").value || "").trim() } });
+      App.toast("Gain versé", g.trainerName || "", "ok");
+      loadPrepEarnings();
+    } catch (err) { fail("Gain", err); }
+  });
+  if ($("prep-res-body")) $("prep-res-body").addEventListener("click", async (e) => {
+    const th = e.target.closest("[data-prep-thread]");
+    if (th) {
+      try {
+        const t = await HireLinkAPI.api("/admin/prep/reservations/" + th.getAttribute("data-prep-thread") + "/messages", { noDedupe: true });
+        const who = { CANDIDAT: t.candidateName || "Candidat", FORMATEUR: t.expertName || "Expert" };
+        const items = (t.items || []).map((m) =>
+          "<li><strong>" + esc(who[m.senderRole] || m.senderRole) + "</strong> <span class='rc-cell-sub'>" + esc(when(m.createdAt)) + "</span>" +
+          "<p style='margin:.2rem 0 0;white-space:pre-wrap'>" + esc(m.body) + "</p></li>").join("");
+        await HireLink.openModal({
+          title: "Messages · " + (t.packLabel || ""),
+          description: "Lecture seule, réservée à la modération. Chaque consultation est inscrite au journal.",
+          confirmLabel: "Fermer",
+          large: true,
+          bodyHtml: items ? "<ul style='list-style:none;margin:0;padding:0;display:grid;gap:.75rem;max-height:60vh;overflow:auto'>" + items + "</ul>"
+            : "<p class='rc-cell-sub'>Aucun message dans ce fil.</p>",
+        });
+      } catch (err) { fail("Messages", err); }
+      return;
+    }
+    const b = e.target.closest("[data-prep-save]");
+    if (!b) return;
+    const id = b.getAttribute("data-prep-save");
+    const row = b.closest("tr");
+    const st = row.querySelector("[data-prep-status]").value;
+    const tid = row.querySelector("[data-prep-assign]").value;
+    try {
+      const sel = row.querySelector("[data-prep-assign]");
+      if (st !== sel.getAttribute("data-status")) await HireLinkAPI.api("/admin/prep/reservations/" + id + "/status", { method: "PATCH", body: { status: st } });
+      if (tid && tid !== sel.getAttribute("data-current")) await HireLinkAPI.api("/admin/prep/reservations/" + id + "/assign", { method: "POST", body: { trainerId: Number(tid) } });
+      App.toast("Réservation mise à jour", "Statut et affectation enregistrés.", "ok");
+      loadPrepReservations();
+    } catch (err) { fail("Réservation", err); }
+  });
+  if ($("prep-pack-new")) $("prep-pack-new").addEventListener("click", async () => {
+    const ok = await HireLink.openModal({
+      title: "Nouveau pack",
+      description: "Prestation ponctuelle, distincte des abonnements HireLink. Tarif configurable.",
+      confirmLabel: "Créer",
+      bodyHtml: "<div class='rc-form'>" +
+        "<div class='rc-field'><label for='prep-pack-code'>Code</label><input id='prep-pack-code' maxlength='32' placeholder='CV' required /></div>" +
+        "<div class='rc-field is-full'><label for='prep-pack-label'>Libellé</label><input id='prep-pack-label' maxlength='120' placeholder='Pack CV' required /></div>" +
+        "<div class='rc-field'><label for='prep-pack-price'>Tarif TTC (MAD)</label><input id='prep-pack-price' type='number' min='0' max='100000' value='299' required /></div>" +
+        shareField(null) +
+        "<div class='rc-field is-full'><label for='prep-pack-desc'>Description</label><textarea id='prep-pack-desc' rows='2' maxlength='2000'></textarea></div>" +
+        "<div class='rc-field is-full'><label for='prep-pack-sum'>Contenu</label><textarea id='prep-pack-sum' rows='2' maxlength='2000' placeholder='Ce que comprend le pack'></textarea></div></div>"
+    });
+    if (!ok) return;
+    const code = ($("prep-pack-code").value || "").trim();
+    const label = ($("prep-pack-label").value || "").trim();
+    const price = Number($("prep-pack-price").value);
+    const description = ($("prep-pack-desc").value || "").trim() || label;
+    const contentSummary = ($("prep-pack-sum").value || "").trim() || "Configurable";
+    const expertSharePct = readShare();
+    if (!code || !label) return App.toast("Pack", "Code et libellé requis.", "danger");
+    if (!Number.isFinite(price) || price < 0) return App.toast("Tarif invalide", "", "danger");
+    if (expertSharePct == null) return App.toast("Part expert", "Indiquez un pourcentage entier entre 0 et 100.", "danger");
+    try {
+      await HireLinkAPI.api("/admin/prep/packs", { method: "POST", body: { code, label, priceTtcMad: price, expertSharePct, sortOrder: 50, description, contentSummary } });
+      App.toast("Pack créé", label, "ok");
+      loadPrepPacks();
+    } catch (err) { fail("Pack", err); }
+  });
+  if ($("prep-packs-body")) $("prep-packs-body").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-prep-pack-edit]");
+    if (!b) return;
+    const id = Number(b.getAttribute("data-prep-pack-edit"));
+    const p = (state.packs || []).find((x) => x.id === id);
+    if (!p) return;
+    const ok = await HireLink.openModal({
+      title: "Modifier le pack",
+      description: esc(p.code) + " — prestation ponctuelle (hors abonnement).",
+      confirmLabel: "Enregistrer",
+      bodyHtml: "<div class='rc-form'>" +
+        "<div class='rc-field is-full'><label for='prep-pack-label'>Libellé</label><input id='prep-pack-label' maxlength='120' value='" + esc(p.label) + "' /></div>" +
+        "<div class='rc-field'><label for='prep-pack-price'>Tarif TTC (MAD)</label><input id='prep-pack-price' type='number' min='0' max='100000' value='" + Number(p.priceTtcMad || 0) + "' /></div>" +
+        shareField(p) +
+        "<div class='rc-field is-full'><label for='prep-pack-desc'>Description</label><textarea id='prep-pack-desc' rows='2' maxlength='2000'>" + esc(p.description || "") + "</textarea></div>" +
+        "<div class='rc-field is-full'><label for='prep-pack-sum'>Contenu</label><textarea id='prep-pack-sum' rows='2' maxlength='2000'>" + esc(p.contentSummary || "") + "</textarea></div>" +
+        "<div class='rc-field'><label for='prep-pack-active'>Actif</label><select id='prep-pack-active'><option value='true'" + (p.active ? " selected" : "") + ">Oui</option><option value='false'" + (!p.active ? " selected" : "") + ">Non</option></select></div></div>"
+    });
+    if (!ok) return;
+    const label = ($("prep-pack-label").value || "").trim();
+    const price = Number($("prep-pack-price").value);
+    const active = $("prep-pack-active").value === "true";
+    const expertSharePct = readShare();
+    if (!label) return App.toast("Pack", "Libellé requis.", "danger");
+    if (!Number.isFinite(price) || price < 0) return App.toast("Tarif invalide", "", "danger");
+    if (expertSharePct == null) return App.toast("Part expert", "Indiquez un pourcentage entier entre 0 et 100.", "danger");
+    try {
+      await HireLinkAPI.api("/admin/prep/packs/" + id, { method: "PATCH", body: {
+        label, priceTtcMad: price, active, expertSharePct,
+        description: ($("prep-pack-desc").value || "").trim(),
+        contentSummary: ($("prep-pack-sum").value || "").trim()
+      } });
+      App.toast("Pack modifié", label, "ok");
+      loadPrepPacks();
+    } catch (err) { fail("Pack", err); }
+  });
+  function trainerForm(t) {
+    t = t || {};
+    const st = t.status || "ACTIVE";
+    const v = (x) => esc(x || "");
+    return "<div class='rc-form'>" +
+      "<div class='rc-field is-full'><label for='prep-tr-name'>Nom</label><input id='prep-tr-name' maxlength='120' value='" + v(t.fullName) + "' required /></div>" +
+      "<div class='rc-field'><label for='prep-tr-mail'>E-mail de contact</label><input id='prep-tr-mail' type='email' maxlength='180' value='" + v(t.email) + "' placeholder='expert@exemple.ma' /></div>" +
+      "<div class='rc-field'><label for='prep-tr-phone'>Téléphone ou WhatsApp</label><input id='prep-tr-phone' maxlength='40' value='" + v(t.phone) + "' /></div>" +
+      "<div class='rc-field is-full'><label for='prep-tr-email'>E-mail du compte expert</label><input id='prep-tr-email' type='email' maxlength='180' value='" + v(t.userEmail) + "' placeholder='Compte existant de rôle expert, facultatif' /></div>" +
+      "<div class='rc-field is-full'><label>Domaines</label>" + checksHtml("prep-tr-dom", EXPERT_DOMAINS, t.domainCodes) + "</div>" +
+      "<div class='rc-field is-full'><label>Accompagnement</label>" + checksHtml("prep-tr-del", EXPERT_DELIVERY, t.deliveryCodes) + "</div>" +
+      "<div class='rc-field is-full'><label for='prep-tr-bio'>Présentation</label><textarea id='prep-tr-bio' rows='3' maxlength='1500'>" + v(t.bio) + "</textarea></div>" +
+      "<div class='rc-field is-full'><label for='prep-tr-avail'>Note de disponibilité</label><input id='prep-tr-avail' maxlength='500' value='" + v(t.availabilityNote) + "' placeholder='Soirs et week-ends' /></div>" +
+      "<div class='rc-field'><label for='prep-tr-status'>Statut</label><select id='prep-tr-status'>" +
+      ["ACTIVE", "BUSY", "INACTIVE"].map((s) => "<option value='" + s + "'" + (st === s ? " selected" : "") + ">" + ({ ACTIVE: "Actif", BUSY: "Occupé", INACTIVE: "Inactif" })[s] + "</option>").join("") +
+      "</select></div>" +
+      "<div class='rc-field'><label for='prep-tr-pub'>Profil publié</label><select id='prep-tr-pub'><option value='true'" + (t.published ? " selected" : "") + ">Oui</option><option value='false'" + (!t.published ? " selected" : "") + ">Non</option></select></div>" +
+      "<div class='rc-field'><label for='prep-tr-active'>Actif</label><select id='prep-tr-active'><option value='true'" + (t.active !== false ? " selected" : "") + ">Oui</option><option value='false'" + (t.active === false ? " selected" : "") + ">Non</option></select></div></div>";
+  }
+
+  function trainerBody() {
+    return {
+      fullName: ($("prep-tr-name").value || "").trim(),
+      email: ($("prep-tr-mail").value || "").trim(),
+      phone: ($("prep-tr-phone").value || "").trim(),
+      userEmail: ($("prep-tr-email").value || "").trim(),
+      domains: picked("prep-tr-dom"),
+      deliveryMethods: picked("prep-tr-del"),
+      bio: ($("prep-tr-bio").value || "").trim(),
+      availabilityNote: ($("prep-tr-avail").value || "").trim(),
+      status: $("prep-tr-status").value || "ACTIVE",
+      published: $("prep-tr-pub").value === "true",
+      active: $("prep-tr-active").value === "true",
+    };
+  }
+
+  if ($("prep-trainer-notify")) $("prep-trainer-notify").addEventListener("click", async () => {
+    if (!state.trainers.length) state.trainers = await HireLinkAPI.api("/admin/prep/trainers", { noDedupe: true }).catch(() => []);
+    const opts = "<option value=''>Tous les experts avec un compte</option>" + (state.trainers || []).filter((t) => t.userId)
+      .map((t) => "<option value='" + t.id + "'>" + esc(t.fullName) + "</option>").join("");
+    const ok = await HireLink.openModal({
+      title: "Message aux experts",
+      description: "Envoyé dans les notifications de l’espace expert.",
+      confirmLabel: "Envoyer",
+      bodyHtml: "<div class='rc-form'>" +
+        "<div class='rc-field is-full'><label for='prep-notify-to'>Destinataire</label><select id='prep-notify-to'>" + opts + "</select></div>" +
+        "<div class='rc-field is-full'><label for='prep-notify-title'>Titre</label><input id='prep-notify-title' maxlength='120' /></div>" +
+        "<div class='rc-field is-full'><label for='prep-notify-body'>Message</label><textarea id='prep-notify-body' rows='4' maxlength='1000'></textarea></div></div>",
+    });
+    if (!ok) return;
+    const to = $("prep-notify-to").value;
+    const title = ($("prep-notify-title").value || "").trim();
+    const body = ($("prep-notify-body").value || "").trim();
+    if (title.length < 2 || !body) return App.toast("Message", "Titre et message requis.", "warn");
+    try {
+      const r = await HireLinkAPI.api("/admin/prep/notify", { method: "POST", body: { trainerId: to ? Number(to) : null, title, body } });
+      App.toast("Message envoyé", (r.sent || 0) + " expert(s) prévenu(s).", "ok");
+    } catch (err) { fail("Message", err); }
+  });
+  async function loadPrepRatings() {
+    const body = $("prep-ratings-body");
+    if (!body) return;
+    body.innerHTML = '<tr><td colspan="7" class="adm-empty-cell">Chargement…</td></tr>';
+    try {
+      const rows = await HireLinkAPI.api("/admin/prep/ratings", { noDedupe: true });
+      body.innerHTML = rows.length ? rows.map((r) =>
+        "<tr><td>" + esc(r.trainerName || "—") + "</td><td>" + esc(r.candidateName || "—") + "</td><td>" + esc(r.packLabel || "—") + "</td>" +
+        "<td>" + esc(String(r.stars)) + " / 5</td>" +
+        '<td><div class="adm-clip" title="' + esc(r.comment || "") + '">' + esc(r.comment || "—") + "</div></td>" +
+        "<td>" + esc(when(r.createdAt)) + (r.hidden ? '<div class="rc-cell-sub">Masqué</div>' : "") + "</td>" +
+        '<td class="adm-row-actions"><button type="button" class="btn btn-ghost btn-sm" data-prep-rating="' + r.id + '" data-hidden="' + (r.hidden ? "1" : "0") + '">' +
+        (r.hidden ? "Afficher" : "Masquer") + "</button></td></tr>").join("")
+        : '<tr><td colspan="7" class="adm-empty-cell">Aucun avis pour le moment.</td></tr>';
+    } catch (err) { body.innerHTML = '<tr><td colspan="7" class="adm-empty-cell">' + esc(err.message) + "</td></tr>"; }
+  }
+  if ($("prep-ratings-body")) $("prep-ratings-body").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-prep-rating]");
+    if (!b) return;
+    try {
+      await HireLinkAPI.api("/admin/prep/ratings/" + b.getAttribute("data-prep-rating"), { method: "PATCH", body: { hidden: b.getAttribute("data-hidden") !== "1" } });
+      loadPrepRatings();
+    } catch (err) { fail("Avis", err); }
+  });
+  if ($("prep-trainer-new")) $("prep-trainer-new").addEventListener("click", async () => {
+    const ok = await HireLink.openModal({
+      title: "Nouvel expert",
+      description: "Les experts créent normalement leur compte eux-mêmes, puis vous vérifiez leur profil. Ici : fiche créée par l’équipe, packs et lien d’accès ensuite.",
+      confirmLabel: "Créer",
+      large: true,
+      bodyHtml: trainerForm(null),
+    });
+    if (!ok) return;
+    const body = trainerBody();
+    if (!body.fullName) return App.toast("Expert", "Nom requis.", "danger");
+    if (!body.domains.length) return App.toast("Expert", "Choisissez au moins un domaine.", "danger");
+    if (!body.deliveryMethods.length) return App.toast("Expert", "Choisissez au moins une façon d’accompagner.", "danger");
+    try {
+      await HireLinkAPI.api("/admin/prep/trainers", { method: "POST", body });
+      App.toast("Expert créé", body.fullName, "ok");
+      loadPrepTrainers();
+    } catch (err) { fail("Expert", err); }
+  });
+  if ($("prep-trainers-body")) $("prep-trainers-body").addEventListener("click", async (e) => {
+    const ver = e.target.closest("[data-prep-trainer-verify]") || e.target.closest("[data-prep-trainer-refuse]");
+    if (ver) {
+      const approve = ver.hasAttribute("data-prep-trainer-verify");
+      const vid = Number(ver.getAttribute(approve ? "data-prep-trainer-verify" : "data-prep-trainer-refuse"));
+      const vt = (state.trainers || []).find((x) => x.id === vid);
+      if (!vt) return;
+      const ok = await HireLink.openModal({
+        title: (approve ? "Valider le profil de " : "Refuser le profil de ") + vt.fullName,
+        description: approve
+          ? "Le profil devient visible des candidats et l’expert peut recevoir des demandes. Il est prévenu dans ses notifications."
+          : "Le profil reste invisible. L’expert voit votre message dans son espace.",
+        confirmLabel: approve ? "Valider" : "Refuser",
+        danger: !approve,
+        bodyHtml: "<div class='rc-form'>" +
+          (vt.bio ? "<div class='rc-field is-full'><label>Présentation</label><p class='rc-cell-sub'>" + esc(vt.bio) + "</p></div>" : "") +
+          (vt.profileUrl ? "<div class='rc-field is-full'><label>Lien de profil</label><a href='" + esc(vt.profileUrl) + "' target='_blank' rel='noopener noreferrer'>" + esc(vt.profileUrl) + "</a></div>" : "") +
+          "<div class='rc-field is-full'><label for='prep-verify-note'>" + (approve ? "Note interne (facultatif)" : "Message à l’expert") + "</label>" +
+          "<textarea id='prep-verify-note' rows='3' maxlength='500'></textarea></div></div>",
+      });
+      if (!ok) return;
+      const note = ($("prep-verify-note").value || "").trim();
+      if (!approve && !note) return App.toast("Refus", "Expliquez brièvement la raison à l’expert.", "warn");
+      try {
+        await HireLinkAPI.api("/admin/prep/trainers/" + vid + "/verify", { method: "POST", body: { approve, note } });
+        App.toast(approve ? "Profil validé" : "Profil refusé", vt.fullName, "ok");
+        state.trainers = [];
+        loadPrepTrainers();
+      } catch (err) { fail("Vérification", err); }
+      return;
+    }
+    const inv = e.target.closest("[data-prep-trainer-invite]");
+    const pk = e.target.closest("[data-prep-trainer-packs]");
+    const ed = e.target.closest("[data-prep-trainer-edit]");
+    const b = inv || pk || ed;
+    if (!b) return;
+    const id = Number(b.getAttribute(inv ? "data-prep-trainer-invite" : pk ? "data-prep-trainer-packs" : "data-prep-trainer-edit"));
+    const t = (state.trainers || []).find((x) => x.id === id);
+    if (!t) return;
+    if (inv) {
+      const ok = await HireLink.openModal({
+        title: "Nouveau lien d’accès",
+        description: "Génère un lien personnel pour " + t.fullName + ". Les liens encore ouverts sont annulés.",
+        confirmLabel: "Générer",
+      });
+      if (!ok) return;
+      try {
+        const invite = await HireLinkAPI.api("/admin/prep/trainers/" + id + "/invite", { method: "POST", body: {} });
+        loadPrepTrainers();
+        await showInvite(t.fullName, invite);
+      } catch (err) { fail("Lien d’accès", err); }
+      return;
+    }
+    if (pk) {
+      const doms = t.domainCodes || [];
+      const ok = await HireLink.openModal({
+        title: "Packs de " + t.fullName,
+        description: "Seuls les packs des domaines de l’expert peuvent lui être attribués.",
+        confirmLabel: "Enregistrer",
+        bodyHtml: "<div class='adm-checks'>" + (state.packs || []).map((p) => {
+          const allowed = doms.indexOf(p.code) >= 0;
+          return "<label" + (allowed ? "" : " class='is-off'") + "><input type='checkbox' name='prep-tr-pack' value='" + p.id + "'" +
+            ((t.packIds || []).indexOf(p.id) >= 0 ? " checked" : "") + (allowed ? "" : " disabled") + " /> " + esc(p.label) +
+            (allowed ? "" : " <small>hors domaines</small>") + "</label>";
+        }).join("") + "</div>",
+      });
+      if (!ok) return;
+      try {
+        await HireLinkAPI.api("/admin/prep/trainers/" + id + "/packs", { method: "PUT", body: { packIds: picked("prep-tr-pack").map(Number) } });
+        App.toast("Packs enregistrés", t.fullName, "ok");
+        loadPrepTrainers();
+      } catch (err) { fail("Packs", err); }
+      return;
+    }
+    const ok = await HireLink.openModal({
+      title: "Modifier l’expert",
+      description: "Retirer un domaine retire aussi les packs correspondants.",
+      confirmLabel: "Enregistrer",
+      large: true,
+      bodyHtml: trainerForm(t),
+    });
+    if (!ok) return;
+    const body = trainerBody();
+    if (!body.fullName) return App.toast("Expert", "Nom requis.", "danger");
+    if (!body.domains.length) return App.toast("Expert", "Choisissez au moins un domaine.", "danger");
+    if (!body.deliveryMethods.length) return App.toast("Expert", "Choisissez au moins une façon d’accompagner.", "danger");
+    try {
+      await HireLinkAPI.api("/admin/prep/trainers/" + id, { method: "PATCH", body });
+      App.toast("Expert modifié", body.fullName, "ok");
+      loadPrepTrainers();
+    } catch (err) { fail("Expert", err); }
+  });
+  if ($("prep-refresh")) $("prep-refresh").addEventListener("click", () => loadPrep());
 
   function init() {
     App.skeleton($("dash-kpis"), 2, 80);

@@ -16,6 +16,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByGoogleSub(String googleSub);
     java.util.List<User> findAllByCompanyIce(String companyIce);
     long countByRole(Role role);
+    List<User> findByRole(Role role);
     boolean existsByRole(Role role);
 
     List<User> findTop10ByFullNameContainingIgnoreCaseOrEmailContainingIgnoreCase(String name, String email);

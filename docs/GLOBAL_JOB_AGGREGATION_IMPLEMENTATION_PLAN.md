@@ -1,5 +1,7 @@
 # HireLink — Plan d’implémentation : agrégation mondiale d’offres
 
+
+Note : source de démonstration retirée. Les mentions historiques ci-dessous décrivent un état antérieur.
 **Mode :** planification uniquement (read-only) — **aucune implémentation**  
 **Date :** 2026-11-13  
 **Entrées vérifiées :** `docs/GLOBAL_JOB_AGGREGATION_ARCHITECTURE.md`, `docs/HIRELINK_PRODUCT_REALITY_AUDIT.md`, code `ExternalJob*`, `application.properties`, frontend candidat, migrations `V000`–`V003`  

@@ -55,10 +55,11 @@ public class RemotiveWebJobSource implements WebJobSource {
         if (!enabled) return List.of();
         String cacheKey = "REMOTIVE|" + (query == null ? "" : query.trim().toLowerCase())
                 + "|" + (countryCode == null ? "ALL" : countryCode) + "|" + (location == null ? "" : location);
-        List<DiscoveredJob> cached = cache.get(cacheKey);
-        if (cached != null) {
-            return cached.size() <= limit ? cached : cached.subList(0, limit);
-        }
+        List<DiscoveredJob> cached = cache.getOrLoad(cacheKey, cacheTtlSec, () -> loadRemote(query, countryCode, location, limit));
+        return cached.size() <= limit ? cached : cached.subList(0, limit);
+    }
+
+    private List<DiscoveredJob> loadRemote(String query, String countryCode, String location, int limit) {
         try {
             StringBuilder url = new StringBuilder(apiBase).append("?limit=").append(Math.min(50, Math.max(limit * 3, 20)));
             if (query != null && !query.isBlank()) {
@@ -75,6 +76,7 @@ public class RemotiveWebJobSource implements WebJobSource {
                 String loc = text(n, "candidate_required_location");
                 String inferred = geo.inferCountryCode(loc);
                 WebJobFields.ParsedPay pay = WebJobFields.pay(text(n, "salary"));
+                String sourceJobId = n.hasNonNull("id") ? n.get("id").asText() : null;
                 DiscoveredJob job = new DiscoveredJob(
                         title,
                         text(n, "company_name") == null ? "Entreprise (via Remotive)" : text(n, "company_name"),
@@ -90,13 +92,13 @@ public class RemotiveWebJobSource implements WebJobSource {
                         code(),
                         label(),
                         homeUrl()).withDetails(WebJobFields.date(n.get("publication_date")),
-                        pay.min(), pay.max(), pay.currency(), pay.period());
+                        pay.min(), pay.max(), pay.currency(), pay.period())
+                        .withSourceJobId(sourceJobId);
                 if (!geo.matches(job, countryCode, location)) continue;
                 out.add(job);
                 if (out.size() >= Math.max(limit, 20)) break;
             }
-            cache.put(cacheKey, out, cacheTtlSec);
-            return out.size() <= limit ? out : out.subList(0, limit);
+            return out;
         } catch (Exception e) {
             throw new IllegalStateException("Remotive indisponible : " + e.getMessage(), e);
         }

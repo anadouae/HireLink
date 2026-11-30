@@ -1,6 +1,7 @@
 package ma.ensat.hirelink.controller;
 
 import ma.ensat.hirelink.model.User;
+import ma.ensat.hirelink.repository.ExternalSyncRunRepository;
 import ma.ensat.hirelink.service.CatalogOfferService;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -10,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -18,9 +20,11 @@ import java.util.Map;
 public class CatalogOfferController {
 
     private final CatalogOfferService catalog;
+    private final ExternalSyncRunRepository syncRuns;
 
-    public CatalogOfferController(CatalogOfferService catalog) {
+    public CatalogOfferController(CatalogOfferService catalog, ExternalSyncRunRepository syncRuns) {
         this.catalog = catalog;
+        this.syncRuns = syncRuns;
     }
 
     @GetMapping("/offers")
@@ -32,6 +36,8 @@ public class CatalogOfferController {
             @RequestParam(required = false) String city,
             @RequestParam(required = false) String contract,
             @RequestParam(required = false) String workMode,
+            @RequestParam(required = false) String source,
+            @RequestParam(required = false) String opportunityType,
             @RequestParam(required = false, defaultValue = "all") String origin,
             @RequestParam(required = false) Integer sinceDays,
             @RequestParam(required = false) Integer minSalary,
@@ -44,15 +50,17 @@ public class CatalogOfferController {
             @RequestParam(required = false, defaultValue = "relevance") String sort,
             @RequestParam(required = false, defaultValue = "false") boolean facets,
             // web=false : offres HireLink tout de suite ; les offres web arrivent ensuite via /catalog/web-offers.
-            @RequestParam(required = false, defaultValue = "true") boolean web,
+            // Defaut false (T09) : catalogue indexe immediat ; le live web passe par /web-offers.
+            @RequestParam(required = false, defaultValue = "false") boolean web,
             @RequestParam(required = false, defaultValue = "0") int page,
             @RequestParam(required = false, defaultValue = "20") int size) {
         String countryFilter = countryFilter(country);
         String workModeFilter = normalizeWorkMode(workMode);
-        // « Où » (champ unique ville / pays) remplace Pays + Ville ; plus de filtre Source dans la requête.
+        // « Où » (champ unique ville / pays) remplace Pays + Ville.
         CatalogOfferService.CatalogPage result = catalog.search(
-                user, q, where, countryFilter, city, contract, workModeFilter, null, origin, sinceDays,
-                minSalary, experience, sector, company, forYou, minMatch, sort, facets, !web, page, size);
+                user, q, where, countryFilter, city, contract, workModeFilter, source, origin, sinceDays,
+                minSalary, experience, sector, company, forYou, minMatch, sort, facets, !web, page, size,
+                opportunityType);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("page", result.page());
         body.put("size", result.size());
@@ -71,6 +79,8 @@ public class CatalogOfferController {
         body.put("webSearchSources", result.webSearchSources());
         // true : les offres web de cette recherche sont à demander à /catalog/web-offers (affichage progressif).
         body.put("webDeferred", "DEFERRED".equals(result.webSearchStatus()));
+        Instant lastSync = syncRuns.findLatestFinishedAt().orElse(null);
+        body.put("importedLastSyncAt", lastSync);
         if (result.facets() != null) {
             body.put("facets", result.facets());
             body.put("salaryAvailable", result.facets().get("salaryAvailable"));
@@ -80,8 +90,8 @@ public class CatalogOfferController {
     }
 
     static final String SEARCH_NOTE = "Offres HireLink : publiées par les recruteurs, candidature dans HireLink. "
-            + "Offres web : cherchées en direct sur des sites d’emploi publics au moment de votre recherche ; "
-            + "rien n’est stocké et la candidature se fait sur le site d’origine.";
+            + "Offres externes : certaines sont importées dans le catalogue et synchronisées en arrière-plan ; "
+            + "d’autres sont cherchées en direct, sans stockage. La candidature se fait sur le site d’origine.";
 
     /**
      * Offres web de la recherche (mêmes paramètres que /offers, sans pagination), chargées après les offres
@@ -96,6 +106,8 @@ public class CatalogOfferController {
             @RequestParam(required = false) String city,
             @RequestParam(required = false) String contract,
             @RequestParam(required = false) String workMode,
+            @RequestParam(required = false) String source,
+            @RequestParam(required = false) String opportunityType,
             @RequestParam(required = false, defaultValue = "all") String origin,
             @RequestParam(required = false) Integer sinceDays,
             @RequestParam(required = false) Integer minSalary,
@@ -105,8 +117,8 @@ public class CatalogOfferController {
             @RequestParam(required = false, defaultValue = "relevance") String sort,
             @RequestParam(required = false, defaultValue = "false") boolean facets) {
         CatalogOfferService.WebOffersPage result = catalog.searchWebOffers(
-                q, where, countryFilter(country), city, contract, normalizeWorkMode(workMode), origin, sinceDays,
-                minSalary, experience, sector, company, sort, facets);
+                q, where, countryFilter(country), city, contract, normalizeWorkMode(workMode), source,
+                opportunityType, origin, sinceDays, minSalary, experience, sector, company, sort, facets);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("items", result.items());
         body.put("totalElements", result.total());

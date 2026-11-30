@@ -19,6 +19,7 @@ public class JobSearchLexicon {
     private static final Set<String> STOP = Set.of(
             "de", "des", "du", "la", "le", "les", "un", "une", "et", "ou", "a", "au", "aux",
             "en", "pour", "par", "sur", "avec", "dans", "the", "and", "or", "of", "to", "for");
+    private static final Set<String> SHORT_ALIASES = Set.of("ai", "bi", "ia", "js", "ts", "ui", "ux", "po", "pm");
 
     /** Groupes de synonymes : toute forme du groupe élargit la requête aux autres. */
     private static final List<Set<String>> GROUPS = List.of(
@@ -31,11 +32,13 @@ public class JobSearchLexicon {
             set("rh", "ressources humaines", "recruteur", "recruteuse", "talent acquisition", "chargé de recrutement"),
             set("marketing", "digital marketing", "growth", "community manager", "seo", "sea"),
             set("commercial", "vente", "sales", "account manager", "business developer", "bizdev"),
-            set("devops", "sre", "cloud", "infrastructure", "sysadmin", "administrateur systeme"),
-            set("cybersecurite", "cyber", "securite", "security", "pentester", "soc"),
-            set("java", "spring", "jee", "jakarta"),
+            set("devops", "sre", "cloud", "infrastructure", "sysadmin", "administrateur systeme", "mlops", "ci cd"),
+            set("cybersecurite", "cyber", "securite", "security", "pentester", "soc", "securite informatique"),
+            set("java", "spring", "jee", "j2ee", "jakarta"),
             set("javascript", "js", "typescript", "ts", "node", "nodejs", "react", "angular", "vue"),
             set("python", "django", "flask", "fastapi"),
+            set("intelligence artificielle", "ia", "artificial intelligence", "ai"),
+            set("docker", "conteneurs", "containers"),
             set("stage", "internship", "intern", "alternance", "apprentissage"),
             set("cdi", "contrat a duree indeterminee", "permanent"),
             set("cdd", "contrat a duree determinee", "temporary"),
@@ -83,7 +86,7 @@ public class JobSearchLexicon {
 
         String[] tokens = folded.split(" ");
         for (String token : tokens) {
-            if (token.length() < 3 || STOP.contains(token)) continue;
+            if ((token.length() < 3 && !SHORT_ALIASES.contains(token)) || STOP.contains(token)) continue;
             out.add(token);
             for (Set<String> group : GROUPS) {
                 if (groupContains(group, token)) {
@@ -93,7 +96,7 @@ public class JobSearchLexicon {
         }
         out.removeIf(s -> {
             String f = TextMatcher.fold(s);
-            return f.length() < 3 || STOP.contains(f);
+            return (f.length() < 3 && !SHORT_ALIASES.contains(f)) || STOP.contains(f);
         });
         out.add(folded); // réinjecte la phrase complète même avec mots vides
         // Bigrammes (« data analyst », « product owner »)

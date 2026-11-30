@@ -81,6 +81,14 @@ public class ExternalJobController {
         body.put("sourceHome", catalog.homeOf(offer.getSource()));
         body.put("boardKey", offer.getBoardKey());
         body.put("countryCode", offer.getCountryCode());
+        body.put("workMode", offer.getWorkMode());
+        body.put("opportunityType", offer.getOpportunityType());
+        body.put("geographyScope", offer.getGeographyScope());
+        body.put("remoteEligibility", offer.getRemoteEligibility());
+        body.put("applicationDeadline", offer.getApplicationDeadline());
+        body.put("sourceAttribution", offer.getSourceAttribution());
+        body.put("sourceLicense", offer.getSourceLicense());
+        body.put("sourceLicenseUrl", offer.getSourceLicenseUrl());
         body.put("title", offer.getTitle());
         body.put("companyName", offer.getCompany());
         body.put("location", offer.getLocation());

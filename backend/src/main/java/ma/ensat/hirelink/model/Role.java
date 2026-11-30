@@ -6,5 +6,6 @@ package ma.ensat.hirelink.model;
 public enum Role {
     CANDIDAT,
     RECRUTEUR,
-    ADMINISTRATEUR
+    ADMINISTRATEUR,
+    FORMATEUR
 }

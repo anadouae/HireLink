@@ -33,9 +33,6 @@ public class BillingCatalogService {
     @Value("${hirelink.billing.vat-rate:}")
     private String vatRate;
 
-    @Value("${hirelink.startup-migrations.enabled:false}")
-    private boolean startupMigrationsEnabled;
-
     public BillingCatalogService(CommercialPlanRepository planRepository,
                                  BillingInvoiceRepository invoiceRepository,
                                  ma.ensat.hirelink.repository.OrganizationRepository organizationRepository,
@@ -201,7 +198,7 @@ public class BillingCatalogService {
                 note += " · catalogue " + listTtc + " MAD TTC → " + ttc + " MAD TTC";
             }
         }
-        note = (note + " · Paiement simulé · prix TTC (TVA hypothèse config)").trim();
+        note = (note + " · Prix TTC (TVA selon la configuration)").trim();
         if (note.startsWith("·")) note = note.substring(1).trim();
         invoice.setNote(note);
         if (org != null) {
@@ -213,6 +210,33 @@ public class BillingCatalogService {
             invoice.setBillToEmail(debtor.getEmail());
             invoice.setBillToExtra("");
         }
+        return invoiceRepository.save(invoice);
+    }
+
+    /** Facture payée d'un pack ponctuel (prestation unique, distincte des abonnements). */
+    @Transactional
+    public BillingInvoice issuePackInvoice(ma.ensat.hirelink.model.User debtor, String packCode, String packLabel,
+                                           int ttc, String transactionRef, String note) {
+        Amounts amounts = amounts(ttc);
+        BillingInvoice invoice = new BillingInvoice();
+        invoice.setNumber(nextUserNumber(debtor.getId()));
+        invoice.setDebtorUser(debtor);
+        invoice.setPlanCode(("PACK_" + packCode).length() > 32 ? ("PACK_" + packCode).substring(0, 32) : "PACK_" + packCode);
+        invoice.setPlanLabel(packLabel.length() > 80 ? packLabel.substring(0, 80) : packLabel);
+        invoice.setCycle("once");
+        invoice.setAmountHt(amounts.ht());
+        invoice.setTva(amounts.tva());
+        invoice.setAmountTtc(ttc);
+        invoice.setVatConfigured(amounts.configured());
+        invoice.setStatus("PAYEE");
+        invoice.setRightsApplied(true);
+        invoice.setIssuedAt(Instant.now());
+        invoice.setPaidAt(Instant.now());
+        invoice.setTransactionRef(transactionRef);
+        invoice.setNote(note == null ? "Pack ponctuel · Prix TTC" : (note.length() > 255 ? note.substring(0, 255) : note));
+        invoice.setBillToName(debtor.getFullName());
+        invoice.setBillToEmail(debtor.getEmail());
+        invoice.setBillToExtra("");
         return invoiceRepository.save(invoice);
     }
 
@@ -317,18 +341,22 @@ public class BillingCatalogService {
      * Filet de sécurité si la vérification du catalogue n’a pas encore tourné :
      * catalogue minimal. La source de vérité à jour est PlanCatalogMigrationService.
      */
+    /**
+     * Catalogue commercial minimal : crée chaque formule manquante (tests create-drop, ISO sans migration,
+     * ou base vidée après une suite Maven). Ne remplace pas {@link PlanCatalogMigrationService}.
+     */
     @EventListener(ApplicationReadyEvent.class)
+    @Transactional
     public void ensureDefaults() {
-        if (!startupMigrationsEnabled) return;
-        if (planRepository.count() > 0) return;
-        seed("ESSENTIEL", "Essentiel", "RECRUTEUR", 0, 0, 0, PlanCatalogMigrationService.ESSENTIEL_FEATURES);
-        seed("PROFESSIONNEL", "Professionnel", "RECRUTEUR", 299, 2990, 100, PlanCatalogMigrationService.PROFESSIONNEL_FEATURES);
-        seed("ENTREPRISE", "Entreprise", "RECRUTEUR", 699, 6990, 200, PlanCatalogMigrationService.ENTREPRISE_FEATURES);
-        seed("GRATUIT", "Gratuit", "CANDIDAT", 0, 0, 5, PlanCatalogMigrationService.GRATUIT_FEATURES);
-        seed("PERFORMANCE", "Performance", "CANDIDAT", 39, 390, 40, PlanCatalogMigrationService.PERFORMANCE_FEATURES);
+        seedIfMissing("ESSENTIEL", "Essentiel", "RECRUTEUR", 0, 0, 0, PlanCatalogMigrationService.ESSENTIEL_FEATURES);
+        seedIfMissing("PROFESSIONNEL", "Professionnel", "RECRUTEUR", 299, 2990, 100, PlanCatalogMigrationService.PROFESSIONNEL_FEATURES);
+        seedIfMissing("ENTREPRISE", "Entreprise", "RECRUTEUR", 699, 6990, 200, PlanCatalogMigrationService.ENTREPRISE_FEATURES);
+        seedIfMissing("GRATUIT", "Gratuit", "CANDIDAT", 0, 0, 5, PlanCatalogMigrationService.GRATUIT_FEATURES);
+        seedIfMissing("PERFORMANCE", "Performance", "CANDIDAT", 39, 390, 40, PlanCatalogMigrationService.PERFORMANCE_FEATURES);
     }
 
-    private void seed(String code, String label, String audience, int month, int year, int credits, String features) {
+    private void seedIfMissing(String code, String label, String audience, int month, int year, int credits, String features) {
+        if (planRepository.findByCode(code).isPresent()) return;
         CommercialPlan plan = new CommercialPlan();
         plan.setCode(code);
         plan.setLabel(label);

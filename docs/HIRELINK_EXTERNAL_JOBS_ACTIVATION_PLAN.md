@@ -1,5 +1,7 @@
 # HireLink — Plan d'activation progressive des offres externes
 
+
+Note : source de démonstration retirée. Les mentions historiques ci-dessous décrivent un état antérieur.
 **Date :** 2026-11-14  
 **Prérequis :** `HIRELINK_EXTERNAL_SOURCES_COMPLIANCE_MATRIX.md` · bascule Phase 3 SUCCESS  
 **Règle :** aucune activation sur la démo `hirelink` / `8081` sans autorisation explicite séparée.

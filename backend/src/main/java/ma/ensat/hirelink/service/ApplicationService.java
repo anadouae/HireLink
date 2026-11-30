@@ -25,7 +25,7 @@ public class ApplicationService {
 
 
     private static final Set<ApplicationStatus> TERMINAL = EnumSet.of(
-            ApplicationStatus.INTERVIEW, ApplicationStatus.OFFER, ApplicationStatus.HIRED,
+            ApplicationStatus.INTERVIEW,
             ApplicationStatus.REJECTED, ApplicationStatus.WITHDRAWN
     );
 
@@ -34,8 +34,6 @@ public class ApplicationService {
             ApplicationStatus.SCREENING, "Présélection",
             ApplicationStatus.SHORTLISTED, "Shortlist",
             ApplicationStatus.INTERVIEW, "Entretien",
-            ApplicationStatus.OFFER, "Offre",
-            ApplicationStatus.HIRED, "Embauché(e)",
             ApplicationStatus.REJECTED, "Refusée",
             ApplicationStatus.WITHDRAWN, "Retirée"
     );
@@ -58,11 +56,13 @@ public class ApplicationService {
     private final OrganizationService organizationService;
     private final MembershipRepository membershipRepository;
     private final CvStorage cvStorage;
+    private final CandidateCvLibraryService cvLibrary;
     private final AuditService audit;
     private final InterviewService interviews;
     private final EventNotifier notifier;
     private final ResponsivenessService responsiveness;
     private final MailService mail;
+    private final OfferPipelineService pipelineStages;
 
     public ApplicationService(
             ApplicationRepository applicationRepository,
@@ -74,11 +74,13 @@ public class ApplicationService {
             OrganizationService organizationService,
             MembershipRepository membershipRepository,
             CvStorage cvStorage,
+            CandidateCvLibraryService cvLibrary,
             AuditService audit,
             InterviewService interviews,
             EventNotifier notifier,
             ResponsivenessService responsiveness,
-            MailService mail
+            MailService mail,
+            OfferPipelineService pipelineStages
     ) {
         this.audit = audit;
         this.interviews = interviews;
@@ -94,6 +96,8 @@ public class ApplicationService {
         this.organizationService = organizationService;
         this.membershipRepository = membershipRepository;
         this.cvStorage = cvStorage;
+        this.cvLibrary = cvLibrary;
+        this.pipelineStages = pipelineStages;
     }
 
     @Transactional
@@ -130,16 +134,23 @@ public class ApplicationService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Candidature déjà existante (RM01)");
         }
         String cvSource = req.cvSource() == null || req.cvSource().isBlank() ? "PROFILE" : req.cvSource().trim().toUpperCase();
-        if (!cvSource.equals("PROFILE") && !cvSource.equals("UPLOAD")) {
+        if (!cvSource.equals("PROFILE") && !cvSource.equals("UPLOAD") && !cvSource.equals("LIBRARY")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "cvSource invalide");
         }
         if (cvSource.equals("UPLOAD") && (req.cvFileName() == null || req.cvFileName().isBlank())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "CV requis : choisissez un fichier");
         }
+        if (cvSource.equals("LIBRARY") && (req.cvId() == null || req.cvId() <= 0)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choisissez un CV de votre bibliothèque");
+        }
         if (cvSource.equals("PROFILE")
                 && (candidate.getCvStorageName() == null || candidate.getCvStorageName().isBlank())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Profil HireLink sans CV : déposez un CV dans Mon profil, ou choisissez « Nouveau CV ».");
+        }
+        CandidateCv libraryCv = null;
+        if ("LIBRARY".equals(cvSource)) {
+            libraryCv = cvLibrary.requireOwned(candidate, req.cvId());
         }
         Application app = reopen ? existing.get() : new Application();
         if (!reopen) {
@@ -148,16 +159,20 @@ public class ApplicationService {
         }
         app.setRejectionReason(null);
         app.setStatus(ApplicationStatus.SUBMITTED);
+        pipelineStages.ensureDefaults(offer);
+        pipelineStages.findBySystemCode(offer.getId(), ApplicationStatus.SUBMITTED.name())
+                .ifPresent(app::setPipelineStage);
         Instant now = Instant.now();
         app.setSubmittedAt(now);
-        app.setResponseDeadline(now.plus(offer.getResponseSlaDays(), ChronoUnit.DAYS));
+        // Plus de délai promis à la soumission : response_deadline reste null sur les nouveaux dossiers.
         var compat = matchingService.evaluateIfAvailable(candidate, offer);
         Double score = compat == null ? null : compat.score();
         app.setMatchScore(score);
         app.setCvSource(cvSource);
         app.setCvFileName(req.cvFileName() != null && !req.cvFileName().isBlank()
                 ? FileSignature.safeName(req.cvFileName())
-                : (cvSource.equals("PROFILE") ? "Profil HireLink" : null));
+                : (cvSource.equals("PROFILE") ? "Profil HireLink"
+                : (libraryCv != null ? libraryCv.getFileName() : null)));
         if (req.coverLetter() != null && !req.coverLetter().isBlank()) {
             String letter = req.coverLetter().trim();
             if (letter.length() > 8000) letter = letter.substring(0, 8000);
@@ -168,8 +183,20 @@ public class ApplicationService {
         if (sections == null && "PROFILE".equals(cvSource)) {
             sections = candidate.getCvSections();
         }
+        if (sections == null && libraryCv != null) {
+            sections = libraryCv.getSectionsJson();
+        }
         app.setCvSections(sections);
-        if ("PROFILE".equals(cvSource)
+        if ("LIBRARY".equals(cvSource) && libraryCv != null) {
+            try {
+                app.setCvStorageName(cvStorage.copy(libraryCv.getStorageName(), "applications"));
+                app.setCvFileName(libraryCv.getFileName());
+            } catch (IllegalArgumentException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+            } catch (Exception e) {
+                throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "CV de la bibliothèque illisible");
+            }
+        } else if ("PROFILE".equals(cvSource)
                 && candidate.getCvStorageName() != null
                 && !candidate.getCvStorageName().isBlank()) {
             try {
@@ -264,8 +291,8 @@ public class ApplicationService {
             if (!app.getCandidate().getId().equals(actor.getId())) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Seul le candidat peut retirer (R11)");
             }
-            // Retrait possible jusqu'à l'embauche (retirer une candidature en « Offre » revient à décliner l'offre).
-            if (from == ApplicationStatus.REJECTED || from == ApplicationStatus.WITHDRAWN || from == ApplicationStatus.HIRED) {
+            // Retrait possible tant que la candidature n'est pas refusée ou déjà retirée.
+            if (from == ApplicationStatus.REJECTED || from == ApplicationStatus.WITHDRAWN) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "Retrait impossible à cette étape (R11)");
             }
@@ -285,27 +312,37 @@ public class ApplicationService {
 
         assertCanActOnPipeline(actor, app);
 
-        Set<ApplicationStatus> allowed = ALLOWED.getOrDefault(app.getStatus(), EnumSet.noneOf(ApplicationStatus.class));
-        if (!allowed.contains(req.status())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Cette étape ne peut pas suivre " + app.getStatus() + ".");
+        OfferPipelineStage targetStage = null;
+        ApplicationStatus targetStatus = req.status();
+        if (req.stageId() != null) {
+            pipelineStages.ensureDefaults(app.getJobOffer());
+            targetStage = pipelineStages.findActive(req.stageId(), app.getJobOffer().getId());
+            List<OfferPipelineStage> ordered = pipelineStages.ensureDefaults(app.getJobOffer());
+            targetStatus = pipelineStages.inferStatus(targetStage, ordered);
+        } else {
+            Set<ApplicationStatus> allowed = ALLOWED.getOrDefault(app.getStatus(), EnumSet.noneOf(ApplicationStatus.class));
+            if (!allowed.contains(req.status())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Cette étape ne peut pas suivre " + app.getStatus() + ".");
+            }
+            pipelineStages.ensureDefaults(app.getJobOffer());
+            targetStage = pipelineStages.findBySystemCode(app.getJobOffer().getId(), req.status().name()).orElse(null);
         }
 
         if (!Boolean.TRUE.equals(req.confirmIdentity())
-                || !Boolean.TRUE.equals(req.confirmCvReviewed())
-                || !Boolean.TRUE.equals(req.confirmSlaAware())) {
+                || !Boolean.TRUE.equals(req.confirmCvReviewed())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Confirmez l’identité, la lecture du CV et le délai avant de continuer.");
+                    "Confirmez l’identité et la lecture du CV avant de continuer.");
         }
 
-        if (req.status() == ApplicationStatus.REJECTED) {
+        if (targetStatus == ApplicationStatus.REJECTED) {
             applyRefusalCatalog(app, req.rejectionReason());
         }
 
         // Première décision recruteur (avancement ou refus) — pas seulement REJECTED (SLA 1ʳᵉ réponse).
         if (app.getFirstDecisionAt() == null
-                && req.status() != ApplicationStatus.WITHDRAWN
-                && req.status() != ApplicationStatus.SUBMITTED) {
+                && targetStatus != ApplicationStatus.WITHDRAWN
+                && targetStatus != ApplicationStatus.SUBMITTED) {
             app.setFirstDecisionAt(Instant.now());
         }
 
@@ -317,25 +354,37 @@ public class ApplicationService {
 
         // Refus : annuler proprement un entretien encore actif (historique conservé, plus de convocation active).
         boolean interviewCancelledOnReject = false;
-        if (req.status() == ApplicationStatus.REJECTED && interviews.isActive(app)) {
+        if (targetStatus == ApplicationStatus.REJECTED && interviews.isActive(app)) {
             interviews.cancel(app, "Candidature refusée — entretien annulé automatiquement.");
             interviewCancelledOnReject = true;
         }
 
-        app.setStatus(req.status());
+        String fromLabel = app.getPipelineStage() != null ? app.getPipelineStage().getLabel() : from.name();
+        app.setStatus(targetStatus);
+        if (targetStatus != ApplicationStatus.REJECTED && targetStage != null) {
+            app.setPipelineStage(targetStage);
+        }
         applicationRepository.save(app);
 
-        audit.ok("STAGE_CHANGE", actor, "APPLICATION", app.getId(), from + " → " + req.status());
-        if (req.status() == ApplicationStatus.REJECTED) {
+        audit.ok("STAGE_CHANGE", actor, "APPLICATION", app.getId(), from + " → " + targetStatus);
+        if (targetStatus == ApplicationStatus.REJECTED) {
             audit.ok("APPLICATION_REFUSED", actor, "APPLICATION", app.getId(), app.getRefusalReasonCode());
             if (interviewCancelledOnReject) {
                 audit.ok("INTERVIEW_CANCELLED", actor, "APPLICATION", app.getId(), "auto-on-reject");
             }
         }
+        String toLabel = targetStage != null ? targetStage.getLabel() : targetStatus.name();
         String payload = buildTimelinePayload(app, req);
-        timelineService.append(app.getId(), from.name(), req.status().name(), actor.getId(), payload);
+        if (targetStage != null) {
+            payload = payload == null || payload.isBlank() || !payload.startsWith("{")
+                    ? "{\"stageId\":" + targetStage.getId() + ",\"stageLabel\":\"" + escapeJson(toLabel) + "\"}"
+                    : payload.substring(0, payload.length() - 1)
+                    + ",\"stageId\":" + targetStage.getId()
+                    + ",\"stageLabel\":\"" + escapeJson(toLabel) + "\"}";
+        }
+        timelineService.append(app.getId(), fromLabel, toLabel, actor.getId(), payload);
         // Invitation e-mail uniquement si un créneau existe déjà : sinon, on annonce l'étape et rien de plus.
-        if (req.status() == ApplicationStatus.INTERVIEW && interviews.isPlanned(app)) {
+        if (targetStatus == ApplicationStatus.INTERVIEW && interviews.isPlanned(app)) {
             notifier.interviewScheduled(app, false);
         } else if (interviewCancelledOnReject) {
             notifier.interviewCancelled(app);
@@ -346,10 +395,15 @@ public class ApplicationService {
         if (app.getAssignedHmUserId() != null && !app.getAssignedHmUserId().equals(actor.getId())) {
             notificationService.push("application:" + app.getId(), app.getAssignedHmUserId(),
                     "Pipeline mis à jour",
-                    app.getCandidate().getFullName() + " → " + STATUS_FR.get(req.status()),
+                    app.getCandidate().getFullName() + " → " + STATUS_FR.getOrDefault(targetStatus, toLabel),
                     "STATUS");
         }
         return toDto(app);
+    }
+
+    private static String escapeJson(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     private void assertCanActOnPipeline(User actor, Application app) {
@@ -436,19 +490,17 @@ public class ApplicationService {
     /** @param candidateView masque les notes internes confidentielles. */
     private ApiDtos.ApplicationResponse toDto(Application app, boolean candidateView) {
         JobOffer o = app.getJobOffer();
-        Instant deadline = app.getResponseDeadline();
-        if (deadline == null && app.getSubmittedAt() != null) {
-            deadline = app.getSubmittedAt().plus(o.getResponseSlaDays(), ChronoUnit.DAYS);
-        }
-        Long remaining = null; // le délai de réponse ne s’applique plus une fois entretien, refus ou retrait
+        Instant deadline = null;
+        Long remaining = null;
         boolean breached = false;
-        if (deadline != null && !TERMINAL.contains(app.getStatus())) {
-            remaining = ChronoUnit.DAYS.between(Instant.now(), deadline);
-            breached = Instant.now().isAfter(deadline);
-        }
         var compat = matchingService.evaluateIfAvailable(app.getCandidate(), o);
         Double currentScore = compat == null ? null : compat.score();
         ResponsivenessService.Signal pace = responsiveness.signalOf(o.getRecruiter().getAssignedOrgId());
+        OfferPipelineStage stage = app.getPipelineStage();
+        String stageLabel = stage != null ? stage.getLabel() : STATUS_FR.getOrDefault(app.getStatus(), app.getStatus().name());
+        String candidateStageLabel = stage != null
+                ? OfferPipelineService.publicLabel(stage)
+                : STATUS_FR.getOrDefault(app.getStatus(), app.getStatus().name());
         return new ApiDtos.ApplicationResponse(
                 app.getId(),
                 o.getId(),
@@ -460,14 +512,14 @@ public class ApplicationService {
                 app.getStatus(),
                 currentScore,
                 app.getRejectionReason(),
-                app.getRefusalReasonCode(),
+                candidateView ? null : app.getRefusalReasonCode(),
                 app.getCvSource(),
                 app.getCvFileName(),
                 app.getCoverLetter(),
                 app.getInterviewType(),
                 app.getInterviewAt(),
                 app.getInterviewLocation(),
-                app.getInterviewNotes(),
+                candidateView ? null : app.getInterviewNotes(),
                 app.getInterviewKind(),
                 app.getInterviewDurationMinutes(),
                 app.getInterviewTimeZone(),
@@ -480,10 +532,10 @@ public class ApplicationService {
                 app.getAssignedHmUserId(),
                 app.getSubmittedAt(),
                 app.getUpdatedAt(),
-                deadline,
-                o.getResponseSlaDays(),
-                remaining,
-                breached,
+                null,
+                null,
+                null,
+                false,
                 pace.labelled() ? pace.medianDays() : null,
                 pace.badge(),
                 app.getCvSections(),
@@ -493,16 +545,19 @@ public class ApplicationService {
                 app.getMatchScore(),
                 currentScore,
                 compat != null,
-                interviews.planningState(app)
+                interviews.planningState(app),
+                stage != null ? stage.getId() : null,
+                candidateView ? null : stageLabel,
+                candidateStageLabel
         );
     }
 
-    /** Affichage DTO : ne pas inventer SCHEDULED sur un dossier déjà refusé/retiré/embauché. */
+    /** Affichage DTO : ne pas inventer SCHEDULED sur un dossier déjà refusé ou retiré. */
     private static String interviewStatusForDto(Application app) {
         if (app.getInterviewAt() == null) return null;
         if (app.getInterviewStatus() != null) return app.getInterviewStatus();
         ApplicationStatus st = app.getStatus();
-        if (st == ApplicationStatus.REJECTED || st == ApplicationStatus.WITHDRAWN || st == ApplicationStatus.HIRED) {
+        if (st == ApplicationStatus.REJECTED || st == ApplicationStatus.WITHDRAWN) {
             return InterviewService.CANCELLED;
         }
         return InterviewService.SCHEDULED;
@@ -634,6 +689,12 @@ public class ApplicationService {
             String clean = cleanSections(sections);
             if (clean != null) app.setCvSections(clean);
             applicationRepository.save(app);
+            // T01 : tout CV téléversé à la candidature rejoint aussi la bibliothèque.
+            try {
+                cvLibrary.addStoredCopy(candidate, app.getCvStorageName(), app.getCvFileName(), clean, false);
+            } catch (Exception ignored) {
+                // La candidature reste valide même si l'ajout bibliothèque échoue (ex. limite).
+            }
             return toDto(app);
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());

@@ -1,5 +1,7 @@
 # HireLink — Audit pre-deploiement Phases 1–3
 
+
+Note : source de démonstration retirée. Les mentions historiques ci-dessous décrivent un état antérieur.
 **Date :** 2026-11-13 (recette finale completee)  
 **Perimetre :** corrections + tests en schemas isoles `hirelink_ext_phase03` / `hirelink_ext_perf` / `hirelink_mig_audit_p13` ; ports `18081` + `5501`  
 **Interdit respecte :** aucune migration/ecriture sur `hirelink`, pas de redemarrage demo `8081`/`5500`, pas de commit/push, Jooble/ATS non actives sur la demo.

@@ -10,7 +10,6 @@ import ma.ensat.hirelink.model.User;
 import ma.ensat.hirelink.repository.ApplicationRepository;
 import ma.ensat.hirelink.repository.BillingInvoiceRepository;
 import ma.ensat.hirelink.repository.JobOfferRepository;
-import ma.ensat.hirelink.repository.OfferReportRepository;
 import ma.ensat.hirelink.repository.OrganizationRepository;
 import ma.ensat.hirelink.repository.SentEmailRepository;
 import ma.ensat.hirelink.repository.UserRepository;
@@ -48,20 +47,18 @@ public class AdminInsightsService {
     private final BillingCatalogService catalog;
     private final JobOfferRepository offers;
     private final ApplicationRepository applications;
-    private final OfferReportRepository reports;
     private final SentEmailRepository emails;
     private final UserSessionRepository sessions;
 
     public AdminInsightsService(UserRepository users, OrganizationRepository organizations, BillingInvoiceRepository invoices,
                                 BillingCatalogService catalog, JobOfferRepository offers, ApplicationRepository applications,
-                                OfferReportRepository reports, SentEmailRepository emails, UserSessionRepository sessions) {
+                                SentEmailRepository emails, UserSessionRepository sessions) {
         this.users = users;
         this.organizations = organizations;
         this.invoices = invoices;
         this.catalog = catalog;
         this.offers = offers;
         this.applications = applications;
-        this.reports = reports;
         this.emails = emails;
         this.sessions = sessions;
     }
@@ -173,7 +170,6 @@ public class AdminInsightsService {
         activity.put("applications", applications.count());
 
         Map<String, Object> pending = new LinkedHashMap<>();
-        pending.put("reports", reports.countByStatus("PENDING"));
         pending.put("suspendedOffers", offers.countBySuspendedTrue());
         pending.put("unpaidInvoices", unpaid);
         pending.put("unpaidAmount", round(unpaidAmount));

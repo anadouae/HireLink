@@ -38,7 +38,7 @@ public class CvQualityService {
         checks.add(check("text_extractable", "Texte extractible / sections confirmées", textExtractable,
                 textExtractable
                         ? "Des sections ou compétences sont disponibles pour lecture."
-                        : "Peu ou pas de texte confirmé — PDF scanné sans OCR, ou sections non confirmées."));
+                        : "Peu ou pas de texte confirmé — PDF sans texte sélectionnable, ou sections non confirmées."));
 
         checks.add(check("contact", "Coordonnées profil",
                 notBlank(user.getEmail()) && (notBlank(user.getPhone()) || notBlank(user.getCity())),

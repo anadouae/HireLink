@@ -27,8 +27,9 @@ public class JobOfferController {
 
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
     @GetMapping("/mine")
-    public List<ApiDtos.JobOfferResponse> mine(@AuthenticationPrincipal User user) {
-        return jobOfferService.listMine(user);
+    public List<ApiDtos.JobOfferResponse> mine(@AuthenticationPrincipal User user,
+                                               @RequestParam(required = false) Long departmentId) {
+        return jobOfferService.listMine(user, departmentId);
     }
 
     @GetMapping("/{id}")

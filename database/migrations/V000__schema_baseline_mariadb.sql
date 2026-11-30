@@ -2,7 +2,7 @@
 -- DANGER: this baseline contains DROP TABLE statements.
 -- NEVER run it on `hirelink` or any database containing data.
 -- Verify SELECT DATABASE() targets a disposable test database before execution.
--- Prefer apply-migrations.ps1 -Database hirelink_test -Fresh for isolated tests.
+-- Use only a disposable hirelink_ci_tmp_<12 hex>_<suffix> schema; never run on hirelink.
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
 /*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */;

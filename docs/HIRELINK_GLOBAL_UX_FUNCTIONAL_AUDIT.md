@@ -1,5 +1,7 @@
 # HireLink — Audit global UX, métier et fonctionnel
 
+
+Note : source de démonstration retirée. Les mentions historiques ci-dessous décrivent un état antérieur.
 **Date :** 2026-11-14
 **Référentiel :** Cahier des charges **v6.3** (`docs/cahier-des-charges/HireLink_Cahier_des_charges_v6_3_finale.docx`)
 **Périmètre :** code réel + API live démo 8081/5500 (lecture seule)

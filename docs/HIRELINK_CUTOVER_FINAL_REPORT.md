@@ -1,5 +1,7 @@
 # Cutover final 8081 — rapport
 
+
+Note : source de démonstration retirée. Les mentions historiques ci-dessous décrivent un état antérieur.
 **Résultat : CUTOVER PASS**
 
 Date : 2026-11-15. Aucun commit / push. Connecteurs non activés. Seed OFF.

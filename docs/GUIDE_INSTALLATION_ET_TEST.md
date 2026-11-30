@@ -45,38 +45,30 @@ Ce guide s’adresse à quelqu’un qui n’a jamais lancé le projet. Il expliq
 1. Option A — archive : dézippez `HireLink-final.zip` dans `C:\HireLink`. Vous devez avoir `C:\HireLink\backend`, `C:\HireLink\frontend`, `C:\HireLink\docs`.
 2. Option B — Git : `git clone <adresse du dépôt> C:\HireLink` puis `cd C:\HireLink`. Le clone se place sur la branche `main`, qui est celle à lancer. Il n’existe pas de branche `fix/espace-recruteur`.
 
-## 3. Préparer la base de données
+## 3. Base officielle et tests
 
-Le backend de développement vise `hirelink_test`, sans création automatique de base ni de schéma.
-Créez cette base de test explicitement, puis appliquez les migrations SQL dans
-`database/migrations/README.md`. `spring.jpa.hibernate.ddl-auto=validate` vérifie le schéma et ne le répare pas.
-Les seeds, migrations/bootstrap au démarrage et synchronisations sont désactivés par défaut.
+L’application locale officielle utilise uniquement la base existante `hirelink`, avec le profil
+`realdb` et `ddl-auto=validate`. Le seed et les migrations au démarrage sont désactivés.
+Ne créez pas de base permanente de test et n’exécutez jamais V000, `create-drop`, `update` ou
+`DROP DATABASE` sur `hirelink`.
 
-N’utilisez pas la base `hirelink` pour les essais. Son accès exige le profil `realdb`,
-`HIRELINK_REALDB_URL` et `HIRELINK_REALDB_CONFIRMATION=I_CONFIRM_HIRELINK_REALDB`.
+Les tests automatisés passent par `scripts\LANCER-BACKEND-TEST.bat`, qui crée des schémas
+`hirelink_ci_tmp_*` puis les supprime. N’exécutez pas `mvn test` directement sans le runner.
 
 ## 4. Démarrer le backend
 
-Choisissez **une** des deux méthodes.
+Dans une fenêtre `cmd.exe`, depuis la racine du dépôt :
 
-### Méthode IntelliJ
-
-1. IntelliJ → **Open** → sélectionnez le dossier `C:\HireLink\backend` (celui qui contient `pom.xml`). Attendez la fin de l’indexation et du téléchargement Maven (barre de progression en bas).
-2. File → Project Structure → Project → **SDK : 21**.
-3. Ouvrez `src/main/java/ma/ensat/hirelink/HireLinkApplication.java` et cliquez sur le triangle vert ▶ à côté de `main` → **Run**.
-
-### Méthode ligne de commande
-
-```
-cd C:\HireLink\backend
-mvn spring-boot:run
+```bat
+set HIRELINK_REALDB_CONFIRMATION=I_CONFIRM_HIRELINK_REALDB
+scripts\LANCER-BACKEND.bat
 ```
 
 ### Comment savoir que c’est prêt ?
 
 1. Dans la console, attendez la ligne `Started HireLinkApplication in … seconds`.
-2. Le seed est désactivé par défaut ; seuls les comptes déjà présents dans `hirelink_test` peuvent se connecter.
-3. Ouvrez http://localhost:8081/api/v1/health et vérifiez la base active dans `information_schema.PROCESSLIST`.
+2. Hibernate valide le schéma, aucun seed n’est exécuté et les migrations ne sont pas lancées.
+3. Ouvrez http://localhost:8081/api/v1/health; vérifiez dans `information_schema.PROCESSLIST` que la base est `hirelink`.
 
 ## 5. Clés et secrets (facultatif)
 
@@ -89,9 +81,11 @@ mvn spring-boot:run
 
 Variables reconnues : HIRELINK_JWT_SECRET, HIRELINK_CORS_ORIGINS, HIRELINK_LLM_API_KEY, HIRELINK_GEMINI_API_KEY, HIRELINK_GROQ_API_KEY, HIRELINK_MISTRAL_API_KEY, HIRELINK_GOOGLE_CLIENT_ID, HIRELINK_WEBAUTHN_RP_ID, HIRELINK_WEBAUTHN_ORIGINS, HIRELINK_FRONTEND_URL, HIRELINK_ADMIN_EMAIL, HIRELINK_ADMIN_PASSWORD, HIRELINK_SWAGGER_ENABLED. Détails et audit des secrets : `docs/SECURITE.md`.
 
-### 5.1 E-mails : brancher un serveur SMTP (exemple Gmail)
+### 5.1 E-mails : état du lanceur officiel
 
-HireLink envoie de vrais e-mails (HTML + texte, en français) : candidature reçue, étape suivante, entretien planifié / confirmé / reporté / annulé, rappel la veille d’un entretien, proposition, embauche, ainsi que les codes et liens de sécurité. L’envoi est asynchrone : une panne SMTP ne bloque jamais l’application (l’échec est journalisé et visible dans Administration → E-mails envoyés). **Sans serveur SMTP**, l’application fonctionne quand même : les messages sont seulement journalisés et consultables par l’administrateur.
+Le lanceur officiel neutralise SMTP (`spring.mail.host=`) pour empêcher tout envoi réel. Les instructions SMTP ci-dessous ne s’appliquent pas tant que cette neutralisation n’est pas retirée après une décision explicite de l’exploitant.
+
+HireLink envoie de vrais e-mails (HTML + texte, en français) : candidature reçue, étape suivante, entretien planifié / confirmé / reporté / annulé, rappel la veille d’un entretien, ainsi que les codes et liens de sécurité. L’envoi est asynchrone : une panne SMTP ne bloque jamais l’application (l’échec est journalisé et visible dans Administration → E-mails envoyés). **Sans serveur SMTP**, l’application fonctionne quand même : les messages sont seulement journalisés et consultables par l’administrateur.
 
 1. Dans votre compte Google : *Sécurité* → activez la **validation en 2 étapes**, puis *Mots de passe des applications* → créez un mot de passe d’application (16 caractères). N’utilisez **jamais** le mot de passe habituel du compte.
 2. Copiez `backend\src\main\resources\application-local.properties.example` vers **`backend\application-local.properties`** (ou `backend\src\main\resources\application-local.properties`) : ce fichier est ignoré par Git, ne le committez jamais.
@@ -164,7 +158,7 @@ affiche l'avertissement `Codes et liens de sécurité : ni envoyés ni affichés
 
 > Ces mots de passe « faciles » ne servent qu’aux comptes de démonstration créés par l’amorçage. Tout mot de passe que **vous** créez doit respecter la politique : 12 à 64 caractères, pas de mot de passe courant, pas votre e-mail ni votre nom (ex. « Atlas-Vert-Soleil-2026 »). Le code TOTP ou OTP n’est **jamais** écrit dans les journaux par défaut : soit il part par e-mail (SMTP configuré, §5.1), soit vous l’autorisez explicitement dans la console de démonstration (voir §5.2).
 
-> Les données de démonstration comprennent aussi des offres de **PFE** (gratification 3 000 MAD / mois, convention exigée) et de **Freelance** (2 500 – 3 200 MAD / jour, télétravail), des candidatures aux étapes **Proposition** (OFFER) et **Embauché** (HIRED), des entretiens avec type (sur site, visio, téléphone) et nature, et des notifications associées : de quoi voir toutes les nouveautés (§18) dès le premier démarrage.
+> Les données de démonstration comprennent aussi des offres de **PFE** (gratification 3 000 MAD / mois, convention exigée) et de **Freelance** (2 500 – 3 200 MAD / jour, télétravail), des candidatures allant jusqu’à l’étape **Entretien**, des entretiens avec type (sur site, visio, téléphone) et nature, et des notifications associées : de quoi voir toutes les nouveautés (§18) dès le premier démarrage.
 
 ## 8. Scénarios — Candidat
 
@@ -599,7 +593,7 @@ HIRELINK_ADMIN_MFA_REQUIRED=true mvn -o spring-boot:run
 
 > **Si vous avez perdu la clé TOTP et les codes de secours** : commencez par une action non destructive. Redémarrez le backend avec `HIRELINK_ADMIN_MFA_REQUIRED=false` : l'administrateur de démonstration se reconnecte alors au seul mot de passe, vous relisez ou régénérez les codes de secours depuis la page Sécurité, puis vous réactivez l'exigence. Ne jetez cette option qu'en environnement de test, jamais sur une installation réelle.
 >
-> **Dernier recours, destructif** (uniquement sur une base de test dont vous n'avez rien à garder) : arrêtez le backend, `mysqldump -u root hirelink > backup-db\hirelink-avant-reset.sql`, contrôlez le fichier, puis supprimez la base (`DROP DATABASE hirelink;` puis recréez-la, voir `docs/ACCES_BDD.md`) et relancez : l'administrateur de démonstration sera recréé. Cette opération efface comptes, candidatures, documents, historiques et journal d'audit ; elle n'est jamais nécessaire pour récupérer un accès perdu.
+> Ne supprimez ni ne recréez `hirelink` pour récupérer un accès ou dépanner l’application. Utilisez un parcours de récupération non destructif; les tests restent sur les schémas temporaires du runner.
 
 ## 15. Sécurité — scénarios à exécuter
 
@@ -753,7 +747,7 @@ try { Invoke-WebRequest -Uri http://localhost:8081/api/v1/applications/by-offer/
 | `Port 5500` déjà utilisé / « Address already in use » | Un ancien serveur Python | `netstat -ano \| findstr :5500` puis `taskkill /PID <numéro> /F`, ou lancez `python -m http.server 5501` (et ouvrez http://localhost:5501 en ajoutant cette origine dans `HIRELINK_CORS_ORIGINS`) |
 | `Access denied for user 'root'@'localhost'` | Mot de passe MySQL incorrect | Corrigez `spring.datasource.password` (ou `application-local.properties`), vérifiez que MySQL tourne (services Windows) |
 | `Communications link failure` / `Connection refused` | MySQL arrêté ou autre port | Démarrez le service MySQL ; vérifiez le port 3306 |
-| `Unknown database 'hirelink'` | Base non créée | Faites le §3 (ou laissez `createDatabaseIfNotExist=true` la créer) |
+| `Unknown database 'hirelink'` | Base officielle absente/inaccessible | Arrêtez-vous et restaurez la base sauvegardée; ne laissez pas l’application la créer automatiquement |
 | `release version 21 not supported` / `invalid target release` | Mauvaise version de Java | `java -version` et `mvn -v` doivent indiquer 21 ; IntelliJ → Project Structure → SDK 21 ; vérifiez `JAVA_HOME` |
 | Page blanche / liste vide / « Failed to fetch » | Backend arrêté, ou page ouverte par double-clic | Vérifiez http://localhost:8081/api/v1/health ; ouvrez le site via http://localhost:5500 (pas `file://`) |
 | Erreur de console « blocked by CORS policy » | Site ouvert sur une autre adresse que `localhost:5500` | Utilisez http://localhost:5500 ou ajoutez votre origine dans `HIRELINK_CORS_ORIGINS` |
@@ -780,7 +774,7 @@ try { Invoke-WebRequest -Uri http://localhost:8081/api/v1/applications/by-offer/
 
 ## 18. Nouveautés : scénarios de test
 
-Cette version regroupe trois chantiers en un seul projet : la recherche et les offres détaillées, la **nouvelle page d’accueil animée** et la **mascotte HireLink** (notifications, confirmations, états vides et célébrations). Cette partie couvre la recherche intelligente, les compétences classées, la correspondance avec le profil, les offres détaillées par type de contrat, les entretiens, les e-mails, l’embauche et les notifications en temps réel. Les comptes sont ceux du §7.
+Cette version regroupe trois chantiers en un seul projet : la recherche et les offres détaillées, la **nouvelle page d’accueil animée** et la **mascotte HireLink** (notifications, confirmations, états vides et célébrations). Cette partie couvre la recherche intelligente, les compétences classées, la correspondance avec le profil, les offres détaillées par type de contrat, les entretiens, les e-mails et les notifications en temps réel. Les comptes sont ceux du §7.
 
 ### 18.1 Recherche tolérante et compétences classées
 
@@ -835,11 +829,9 @@ Cette version regroupe trois chantiers en un seul projet : la recherche et les o
 2. Validez : le candidat reçoit une notification, un e-mail avec le fichier **.ics** (ajout à l’agenda) et un bouton « Confirmer ma présence ». Dans *Mes candidatures*, il voit les détails de l’entretien et peut **confirmer** ou **indiquer qu’il n’est pas disponible** avec une note ; le recruteur est prévenu.
 3. Recruteur → *Entretiens* : **Reporter** (nouvelle date) ou **Annuler** (motif obligatoire) : le candidat est prévenu par notification et e-mail, le fichier .ics est mis à jour. La veille de l’entretien, un rappel est envoyé aux deux parties.
 
-### 18.5 Proposition, embauche et notifications en temps réel
+### 18.5 Notifications en temps réel
 
-1. Le pipeline compte désormais deux étapes de plus : **Proposition** (OFFER) puis **Embauché** (HIRED), en plus de Reçues, Présélection, Shortlist et Entretien. Faites avancer une candidature jusqu’à *Embauché* : le candidat reçoit une notification, un e-mail de félicitations, et voit une animation de célébration ; le recruteur aussi : la mascotte fête l’événement avec **toute l’équipe de recruteurs** côté recruteur, et dans la **tenue du candidat** côté candidat (une seule fois par embauche).
-
-   ![n-embauche](guide-captures/232-n-embauche.png)
+1. Le parcours d’une candidature s’arrête, côté plateforme, à l’étape **Entretien** (puis **Refusée** ou **Retirée**). Les notifications (cloche et, le cas échéant, e-mail) suivent les changements d’étape et les rendez-vous d’entretien.
 
 2. **Temps réel** : ouvrez deux navigateurs (ou une fenêtre privée) : recruteur dans l’un, candidat dans l’autre. Faites avancer une candidature : la cloche, la pastille et la liste du candidat se mettent à jour en moins d’une seconde, sans recharger. Plusieurs onglets du même compte reçoivent le même message ; un autre compte ne reçoit rien.
 
@@ -877,7 +869,6 @@ Cette version regroupe trois chantiers en un seul projet : la recherche et les o
 - Une entreprise déjà vérifiée le reste quand on enregistre sa fiche sans toucher à l’ICE ni à la raison sociale.
 - La ville du candidat est indépendante de ses *lieux souhaités* : modifier l’une n’écrase plus l’autre.
 - « Premier emploi » est enregistré, relu et affiché de la même façon dans le profil, les paramètres et les données de démonstration.
-- Nouvelle étape *Embauché* avec e-mails, notifications et célébration.
 - Une série de notifications rapprochées ne fige plus la page (limite de trois notifications visibles).
 
 ## 19. Version premium : scénarios de test

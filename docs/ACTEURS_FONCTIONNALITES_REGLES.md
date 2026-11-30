@@ -7,7 +7,7 @@ Document de référence Séance 1 (complément au cahier des charges).
 
 ### 1.1 Candidat
 - Créer / maintenir profil (compétences, métiers, lieux, contrats, niveau).
-- Importer un CV texte (PDF ou TXT). Les compétences proposées ne sont enregistrées qu'après confirmation. Une image ou un PDF scanné n'est pas lu. Le DOCX n'est pas accepté.
+- Importer un CV en PDF avec texte sélectionnable ou DOCX. Les compétences proposées ne sont enregistrées qu'après confirmation. Les images et PDF scannés ne sont pas acceptés.
 - Consulter offres matchées (triées par score de compatibilité — pas d’alerte e-mail de matching, non implémentée).
 - Postuler via parcours multi-étapes (détail offre → CV → lettre opt. → photo opt. → envoi).
 - Suivre le kanban de candidatures (mêmes états que le recruteur).
@@ -42,7 +42,7 @@ Document de référence Séance 1 (complément au cahier des charges).
 | ID | Fonctionnalité | Acteurs | Priorité |
 |----|----------------|---------|----------|
 | F01 | Auth (OTP email, mot de passe + œil, Google démo) | Tous | Haute |
-| F02 | Profil candidat + OCR CV | Candidat | Haute |
+| F02 | Profil candidat + lecture de CV PDF/DOCX | Candidat | Haute |
 | F03 | CRUD offres + SLA | Recruteur | Haute |
 | F04 | Candidature multi-étapes (CV / lettre / photo) | Candidat | Haute |
 | F05 | Pipeline ATS bilatéral (kanban) | Recruteur, Candidat | Haute |

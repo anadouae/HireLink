@@ -16,7 +16,7 @@ Source : `GET /admin/overview?granularity=week|month` (`AdminInsightsService`).
 | Revenus par formule | barres horizontales : Essentiel, Professionnel, Entreprise (recruteurs) et Performance (candidats) |
 | Répartition des formules | deux anneaux : entreprises (Essentiel / Professionnel / Entreprise) et candidats (Gratuit / Performance) |
 | Inscriptions | histogramme des 12 dernières semaines ou des 12 derniers mois |
-| À traiter | signalements en attente, offres suspendues, factures non payées (nombre et montant), entreprises sans badge, e-mails en échec sur 7 jours. Chaque tuile ouvre l’onglet concerné, déjà filtré |
+| À traiter | offres suspendues, factures non payées (nombre et montant), entreprises sans badge, e-mails en échec sur 7 jours. Chaque tuile ouvre l’onglet concerné, déjà filtré |
 
 Les dates sont calculées en heure du Maroc (Africa/Casablanca).
 
@@ -58,10 +58,10 @@ L’administrateur **ne peut pas** accorder le badge à la main (la route renvoi
 
 `DELETE /admin/organizations/{id}` : l’entreprise passe à l’état « Retirée », perd son badge et n’est plus réactivable depuis l’interface. **Aucune donnée n’est supprimée** en base (candidatures, factures et historique restent consultables).
 
-## 4. Offres (`#offers`) et signalements (`#moderation`)
+## 4. Offres (`#offers`)
 
-- Liste des offres avec filtres ; actions **Suspendre**, **Rétablir**, **Dépublier**, **Écarter les signalements**.
-- Trois signalements suspendent une offre automatiquement ; l’administrateur confirme la sanction, l’annule ou écarte les signalements. Les décisions passées sont listées avec la date et l’auteur.
+- Liste des offres avec filtres ; actions **Suspendre**, **Rétablir**, **Dépublier**.
+- L’administrateur retire une offre de la vitrine ou la rétablit. Le recruteur est informé ; pour en savoir plus, l’Aide ou `support@hirelink.ma`.
 
 ## 5. Messages du support (`#support`)
 

@@ -1,5 +1,7 @@
 # HireLink — Audit final offres externes (agrégateur professionnel)
 
+
+Note : source de démonstration retirée. Les mentions historiques ci-dessous décrivent un état antérieur.
 **Date :** 2026-11-14  
 **Référence bascule :** `docs/HIRELINK_PHASE3_DEPLOYMENT_EXECUTION_REPORT.md` (SUCCESS)  
 **Livrables associés :**  

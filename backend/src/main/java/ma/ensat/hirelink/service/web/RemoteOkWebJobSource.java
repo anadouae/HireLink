@@ -53,8 +53,11 @@ public class RemoteOkWebJobSource implements WebJobSource {
         if (!enabled) return List.of();
         String cacheKey = "REMOTE_OK|" + (query == null ? "" : query.trim().toLowerCase())
                 + "|" + (countryCode == null ? "ALL" : countryCode) + "|" + (location == null ? "" : location);
-        List<DiscoveredJob> cached = cache.get(cacheKey);
-        if (cached != null) return cached.size() <= limit ? cached : cached.subList(0, limit);
+        List<DiscoveredJob> cached = cache.getOrLoad(cacheKey, cacheTtlSec, () -> loadRemote(query, countryCode, location, limit));
+        return cached.size() <= limit ? cached : cached.subList(0, limit);
+    }
+
+    private List<DiscoveredJob> loadRemote(String query, String countryCode, String location, int limit) {
         try {
             JsonNode root = mapper.readTree(WebJobHttp.getJson(api));
             if (!root.isArray()) return List.of();
@@ -74,6 +77,7 @@ public class RemoteOkWebJobSource implements WebJobSource {
                     if (!blob.contains(qFold) && !allWords(qFold, blob)) continue;
                 }
                 String inferred = geo.inferCountryCode(loc);
+                String sourceJobId = n.get("id").asText();
                 DiscoveredJob job = new DiscoveredJob(
                         title,
                         company == null ? "Entreprise (via Remote OK)" : company,
@@ -89,13 +93,13 @@ public class RemoteOkWebJobSource implements WebJobSource {
                         code(),
                         label(),
                         homeUrl()).withDetails(WebJobFields.date(WebJobFields.first(n, "date", "epoch")),
-                        WebJobFields.amount(n.get("salary_min")), WebJobFields.amount(n.get("salary_max")), "USD");
+                        WebJobFields.amount(n.get("salary_min")), WebJobFields.amount(n.get("salary_max")), "USD")
+                        .withSourceJobId(sourceJobId);
                 if (!geo.matches(job, countryCode, location)) continue;
                 out.add(job);
                 if (out.size() >= Math.max(limit, 20)) break;
             }
-            cache.put(cacheKey, out, cacheTtlSec);
-            return out.size() <= limit ? out : out.subList(0, limit);
+            return out;
         } catch (Exception e) {
             throw new IllegalStateException("Remote OK indisponible : " + e.getMessage(), e);
         }

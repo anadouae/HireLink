@@ -7,7 +7,8 @@ Rendre le schéma **explicite et reproductible** sans dépendre de `spring.jpa.h
 |---|---|---|
 | Install propre | `validate` (après scripts) | `V000` (`-Fresh`) puis `V001`…`V014` |
 | Mise à jour | `validate` | `V001`…`V014` (idempotents) |
-| Démo locale | `update` possible | optionnel si schéma déjà aligné |
+| Application officielle locale | `validate` | migrations approuvées seulement, après sauvegarde |
+| Tests automatisés | `create-drop` | schémas temporaires supprimés par le runner |
 
 ## Fichiers
 
@@ -29,32 +30,30 @@ Rendre le schéma **explicite et reproductible** sans dépendre de `spring.jpa.h
 | `R013__billing_promotions.sql` | Rollback V013 (supprime les deux tables et leurs données) |
 | `V014__align_profile_schema.sql` | Colonnes de profil absentes du baseline et présentes sur HireLink |
 | `R014__align_profile_schema.sql` | Rollback V014 (supprime ces cinq colonnes et leurs données) |
+| `V015__catalog_term_moderation.sql` | Propositions du catalogue libres, publiées dans les suggestions après validation |
+| `R015__catalog_term_moderation.sql` | Rollback V015 (supprime les propositions et validations) |
 
 Il n’y a pas de `V007` (numéro non utilisé). Les tables `billing_promotions` et
 `billing_promotion_events`, auparavant créées uniquement par Hibernate, sont désormais
 gérées explicitement par V013 afin de fonctionner avec `ddl-auto=validate`.
 
-`V001`–`V012` sont conçus pour être **ré-exécutables** (`IF NOT EXISTS` / colonnes testées dans `information_schema`). `-Fresh` est le seul mode destructeur (DROP DATABASE).
+Le schéma officiel `hirelink` a reçu V028 de façon additive après une sauvegarde complète. Ne pas utiliser le runner sur cette base. Les tests automatisés créent des schémas temporaires via `scripts/TESTS-BACKEND-TEMP.ps1`; ils ne nécessitent pas le runner de migrations.
+
+Le runner n’accepte que les noms `hirelink_ci_tmp_<12 hex>_<suffix>`. Il refuse `hirelink` et les anciens schémas permanents `hirelink_test`. `-Fresh` peut supprimer uniquement un schéma temporaire correspondant à ce motif; ne l’utilisez jamais sur une base contenant des données à conserver.
 
 ## Application (PowerShell)
 
 ```powershell
-# Install propre isolée (recommandé pour tests)
-.\database\apply-migrations.ps1 -Database hirelink_lab -Fresh
-
-# Mise à jour d'une base existante (applique V001 à V012, sans effet sur ce qui existe déjà)
-.\database\apply-migrations.ps1 -Database hirelink_lab
-
-# Machine neuve — après sauvegarde si données existantes
-.\database\apply-migrations.ps1 -Database hirelink -Fresh
+# Pour les tests automatisés, utiliser le runner temporaire:
+.\scripts\TESTS-BACKEND-TEMP.ps1
 ```
 
-Le runner **n’applique pas** V000 sans `-Fresh` (évite d’écraser une base peuplée) et refuse
-`-Fresh` sur `hirelink`. V000 contient des `DROP TABLE` : ne l’exécutez jamais sur une base
-qui contient des données; vérifiez `SELECT DATABASE()` avant toute exécution manuelle.
+V000 contient des `DROP TABLE`; ne l’exécutez jamais sur `hirelink` ni sur une base durable.
 
 Pour annuler V013, exécutez `R013__billing_promotions.sql`; pour annuler V014, exécutez
-`R014__align_profile_schema.sql`. Exécutez les rollbacks uniquement sur la base de test ciblée.
+`R014__align_profile_schema.sql`. Pour V015, exécutez `R015__catalog_term_moderation.sql`.
+Les rollbacks ne doivent être exécutés que sur un schéma temporaire explicitement ciblé.
+Les autres rollbacks s’exécutent uniquement sur une base de test ciblée.
 
 ## Validation Hibernate
 

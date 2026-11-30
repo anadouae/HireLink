@@ -1,5 +1,7 @@
 # Liste d’inclusion sûre — futur commit HireLink
 
+
+Note : source de démonstration retirée. Les mentions historiques ci-dessous décrivent un état antérieur.
 **Ne pas exécuter `git add .` / `git add -A`.** Ajouter par chemins explicites.
 
 ## 1. Toujours en premier

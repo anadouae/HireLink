@@ -16,16 +16,17 @@
   const scrim = document.getElementById("cs-scrim");
   const matchToggle = document.getElementById("match-only");
   const FILTERS = [
-    "f-where", "f-contract", "f-mode", "f-since", "f-company",
+    "f-where", "f-mode", "f-since", "f-company", "f-opportunity-type", "f-source",
     "f-experience", "f-sector", "f-salary", "f-origin", "f-skill", "f-sent", "f-pace",
   ];
   /** Filtres rangés sous « Plus de filtres ». */
-  const MORE_FILTERS = ["f-experience", "f-sector", "f-salary"];
+  const MORE_FILTERS = ["f-opportunity-type", "f-source", "f-experience", "f-sector", "f-salary"];
   /** Filtres sans pastille (provenance gérée par les onglets, champs techniques masqués). */
   const NO_CHIP = ["f-origin", "f-skill", "f-sent", "f-pace"];
   const PAGE_SIZE = 24;
   const MATCH_KEY = "hirelink.matchOnly." + (session.userId || session.id || "me");
 
+  const initialParams = new URLSearchParams(location.search);
   let page = 0;
   let totalElements = 0;
   let totalPages = 0;
@@ -46,8 +47,9 @@
   /** Délai unique appliqué à chaque changement de filtre (évite une requête par clic). */
   const FILTER_DEBOUNCE_MS = 300;
   let appliedByOffer = new Map();
-  let selectedId = new URLSearchParams(location.search).get("offer");
-  let hasSearched = !!(selectedId || new URLSearchParams(location.search).get("apply") || new URLSearchParams(location.search).get("q"));
+  let selectedId = initialParams.get("offer");
+  let hasSearched = !!(selectedId || initialParams.get("apply") || initialParams.get("q")
+    || initialParams.get("scope") === "external");
   let matchOnly = false;
   try { matchOnly = localStorage.getItem(MATCH_KEY) === "1"; } catch (_) {}
   if (new URLSearchParams(location.search).get("scope") === "mine") matchOnly = true;
@@ -86,8 +88,9 @@
     ADZUNA: "https://www.adzuna.com",
   };
   const FILTER_CHIP_LABELS = {
-    "f-where": "Où", "f-contract": "Contrat", "f-mode": "Mode", "f-since": "Date",
-    "f-company": "Entreprise", "f-experience": "Expérience", "f-salary": "Salaire", "f-sector": "Secteur",
+    "f-where": "Où", "f-mode": "Mode", "f-since": "Date",
+    "f-company": "Entreprise", "f-opportunity-type": "Type", "f-source": "Source",
+    "f-experience": "Expérience", "f-salary": "Salaire", "f-sector": "Secteur",
   };
   /** Liste déroulante → clé des compteurs renvoyés par le serveur (data.facets). */
   const FACET_KEYS = {
@@ -186,6 +189,8 @@
     if (val("f-where").trim()) params.set("where", val("f-where").trim());
     if (val("f-contract")) params.set("contract", val("f-contract"));
     if (val("f-mode")) params.set("workMode", val("f-mode"));
+    if (val("f-opportunity-type")) params.set("opportunityType", val("f-opportunity-type"));
+    if (val("f-source")) params.set("source", val("f-source"));
     if (val("f-since")) params.set("sinceDays", val("f-since"));
     const minSal = Number(val("f-salary") || 0);
     if (minSal > 0) params.set("minSalary", String(minSal));
@@ -368,12 +373,23 @@
       bits.push(txt);
     }
     else if (data && data.webSearchAvailable === false && data.webSearchStatus !== "SKIPPED" && data.webSearchStatus !== "DEFERRED") {
-      bits.push("Recherche web indisponible pour le moment : seules les offres HireLink sont affichées.");
+      bits.push("Recherche web indisponible pour le moment : le catalogue déjà importé reste affiché.");
     }
     if (bits.length) { el.hidden = false; el.textContent = bits.join(" "); }
     else { el.hidden = true; el.textContent = ""; }
-    // Plus de mention de « cache » : les offres HireLink sont lues en base, les offres web en direct.
-    if (fresh) fresh.hidden = true;
+    if (fresh) {
+      const at = data && data.importedLastSyncAt;
+      if (at) {
+        const d = new Date(at);
+        fresh.hidden = false;
+        fresh.textContent = Number.isNaN(d.getTime())
+          ? "Catalogue importé à jour"
+          : "Catalogue importé · dernière synchro " + d.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+      } else {
+        fresh.hidden = true;
+        fresh.textContent = "";
+      }
+    }
   }
 
   function fmtDate(o) {
@@ -482,17 +498,22 @@
     src.className = "cs-src";
     src.textContent = originBadge(o);
     meta.appendChild(src);
-    // Badge d'origine : Offre HireLink (candidature dans HireLink) / Offre web (en direct, non stockée).
+    // Les offres externes peuvent être importées ou issues de la recherche en direct.
     const badge = document.createElement("span");
     badge.className = "cs-origin-badge";
-    badge.textContent = o.external ? "Offre web" : "Offre HireLink";
+    badge.textContent = o.external ? "Offre externe" : "Offre HireLink";
     meta.appendChild(badge);
     const compat = compatPercent(o);
     if (compat != null) {
       const c = document.createElement("span");
-      c.className = "cs-compat" + (compat >= 70 ? " is-high" : (compat >= 40 ? " is-mid" : ""));
-      c.textContent = "Compatible à " + compat + " %";
-      c.title = o.matchLabel || "Estimation de compatibilité avec votre profil.";
+      const level = window.HireLinkMatch
+        ? HireLinkMatch.tierOf({ score: compat, requiredCoverageBelowHalf: !!(o.matchBreakdown && o.matchBreakdown.requiredCoverageBelowHalf) })
+        : { cls: compat >= 80 ? "is-high" : compat >= 40 ? "is-mid" : "is-low", label: "" };
+      c.className = "cs-compat " + level.cls;
+      c.textContent = "Correspondance " + (level.label ? level.label.toLowerCase() + " · " : "") + compat + " %" + (o.profileIncomplete ? " · profil incomplet" : "");
+      c.title = o.profileIncomplete && o.incompleteCriteria && o.incompleteCriteria.length
+        ? "Profil incomplet : " + o.incompleteCriteria.join(", ")
+        : (o.matchLabel || "Estimation de compatibilité avec votre profil.");
       meta.appendChild(c);
     }
     const actions = document.createElement("div");
@@ -982,7 +1003,9 @@
     scopeTrack.querySelectorAll(".cs-scope-btn").forEach((btn) => {
       btn.addEventListener("click", () => setScope(btn.getAttribute("data-scope") || "all", true));
     });
-    setScope(scopeTrack.getAttribute("data-scope") || "all", false);
+    const requestedScope = initialParams.get("scope");
+    setScope(requestedScope === "external" || requestedScope === "hirelink"
+      ? requestedScope : (scopeTrack.getAttribute("data-scope") || "all"), false);
     window.addEventListener("resize", () => syncScopeThumb());
     // Polices / layout : repositionne une fois après paint.
     requestAnimationFrame(() => syncScopeThumb());

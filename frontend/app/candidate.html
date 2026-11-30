@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
@@ -18,11 +18,11 @@
   <link rel="stylesheet" href="../css/skills.css?v=20261103a" />
   <link rel="stylesheet" href="../css/offer-card.css?v=20261110g" />
   <link rel="stylesheet" href="../css/shell.css?v=20261105c" />
-  <link rel="stylesheet" href="../css/candidate-guide.css?v=20261118v8" />
-  <link rel="stylesheet" href="../css/match.css?v=20261103a" />
+  <link rel="stylesheet" href="../css/candidate-guide.css?v=20261121a" />
+  <link rel="stylesheet" href="../css/match.css?v=20261130c" />
   <link rel="stylesheet" href="../css/mascotte.css?v=20261105i" />
   <link rel="stylesheet" href="../css/premium.css?v=20261107b" />
-  <link rel="stylesheet" href="../css/candidate-search.css?v=20261118v8" />
+  <link rel="stylesheet" href="../css/candidate-search.css?v=20261130c" />
   <script data-role="CANDIDAT" src="../js/app-guard.js?v=20261101r"></script>
   <script src="../js/theme.js?v=20261101r"></script>
 </head>
@@ -38,7 +38,7 @@
           <p class="cs-lead">Tapez un métier pour lancer la recherche. HireLink affiche ses offres et une recherche web en direct sur des sites d’emploi publics — la candidature à une offre web s’ouvre toujours sur le site d’origine.</p>
           <div class="cs-search-wrap">
             <label class="sr-only" for="cs-search">Rechercher une offre</label>
-            <input id="cs-search" type="search" placeholder="Ex. développeur, infirmier, commercial…" autocomplete="off" />
+            <input id="cs-search" type="search" data-suggest="job" placeholder="Ex. développeur, infirmier, commercial…" autocomplete="off" />
             <div class="cs-examples" aria-label="Exemples de recherche">
               <span>Essayez :</span>
               <button type="button" class="cs-chip" data-q="développeur">développeur</button>
@@ -52,9 +52,9 @@
               <span class="cs-scope-thumb" aria-hidden="true"></span>
               <button type="button" class="cs-scope-btn is-active" data-scope="all" aria-pressed="true">Tout</button>
               <button type="button" class="cs-scope-btn" data-scope="hirelink" aria-pressed="false">Publiées sur HireLink</button>
-              <button type="button" class="cs-scope-btn" data-scope="external" aria-pressed="false">Offres web</button>
+              <button type="button" class="cs-scope-btn" data-scope="external" aria-pressed="false">Offres externes</button>
             </div>
-            <p class="cs-scope-hint">Offres HireLink : vous postulez dans HireLink. Offres web : recherche en direct sur des sites d’emploi publics, rien n’est stocké chez nous ; la candidature s’ouvre sur le site d’origine.</p>
+            <p class="cs-scope-hint">Les offres externes importées sont synchronisées en arrière-plan ; d’autres résultats sont recherchés en direct. Leur source est indiquée et la candidature s’ouvre sur le site d’origine.</p>
           </div>
           <p id="web-search-banner" class="muted catalog-web-banner cs-fresh" hidden role="status"></p>
           <p id="catalog-freshness" class="cs-fresh" hidden></p>
@@ -64,19 +64,6 @@
           <div class="cs-filters-main">
             <label class="cs-f-where">Où
               <input type="search" id="f-where" data-suggest="place" placeholder="Ville ou pays" autocomplete="off" data-testid="catalog-where" />
-            </label>
-            <label>Contrat
-              <select id="f-contract">
-                <option value="">Tous</option>
-                <option value="CDI">CDI</option>
-                <option value="CDD">CDD</option>
-                <option value="Stage">Stage</option>
-                <option value="Alternance">Alternance</option>
-                <option value="Freelance">Freelance</option>
-                <option value="Temps plein">Temps plein</option>
-                <option value="Temps partiel">Temps partiel</option>
-                <option value="NON-PRECISE">Non précisé</option>
-              </select>
             </label>
             <label>Mode
               <select id="f-mode">
@@ -103,6 +90,20 @@
             </button>
           </div>
           <div class="cs-filters-more" id="cs-more-filters" hidden>
+            <label>Type d’opportunité
+              <select id="f-opportunity-type">
+                <option value="">Tous</option>
+                <option value="JOB">Offres d’emploi</option>
+                <option value="PUBLIC_COMPETITION">Concours publics</option>
+              </select>
+            </label>
+            <label>Source
+              <select id="f-source">
+                <option value="">Toutes</option>
+                <option value="WADIFA_INFO">Wadifa Info</option>
+                <option value="REMOTE_OK">Remote OK</option>
+              </select>
+            </label>
             <label>Expérience
               <select id="f-experience">
                 <option value="">Tous</option>
@@ -143,7 +144,7 @@
             <select id="f-origin" hidden aria-hidden="true">
               <option value="">Toutes</option>
               <option value="hirelink">HireLink</option>
-              <option value="external">Offres web</option>
+              <option value="external">Offres externes</option>
             </select>
           </label>
           <label hidden>Compétence<select id="f-skill"><option value="">Toutes</option></select></label>
@@ -187,19 +188,19 @@
   <script defer src="../js/mascotte.js?v=20261105i"></script>
   <script defer src="../js/premium.js?v=20261106g"></script>
   <script defer src="../js/ui.js?v=20261106g"></script>
-  <script defer src="../js/api.js?v=20261109a"></script>
+  <script defer src="../js/api.js?v=20261130c"></script>
   <script defer src="../js/search.js?v=20261101r"></script>
   <script defer src="../js/places.js?v=20261116a"></script>
-  <script defer src="../js/credits.js?v=20261118d"></script>
-  <script defer src="../js/app-shell.js?v=20261118v8"></script>
-  <script defer src="../js/candidate-guide.js?v=20261118v8"></script>
+  <script defer src="../js/credits.js?v=20261124t08"></script>
+  <script defer src="../js/app-shell.js?v=20261130c"></script>
+  <script defer src="../js/candidate-guide.js?v=20261121a"></script>
   <script defer src="../js/growth.js?v=20261118c"></script>
   <script defer src="../js/skills.js?v=20261101r"></script>
   <script defer src="../js/offer-card.js?v=20261110g"></script>
-  <script defer src="../js/apply-wizard.js?v=20261110e"></script>
+  <script defer src="../js/apply-wizard.js?v=20261124t01"></script>
   <script defer src="../js/apply-profile-gate.js?v=20261106f"></script>
-  <script defer src="../js/suggest.js?v=20261118v6"></script>
-  <script defer src="../js/match.js?v=20261110e"></script>
-  <script defer src="../js/candidate-home.js?v=20261118v8"></script>
+  <script defer src="../js/suggest.js?v=20261122a"></script>
+  <script defer src="../js/match.js?v=20261130c"></script>
+  <script defer src="../js/candidate-home.js?v=20261130c"></script>
 </body>
 </html>

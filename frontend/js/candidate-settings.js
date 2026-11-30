@@ -51,6 +51,73 @@
     }
   });
 
+  async function loadJobAlerts() {
+    const list = $("job-alert-list");
+    if (!list) return;
+    list.textContent = "";
+    try {
+      const alerts = await HireLinkAPI.api("/job-alerts");
+      if (!Array.isArray(alerts) || alerts.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "muted";
+        empty.textContent = "Aucune alerte offres enregistrée.";
+        list.appendChild(empty);
+        return;
+      }
+      alerts.forEach((alert) => {
+        const row = document.createElement("div");
+        row.className = "rc-setting";
+        const text = document.createElement("div");
+        const title = document.createElement("strong");
+        title.textContent = alert.keywords || "Toutes les offres";
+        const detail = document.createElement("small");
+        detail.textContent = alert.location || alert.countryCode || "Tous les lieux";
+        text.append(title, detail);
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "btn btn-ghost btn-sm";
+        remove.textContent = "Supprimer";
+        remove.addEventListener("click", async () => {
+          try {
+            await HireLinkAPI.api("/job-alerts/" + alert.id, { method: "DELETE" });
+            loadJobAlerts();
+          } catch (err) {
+            RC.toast("Alertes", err.message, "danger");
+          }
+        });
+        row.append(text, remove);
+        list.appendChild(row);
+      });
+    } catch (err) {
+      RC.toast("Alertes", err.message, "danger");
+    }
+  }
+  loadJobAlerts();
+
+  $("btn-create-job-alert").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    RC.busy(btn, true);
+    try {
+      await HireLinkAPI.api("/job-alerts", {
+        method: "POST",
+        body: {
+          keywords: $("job-alert-keywords").value,
+          location: $("job-alert-location").value,
+          countryCode: "MA",
+          emailEnabled: false
+        }
+      });
+      $("job-alert-keywords").value = "";
+      $("job-alert-location").value = "";
+      RC.toast("Alertes", "Alerte offres enregistrée", "ok");
+      loadJobAlerts();
+    } catch (err) {
+      RC.toast("Alertes", err.message, "danger");
+    } finally {
+      RC.busy(btn, false);
+    }
+  });
+
   /* Apparence */
   const dark = $("theme-toggle");
   if (dark && window.HireLinkTheme) {

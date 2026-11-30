@@ -4,7 +4,7 @@ import jakarta.persistence.*;
 import java.time.Instant;
 
 /**
- * Message envoyé depuis la page Support (signalement, demande de précision, question).
+ * Message envoyé depuis la page Support (question, compte, entreprise, autre).
  * Visiteur ou utilisateur connecté : {@code userId} reste vide pour un visiteur.
  */
 @Entity
@@ -19,7 +19,7 @@ public class SupportRequest {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** SIGNALEMENT, QUESTION, COMPTE, ENTREPRISE, AUTRE. */
+    /** QUESTION, COMPTE, ENTREPRISE, AUTRE. Les anciennes valeurs SIGNALEMENT sont lues comme AUTRE. */
     @Column(nullable = false, length = 20)
     private String topic;
 

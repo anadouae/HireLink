@@ -185,7 +185,19 @@
         });
         out.forEach(function (o) { if (o.disabled) o.badge = "Déjà ajoutée"; });
         const exact = rows.some(function (r) { return r.exact || HireLinkSearch.compact(r.name) === HireLinkSearch.compact(q); });
-        if (!exact && q && !has(q)) out.push({ key: "custom", label: "Ajouter « " + q + " » comme nouvelle compétence", custom: true, name: q });
+        if (!exact && q && !has(q)) {
+          out.push({ key: "custom", label: "Ajouter « " + q + " » à mon profil", custom: true, name: q });
+          if (root.dataset.catalogProposal === "true") {
+            out.push({
+              key: "proposal",
+              label: "Proposer « " + q + " » au catalogue",
+              custom: true,
+              proposal: true,
+              name: q,
+              hint: "Validation administrateur requise",
+            });
+          }
+        }
         return out;
       });
     }
@@ -193,7 +205,20 @@
     HireLinkSearch.combobox(input, {
       fetch: suggestions,
       delay: 120,
-      onPick: function (item) { add(item.custom ? item.name : item.label, item.custom ? "OTHER" : item.code); },
+      onPick: function (item) {
+        add(item.custom ? item.name : item.label, item.custom ? "OTHER" : item.code);
+        if (item.proposal) {
+          api("/catalog/contributions", { method: "POST", body: { kind: "skill", label: item.name } })
+            .then(function (result) {
+              const app = global.HireLinkApp;
+              if (app && app.toast) app.toast(result.submitted ? "Proposition envoyée" : "Déjà proposée", result.message, result.submitted ? "ok" : "warn");
+            })
+            .catch(function (error) {
+              const app = global.HireLinkApp;
+              if (app && app.toast) app.toast("Proposition non envoyée", error.message || "Réessayez plus tard.", "danger");
+            });
+        }
+      },
       onEnter: function (text) { add(text, "OTHER"); },
       emptyText: "Aucune compétence proche : appuyez sur Entrée pour l’ajouter.",
     });

@@ -193,22 +193,21 @@ class ExternalJobAndCvIntegrationTest {
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(token(candidate));
         headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        byte[] pdf = ma.ensat.hirelink.support.TestDocuments.textPdf();
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-        body.add("file", new ByteArrayResource("Sara\nEXPERIENCES\nStage developpeur Java, Atlas Digital\n".getBytes(StandardCharsets.UTF_8)) {
-            @Override public String getFilename() { return "cv.txt"; }
+        body.add("file", new ByteArrayResource(pdf) {
+            @Override public String getFilename() { return "cv.pdf"; }
         });
         body.add("sections", sections);
         ResponseEntity<String> saved = http.exchange("/api/v1/me/cv", HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
-        assertEquals(HttpStatus.OK, saved.getStatusCode());
+        assertEquals(HttpStatus.OK, saved.getStatusCode(), () -> String.valueOf(saved.getBody()));
         assertEquals(42.0, applications.findById(application.getId()).orElseThrow().getMatchScore());
     }
 
     @Test
     void deuxSynchronisationsSimultaneesNeCreentPasDeDoublon() throws Exception {
         ExternalJobImportService target = AopTestUtils.getTargetObject(imports);
-        var field = ExternalJobImportService.class.getDeclaredField("syncLock");
-        field.setAccessible(true);
-        ReentrantLock lock = (ReentrantLock) field.get(target);
+        ReentrantLock lock = target.lockForSource(RemoteOkParser.SOURCE);
         assertTrue(lock.tryLock());
         ExternalJobImportService.SyncReport refused;
         try {
@@ -247,6 +246,40 @@ class ExternalJobAndCvIntegrationTest {
         assertEquals(1, rows);
         assertEquals(1, left.created() + right.created());
         assertEquals(0, left.withdrawn() + right.withdrawn());
+    }
+
+    @Test
+    void synchronisationsDeSourcesDifferentesNeSeBloquentPas() throws Exception {
+        ExternalJobImportService target = AopTestUtils.getTargetObject(imports);
+        ReentrantLock remoteLock = target.lockForSource(RemoteOkParser.SOURCE);
+        assertTrue(remoteLock.tryLock());
+        try {
+            List<ParsedExternalJob> other = List.of(new ParsedExternalJob(
+                    "ma-concurrent-1",
+                    "Developpeur Java",
+                    "Casa Tech",
+                    "https://example.com/jobs/ma-concurrent-1",
+                    "https://example.com/jobs/ma-concurrent-1/apply",
+                    "Casablanca",
+                    "CDI",
+                    "Offre test concurrence",
+                    "Java",
+                    null,
+                    null,
+                    null));
+            ExecutorService one = Executors.newSingleThreadExecutor();
+            Future<ExternalJobImportService.SyncReport> pending = one.submit(() ->
+                    imports.importSnapshot("TEST_OTHER", other));
+            ExternalJobImportService.SyncReport otherReport = pending.get(15, TimeUnit.SECONDS);
+            one.shutdownNow();
+            assertFalse(otherReport.message().contains("deja en cours"),
+                    "une autre source ne doit pas etre bloquee par le verrou Remote OK");
+            assertEquals(1, otherReport.created());
+            assertEquals(1, externalOffers.findBySource("TEST_OTHER").stream()
+                    .filter(r -> "ma-concurrent-1".equals(r.getExternalId())).count());
+        } finally {
+            remoteLock.unlock();
+        }
     }
 
     private User compte(Role role) {

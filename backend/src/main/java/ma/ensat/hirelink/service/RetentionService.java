@@ -4,6 +4,7 @@ import ma.ensat.hirelink.repository.AuditLogRepository;
 import ma.ensat.hirelink.repository.EmailOtpRepository;
 import ma.ensat.hirelink.repository.InAppNotificationRepository;
 import ma.ensat.hirelink.repository.PasswordResetTokenRepository;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -32,15 +33,18 @@ public class RetentionService {
     private final AuditLogRepository auditLogs;
     private final EmailOtpRepository otps;
     private final PasswordResetTokenRepository resetTokens;
+    private final JdbcTemplate jdbc;
 
     public RetentionService(InAppNotificationRepository notifications,
                             AuditLogRepository auditLogs,
                             EmailOtpRepository otps,
-                            PasswordResetTokenRepository resetTokens) {
+                            PasswordResetTokenRepository resetTokens,
+                            JdbcTemplate jdbc) {
         this.notifications = notifications;
         this.auditLogs = auditLogs;
         this.otps = otps;
         this.resetTokens = resetTokens;
+        this.jdbc = jdbc;
     }
 
     @Scheduled(cron = "${hirelink.retention.cron:0 15 3 * * *}")
@@ -51,8 +55,13 @@ public class RetentionService {
         int vieilles = notifications.purgeBefore(now.minus(NOTIF_TOUTES));
         int jetons = otps.purgeUsedOrExpired(now) + resetTokens.purgeOlderThan(now);
         int audit = auditLogs.purgeOlderThan(now.minus(AUDIT));
-        if (lues + vieilles + jetons + audit == 0) return;
-        log.info("Rétention : {} notifications lues, {} anciennes, {} jetons périmés, {} lignes d'audit supprimés",
-                lues, vieilles, jetons, audit);
+        int versionsCv = jdbc.update("""
+                DELETE FROM profile_versions
+                WHERE reason IN ('CV_IMPORT', 'CV_IMPORT_RESTORED')
+                  AND created_at <= DATE_SUB(CURRENT_TIMESTAMP(6), INTERVAL 7 DAY)
+                """);
+        if (lues + vieilles + jetons + audit + versionsCv == 0) return;
+        log.info("Rétention : {} notifications lues, {} anciennes, {} jetons périmés, {} lignes d'audit, {} versions CV supprimés",
+                lues, vieilles, jetons, audit, versionsCv);
     }
 }

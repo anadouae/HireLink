@@ -5,6 +5,7 @@ import ma.ensat.hirelink.model.Role;
 import ma.ensat.hirelink.model.User;
 import ma.ensat.hirelink.repository.UserRepository;
 import ma.ensat.hirelink.service.CvImportCommitService;
+import ma.ensat.hirelink.support.TestDocuments;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -12,7 +13,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -38,7 +38,7 @@ class CvImportTransactionProofTest {
         candidate.setFirstName("Avant");
         candidate.setLastName("Partie A");
         candidate.setRole(Role.CANDIDAT);
-        candidate.setPlanTier(PlanTier.GRATUIT);
+        candidate.setPlanTier(PlanTier.ESSENTIEL);
         candidate.setEmailVerified(true);
         candidate.setPasswordHash("$2a$04$unused");
         candidate.setSkills("Java");
@@ -106,8 +106,8 @@ class CvImportTransactionProofTest {
                 """, draftId);
         jdbc.update("""
                 INSERT INTO profile_versions
-                (user_id, reason, snapshot_json, expires_at)
-                VALUES (?, 'PREVIOUS_TEST', '{}', DATE_ADD(CURRENT_TIMESTAMP(6), INTERVAL 7 DAY))
+                (user_id, reason, snapshot_json, created_at, expires_at)
+                VALUES (?, 'PREVIOUS_TEST', '{}', CURRENT_TIMESTAMP(6), DATE_ADD(CURRENT_TIMESTAMP(6), INTERVAL 7 DAY))
                 """, candidate.getId());
 
         Map<String, Object> before = snapshot(candidate.getId(), draftId);
@@ -121,7 +121,7 @@ class CvImportTransactionProofTest {
                 + "\"draftId\":" + draftId + "}";
         MockMultipartFile file = new MockMultipartFile(
                 "file", "nouveau.pdf", "application/pdf",
-                "%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF".getBytes(StandardCharsets.US_ASCII));
+                TestDocuments.textPdf());
 
         assertThrows(ResponseStatusException.class, () -> commitService.commit(candidateRef, file, payload));
 

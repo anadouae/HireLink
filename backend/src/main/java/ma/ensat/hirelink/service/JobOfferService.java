@@ -3,14 +3,15 @@ package ma.ensat.hirelink.service;
 import ma.ensat.hirelink.dto.ApiDtos;
 import ma.ensat.hirelink.model.Application;
 import ma.ensat.hirelink.model.JobOffer;
-import ma.ensat.hirelink.model.OfferReport;
+import ma.ensat.hirelink.model.Membership;
 import ma.ensat.hirelink.model.Organization;
+import ma.ensat.hirelink.model.OrgRole;
+import ma.ensat.hirelink.model.OrganizationDepartment;
 import ma.ensat.hirelink.model.Role;
 import ma.ensat.hirelink.model.Tag;
 import ma.ensat.hirelink.model.User;
 import ma.ensat.hirelink.repository.ApplicationRepository;
 import ma.ensat.hirelink.repository.JobOfferRepository;
-import ma.ensat.hirelink.repository.OfferReportRepository;
 import ma.ensat.hirelink.repository.TagRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -19,6 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -31,12 +33,11 @@ import java.util.stream.Stream;
 /**
  * Offres + gate anti-fraude LinkedIn-like :
  * inscription libre ≠ publication libre (companyVerified).
- * Scan fake-job + signalement communautaire (≥3 → suspend).
+ * Scan anti-fraude des offres. La suspension reste une action administrateur.
  */
 @Service
 public class JobOfferService {
 
-    public static final int REPORT_SUSPEND_THRESHOLD = 3;
     /** Score à partir duquel une offre « correspond au profil » du candidat. */
     public static final double PROFILE_MATCH_THRESHOLD = 50.0;
 
@@ -45,7 +46,6 @@ public class JobOfferService {
     private final ApplicationRepository applicationRepository;
     private final CompanyVerificationService companyVerificationService;
     private final FraudOfferScanService fraudOfferScanService;
-    private final OfferReportRepository offerReportRepository;
     private final NotificationService notificationService;
     private final OrganizationService organizationService;
     private final TagRepository tagRepository;
@@ -58,6 +58,8 @@ public class JobOfferService {
     private final AuditService audit;
     private final CatalogListingIndexer catalogIndexer;
     private final PlanPolicyService planPolicy;
+    private final OrganizationDepartmentService departments;
+    private final OfferPipelineService pipelineStages;
 
     public JobOfferService(
             JobOfferRepository jobOfferRepository,
@@ -65,7 +67,6 @@ public class JobOfferService {
             ApplicationRepository applicationRepository,
             CompanyVerificationService companyVerificationService,
             FraudOfferScanService fraudOfferScanService,
-            OfferReportRepository offerReportRepository,
             NotificationService notificationService,
             OrganizationService organizationService,
             TagRepository tagRepository,
@@ -77,7 +78,9 @@ public class JobOfferService {
             CompanyFollowService companyFollowService,
             AuditService audit,
             CatalogListingIndexer catalogIndexer,
-            PlanPolicyService planPolicy
+            PlanPolicyService planPolicy,
+            OrganizationDepartmentService departments,
+            OfferPipelineService pipelineStages
     ) {
         this.planPolicy = planPolicy;
         this.tagRepository = tagRepository;
@@ -93,10 +96,11 @@ public class JobOfferService {
         this.applicationRepository = applicationRepository;
         this.companyVerificationService = companyVerificationService;
         this.fraudOfferScanService = fraudOfferScanService;
-        this.offerReportRepository = offerReportRepository;
         this.notificationService = notificationService;
         this.audit = audit;
         this.catalogIndexer = catalogIndexer;
+        this.departments = departments;
+        this.pipelineStages = pipelineStages;
     }
 
     @Transactional(readOnly = true)
@@ -106,7 +110,7 @@ public class JobOfferService {
                 .stream()
                 .filter(o -> !isExpired(o) && !isHiddenFromCandidates(o))
                 .map(o -> toDto(o, viewer, false));
-        if (viewer != null && viewer.getRole() == Role.CANDIDAT && matchingService.hasConfirmedSkills(viewer)) {
+        if (viewer != null && viewer.getRole() == Role.CANDIDAT && matchingService.hasProfileData(viewer)) {
             return stream
                     .sorted(Comparator.comparingDouble((ApiDtos.JobOfferResponse o) ->
                             o.matchScore() != null ? o.matchScore() : 0.0).reversed())
@@ -117,6 +121,11 @@ public class JobOfferService {
 
     @Transactional(readOnly = true)
     public List<ApiDtos.JobOfferResponse> listMine(User recruiter) {
+        return listMine(recruiter, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ApiDtos.JobOfferResponse> listMine(User recruiter, Long departmentId) {
         // Offres de toute l'organisation (R02) : un collègue voit et pilote les mêmes offres que le pipeline.
         // L'appartenance gravée sur l'offre fait foi ; les auteurs membres restent inclus pour les offres
         // antérieures à cette colonne.
@@ -130,7 +139,24 @@ public class JobOfferService {
             for (JobOffer o : jobOfferRepository.findByOrganizationId(org.getId())) byId.put(o.getId(), o);
         }
         for (JobOffer o : jobOfferRepository.findByRecruiterIdIn(authors)) byId.put(o.getId(), o);
-        return sorted(List.copyOf(byId.values()));
+        List<JobOffer> offers = new ArrayList<>(byId.values());
+        Membership me = organizationService.activeMemberships(recruiter).stream().findFirst().orElse(null);
+        boolean lead = me != null && me.getOrgRole() == OrgRole.OWNER;
+        if (lead) {
+            if (departmentId != null) {
+                offers = offers.stream()
+                        .filter(o -> o.getDepartment() != null && departmentId.equals(o.getDepartment().getId()))
+                        .toList();
+            }
+            return sorted(offers);
+        }
+        if (me != null && me.getDepartment() != null) {
+            Long dep = me.getDepartment().getId();
+            offers = offers.stream()
+                    .filter(o -> o.getDepartment() != null && dep.equals(o.getDepartment().getId()))
+                    .toList();
+        }
+        return sorted(offers);
     }
 
     private List<ApiDtos.JobOfferResponse> sorted(List<JobOffer> offers) {
@@ -166,7 +192,9 @@ public class JobOfferService {
         // l'auteur entre deux organisations. Un administrateur sans espace entreprise n'en attache aucun.
         o.setOrganization(organizationService.currentOrganization(recruiter));
         applyWithFraudGate(o, req, wantPublish);
+        applyDepartment(o, req.departmentId());
         jobOfferRepository.save(o);
+        pipelineStages.ensureDefaults(o);
         syncCatalog(o);
         audit.ok(wantPublish ? "OFFER_PUBLISHED" : "OFFER_CREATED", recruiter, "OFFER", o.getId(), o.getTitle());
         if (o.isPublished()) companyFollowService.announceNewOffer(o);
@@ -187,14 +215,29 @@ public class JobOfferService {
         }
         if (o.isSuspended() && wantPublish && recruiter.getRole() != Role.ADMINISTRATEUR) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Offre suspendue après signalements — contactez un administrateur");
+                    "Cette offre est suspendue. Pour en savoir plus, consultez l'Aide ou contactez le support : support@hirelink.ma");
         }
         applyWithFraudGate(o, req, wantPublish);
+        applyDepartment(o, req.departmentId());
         jobOfferRepository.save(o);
+        pipelineStages.ensureDefaults(o);
         syncCatalog(o);
         audit.ok("OFFER_UPDATED", recruiter, "OFFER", o.getId(), o.getTitle());
         if (o.isPublished() && !wasPublished) companyFollowService.announceNewOffer(o);
         return toDto(o, null);
+    }
+
+    private void applyDepartment(JobOffer o, Long departmentId) {
+        if (departmentId == null) {
+            // Absent du payload JSON (souvent) : ne pas effacer. Pour effacer, envoyer 0.
+            return;
+        }
+        if (departmentId <= 0L) {
+            o.setDepartment(null);
+            return;
+        }
+        OrganizationDepartment d = departments.requireForOrg(departmentId, o.getOrganization());
+        o.setDepartment(d);
     }
 
     @Transactional
@@ -223,7 +266,7 @@ public class JobOfferService {
         }
         if (o.isSuspended() && recruiter.getRole() != Role.ADMINISTRATEUR) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Offre suspendue après signalements — contactez un administrateur");
+                    "Cette offre est suspendue. Pour en savoir plus, consultez l'Aide ou contactez le support : support@hirelink.ma");
         }
         if (o.isPublished()) return toDto(o, null);
         if (recruiter.getRole() != Role.ADMINISTRATEUR) assertCanPublish(recruiter, o.getId());
@@ -326,7 +369,6 @@ public class JobOfferService {
         copy.setTags(new LinkedHashSet<>(src.getTags()));
         copy.setLocation(src.getLocation());
         copy.setContractType(src.getContractType());
-        copy.setResponseSlaDays(src.getResponseSlaDays());
         copy.setCompensationType(src.getCompensationType());
         copy.setSalaryMin(src.getSalaryMin());
         copy.setSalaryMax(src.getSalaryMax());
@@ -345,10 +387,12 @@ public class JobOfferService {
         copy.setEducationLevel(src.getEducationLevel());
         copy.setPositions(src.getPositions());
         copy.setBenefits(src.getBenefits());
+        copy.setDepartment(src.getDepartment());
         // une copie ne renaît pas avec une date limite déjà dépassée
         copy.setDeadline(src.getDeadline() != null && src.getDeadline().isAfter(BusinessTime.today()) ? src.getDeadline() : null);
         copy.setPublished(false);
         jobOfferRepository.save(copy);
+        pipelineStages.ensureDefaults(copy);
         audit.ok("OFFER_DUPLICATED", recruiter, "OFFER", copy.getId(), "copie de l'offre " + id + " — " + copy.getTitle());
         return toDto(copy, null);
     }
@@ -371,18 +415,17 @@ public class JobOfferService {
 
     /* --------------------------------------------------------------- modération */
 
-    /** Suspendre après signalement confirmé : la vitrine s'éteint et le recruteur connaît le motif. */
+    /** Suspendre une offre : la vitrine s'éteint et le recruteur connaît le motif. */
     @Transactional
     public ApiDtos.JobOfferResponse adminSuspend(User admin, Long id, String reason) {
         JobOffer o = requireModeration(admin, id);
         if (o.isSuspended()) return toDto(o, null);
-        String why = reason == null || reason.isBlank() ? "Signalement confirmé par la modération" : reason.trim();
+        String why = reason == null || reason.isBlank() ? "Offre suspendue par l'administration" : reason.trim();
         o.setSuspended(true);
         o.setPublished(false);
         o.setQuarantineReason("MODERATION: " + why);
         jobOfferRepository.save(o);
         syncCatalog(o);
-        resolveReports(o.getId(), "FONDE", admin.getEmail());
         notificationService.push("offer:" + o.getId(), o.getRecruiter().getId(), "Offre suspendue",
                 "« " + o.getTitle() + " » a été suspendue par la modération : " + why, "MODERATION");
         return toDto(o, null);
@@ -396,13 +439,12 @@ public class JobOfferService {
         o.setQuarantineReason(null);
         jobOfferRepository.save(o);
         syncCatalog(o);
-        resolveReports(o.getId(), "ECARTE", admin.getEmail());
         notificationService.push("offer:" + o.getId(), o.getRecruiter().getId(), "Offre rétablie",
                 "« " + o.getTitle() + " » n'est plus suspendue. Publiez-la de nouveau pour la remettre en vitrine.", "MODERATION");
         return toDto(o, null);
     }
 
-    /** Retirer une offre de la vitrine sans la sanctionner : le signalement n'est pas confirmé, mais le doute suffit. */
+    /** Retirer une offre de la vitrine sans la clôturer ni l'archiver. */
     @Transactional
     public ApiDtos.JobOfferResponse adminUnpublish(User admin, Long id) {
         JobOffer o = requireModeration(admin, id);
@@ -414,12 +456,6 @@ public class JobOfferService {
         return toDto(o, null);
     }
 
-    /** Écarter les signalements d'une offre : rien n'est touché, la file se vide — c'est la réponse « hors sujet ». */
-    @Transactional
-    public int adminDismissReports(User admin, Long id) {
-        JobOffer o = requireModeration(admin, id);
-        return resolveReports(o.getId(), "ECARTE", admin.getEmail());
-    }
 
     private JobOffer requireModeration(User admin, Long id) {
         if (admin == null || admin.getRole() != Role.ADMINISTRATEUR) {
@@ -429,24 +465,8 @@ public class JobOfferService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Offre introuvable"));
     }
 
-    /**
-     * Les signalements d'une même offre se traitent ensemble : le sujet de la file est l'offre, pas l'alerte.
-     * Une décision déjà prise n'est jamais réécrite — suspendre puis rétablier laisse les deux traces.
-     */
-    private int resolveReports(Long offerId, String decision, String handlerEmail) {
-        int handled = 0;
-        for (OfferReport r : offerReportRepository.findByJobOfferIdOrderByCreatedAtAsc(offerId)) {
-            if (r.getResolvedAt() != null) continue;
-            r.setStatus(decision);
-            r.setResolvedAt(Instant.now());
-            r.setHandledByEmail(handlerEmail);
-            offerReportRepository.save(r);
-            handled++;
-        }
-        return handled;
-    }
-
-    private JobOffer requireManaged(User recruiter, Long id) {        JobOffer o = jobOfferRepository.findById(id)
+    private JobOffer requireManaged(User recruiter, Long id) {
+        JobOffer o = jobOfferRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Offre introuvable"));
         if (!organizationService.canManageOffer(recruiter, o)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Pas propriétaire");
@@ -461,52 +481,6 @@ public class JobOfferService {
 
     private static boolean isOpenToCandidates(JobOffer o) {
         return o.isPublished() && !o.isSuspended() && !isHiddenFromCandidates(o);
-    }
-
-    /** Signalement communautaire — 3 alertes → suspension auto. */
-    @Transactional
-    public Map<String, Object> report(User reporter, Long offerId, String reason) {
-        if (reporter.getRole() != Role.CANDIDAT && reporter.getRole() != Role.ADMINISTRATEUR) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Signalement réservé aux candidats");
-        }
-        JobOffer o = jobOfferRepository.findById(offerId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Offre introuvable"));
-        if (!o.isPublished()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Offre non publiée");
-        }
-        if (offerReportRepository.findByJobOfferIdAndReporterUserId(offerId, reporter.getId()).isPresent()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Vous avez déjà signalé cette offre");
-        }
-        OfferReport r = new OfferReport();
-        r.setJobOfferId(offerId);
-        r.setReporterUserId(reporter.getId());
-        r.setReason(reason == null || reason.isBlank() ? "SIGNALEMENT" : reason.trim());
-        offerReportRepository.save(r);
-
-        int count = (int) offerReportRepository.countByJobOfferId(offerId);
-        o.setReportCount(count);
-        boolean suspendedNow = false;
-        if (count >= REPORT_SUSPEND_THRESHOLD) {
-            o.setSuspended(true);
-            o.setPublished(false);
-            o.setQuarantineReason("SUSPENDED_BY_REPORTS (" + count + ")");
-            suspendedNow = true;
-            notificationService.push("offer:" + o.getId(), o.getRecruiter().getId(),
-                    "Offre suspendue",
-                    "« " + o.getTitle() + " » a été suspendue après " + count + " signalements.",
-                    "MODERATION");
-        }
-        jobOfferRepository.save(o);
-        syncCatalog(o);
-
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("offerId", offerId);
-        m.put("reportCount", count);
-        m.put("threshold", REPORT_SUSPEND_THRESHOLD);
-        m.put("suspended", o.isSuspended());
-        m.put("suspendedNow", suspendedNow);
-        m.put("status", suspendedNow ? "SUSPENDED" : "REPORTED");
-        return m;
     }
 
     /** Middleware logique : Inscription libre ≠ Publication libre + quotas formule. */
@@ -549,9 +523,6 @@ public class JobOfferService {
                 ? null : skillCatalog.normaliseList(req.niceToHaveSkills(), 500));
         o.setTags(resolveTags(o.getRequiredSkills()));
         o.setLocation(normalizeLocation(req.location(), o));
-        if (req.responseSlaDays() != null && req.responseSlaDays() >= 1) {
-            o.setResponseSlaDays(req.responseSlaDays());
-        }
         offerTerms.apply(o, req);
 
         var scan = fraudOfferScanService.scan(req.title(), req.description());
@@ -581,6 +552,16 @@ public class JobOfferService {
         }
     }
 
+
+    /** Motif montré à l'utilisateur : libellé neutre si l'ancienne cause interne mentionnait des signalements. */
+    private static String visibleQuarantineReason(String reason) {
+        if (reason == null || reason.isBlank()) return null;
+        if (reason.startsWith("SUSPENDED_BY_REPORTS")) {
+            return "Offre suspendue. Consultez l'Aide ou contactez le support : support@hirelink.ma";
+        }
+        return reason;
+    }
+
     private void requireRecruiter(User u) {
         if (u.getRole() != Role.RECRUTEUR && u.getRole() != Role.ADMINISTRATEUR) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Réservé aux recruteurs");
@@ -593,7 +574,7 @@ public class JobOfferService {
     }
 
     /**
-     * A6 : suspension, compteur de signalements et motif de quarantaine sont des informations de
+     * A6 : suspension et motif de quarantaine sont des informations de
      * modération. Elles ne sortent que vers un gestionnaire de l'offre ou un administrateur ; la vitrine
      * publique et le tableau de bord d'une autre organisation reçoivent ces champs neutres.
      */
@@ -618,11 +599,9 @@ public class JobOfferService {
                 o.getRequiredSkills(),
                 o.getLocation(),
                 o.getContractType(),
-                o.getResponseSlaDays(),
                 o.isPublished(),
                 moderationVisible && o.isSuspended(),
-                moderationVisible ? o.getReportCount() : 0,
-                moderationVisible ? o.getQuarantineReason() : null,
+                moderationVisible ? visibleQuarantineReason(o.getQuarantineReason()) : null,
                 o.getRecruiter().getId(),
                 o.getRecruiter().getFullName(),
                 o.getCreatedAt(),
@@ -660,7 +639,9 @@ public class JobOfferService {
                 o.getNiceToHaveSkills(),
                 breakdown,
                 o.getClosedAt(),
-                o.getArchivedAt()
+                o.getArchivedAt(),
+                o.getDepartment() != null ? o.getDepartment().getId() : null,
+                o.getDepartment() != null ? o.getDepartment().getName() : null
         );
     }
 

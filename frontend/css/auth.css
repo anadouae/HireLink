@@ -698,3 +698,10 @@
 .backup-codes { list-style: none; margin: 0.6rem 0 1rem; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem; }
 .backup-codes li { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: var(--text-base); letter-spacing: 0.06em; text-align: center; padding: 0.5rem 0.4rem; border: 1px dashed var(--line, #d9d0c7); border-radius: 10px; background: rgba(0, 0, 0, 0.03); user-select: all; }
 
+/* Inscription expert : packs et façons d'accompagner */
+.auth-choices { margin: 0 0 0.9rem; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.auth-choices legend { width: 100%; margin-bottom: 0.4rem; font-weight: 600; font-size: var(--text-sm); color: var(--ink); }
+.auth-choices label { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.4rem 0.75rem; border: 1px solid var(--line-strong); border-radius: 999px; cursor: pointer; font-size: var(--text-xs); background: #fff; }
+.auth-choices label:has(input:checked) { border-color: var(--rose); box-shadow: 0 0 0 3px var(--rose-soft); }
+.auth-choices input { accent-color: var(--rose); }
+#fields-expert textarea { width: 100%; font: inherit; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 0.65rem 0.8rem; resize: vertical; }

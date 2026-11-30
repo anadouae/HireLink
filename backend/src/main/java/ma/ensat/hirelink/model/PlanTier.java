@@ -99,7 +99,7 @@ public enum PlanTier {
             case ESSENTIEL, GRATUIT -> 0;
             case PROFESSIONNEL -> 299;
             case ENTREPRISE -> 699;
-            case PERFORMANCE -> 39;
+            case PERFORMANCE -> 49;
             default -> 0;
         };
     }

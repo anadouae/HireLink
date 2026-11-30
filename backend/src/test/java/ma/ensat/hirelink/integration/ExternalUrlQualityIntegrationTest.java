@@ -13,7 +13,6 @@ import ma.ensat.hirelink.repository.UserRepository;
 import ma.ensat.hirelink.security.ClientInfo;
 import ma.ensat.hirelink.security.JwtService;
 import ma.ensat.hirelink.service.ExternalJobImportService;
-import ma.ensat.hirelink.service.MarocPartnerFeedParser;
 import ma.ensat.hirelink.service.ParsedExternalJob;
 import ma.ensat.hirelink.service.SessionService;
 import ma.ensat.hirelink.service.UrlQuality;
@@ -22,16 +21,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.util.StreamUtils;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -43,7 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Phase 1 - qualite URL / quarantaine sur hirelink_test uniquement (create-drop).
+ * Phase 1 - qualite URL / quarantaine sur HIRELINK_TEST_DB_MAIN uniquement (create-drop).
  * Aucune ecriture sur la base de demonstration hirelink.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -121,21 +117,25 @@ class ExternalUrlQualityIntegrationTest {
     }
 
     @Test
-    void sampleMarocHomepagesQuarantineesHorsVitrine() throws Exception {
-        String json = StreamUtils.copyToString(
-                new ClassPathResource("feeds/maroc-emploi-partenaires.v1.json").getInputStream(),
-                StandardCharsets.UTF_8);
-        List<ParsedExternalJob> jobs = new MarocPartnerFeedParser().parse(json);
-        ExternalJobImportService.SyncReport report = imports.importSnapshot(MarocPartnerFeedParser.SOURCE, jobs);
-        long quarantined = externalOffers.findBySource(MarocPartnerFeedParser.SOURCE).stream()
+    void genericHomeUrlsAreQuarantinedAndHiddenFromListing() {
+        List<ParsedExternalJob> jobs = List.of(
+                new ParsedExternalJob("h1", "Offre accueil", "Co A",
+                        "https://www.rekrute.com/", "https://www.rekrute.com/",
+                        "Casablanca", "CDI", "d", "Java", null, null, java.time.Instant.now()),
+                new ParsedExternalJob("h2", "Offre portail", "Co B",
+                        "https://www.emploi.ma/", "https://www.emploi.ma/",
+                        "Rabat", "CDI", "d", "Java", null, null, java.time.Instant.now())
+        );
+        ExternalJobImportService.SyncReport report = imports.importSnapshot("REMOTE_OK", jobs);
+        long quarantined = externalOffers.findBySource("REMOTE_OK").stream()
+                .filter(o -> "h1".equals(o.getExternalId()) || "h2".equals(o.getExternalId()))
                 .filter(ExternalJobOffer::isQuarantined).count();
-        long available = externalOffers.findBySource(MarocPartnerFeedParser.SOURCE).stream()
+        long available = externalOffers.findBySource("REMOTE_OK").stream()
+                .filter(o -> "h1".equals(o.getExternalId()) || "h2".equals(o.getExternalId()))
                 .filter(ExternalJobOffer::isAvailable).count();
-        assertTrue(report.created() >= 8);
-        assertEquals(report.created(), quarantined);
+        assertEquals(2, report.created());
+        assertEquals(2, quarantined);
         assertEquals(0, available);
-        assertEquals(0, externalOffers.findByAvailableTrueOrderByPublishedAtDesc().stream()
-                .filter(o -> MarocPartnerFeedParser.SOURCE.equals(o.getSource())).count());
     }
 
     @Test

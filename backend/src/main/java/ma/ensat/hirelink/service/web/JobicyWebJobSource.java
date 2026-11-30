@@ -58,10 +58,13 @@ public class JobicyWebJobSource implements WebJobSource {
         String q = query == null ? "" : query.trim();
         String cacheKey = "JOBICY|" + q.toLowerCase(Locale.ROOT) + "|"
                 + (countryCode == null ? "ALL" : countryCode) + "|" + (location == null ? "" : location);
-        List<DiscoveredJob> cached = cache.get(cacheKey);
-        if (cached != null) {
-            return cached.size() <= limit ? cached : cached.subList(0, limit);
-        }
+        List<DiscoveredJob> cached = cache.getOrLoad(cacheKey, cacheTtlSec,
+                () -> loadRemote(query, countryCode, location, limit));
+        return cached.size() <= limit ? cached : cached.subList(0, limit);
+    }
+
+    private List<DiscoveredJob> loadRemote(String query, String countryCode, String location, int limit) {
+        String q = query == null ? "" : query.trim();
         try {
             StringBuilder url = new StringBuilder(apiBase)
                     .append("?count=").append(Math.min(50, Math.max(limit * 3, 20)));
@@ -111,8 +114,7 @@ public class JobicyWebJobSource implements WebJobSource {
                 out.add(job);
                 if (out.size() >= Math.max(limit, 20)) break;
             }
-            cache.put(cacheKey, out, cacheTtlSec);
-            return out.size() <= limit ? out : out.subList(0, limit);
+            return out;
         } catch (Exception e) {
             throw new IllegalStateException("Jobicy indisponible : " + e.getMessage(), e);
         }

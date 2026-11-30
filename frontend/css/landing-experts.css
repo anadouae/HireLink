@@ -1,0 +1,12 @@
+/* Accueil — section « Devenir expert partenaire » */
+.xp-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.9fr); gap: clamp(1.5rem, 4vw, 3.5rem); align-items: center; }
+.xp-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
+.xp-steps li { display: grid; grid-template-columns: 2.4rem 1fr; column-gap: 0.9rem; padding: 1.1rem 1.2rem; border: 1px solid var(--line); border-radius: var(--radius-lg, 18px); background: var(--surface, #fff); }
+.xp-steps b { grid-row: span 2; display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 999px; background: var(--burgundy); color: var(--paper); font-weight: 700; }
+.xp-steps strong { font-size: 1.02rem; color: var(--ink); }
+.xp-steps span { color: var(--ink-soft); font-size: 0.95rem; }
+.xp-cta { display: grid; gap: 1rem; justify-items: start; padding: clamp(1.25rem, 3vw, 2rem); border: 1px solid var(--line); border-radius: var(--radius-lg, 18px); background: var(--surface, #fff); box-shadow: var(--shadow-sm); }
+.xp-cta p { margin: 0; color: var(--ink-soft); }
+.xp-cta .xp-cta-note { font-size: 0.9rem; }
+.xp-cta .xp-cta-note a { color: var(--burgundy); font-weight: 600; }
+@media (max-width: 900px) { .xp-layout { grid-template-columns: 1fr; } }

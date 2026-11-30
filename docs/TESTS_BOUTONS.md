@@ -68,6 +68,6 @@ Méthode : chaque élément cliquable visible (liens, boutons, onglets, menus, f
 | app/recruiter-offers.html | owner | [scénario BDD] menu offre ⋯ > « Critères de scorecard » | ouvre la modale des critères | OK (modale=true) |
 | app/recruiter-offers.html | owner | [scénario BDD] menu offre ⋯ > « Dépublier » | bascule job_offers.published en base | OK (offre #8 published → 0) |
 | app/recruiter-offers.html | owner | [scénario BDD] menu offre ⋯ > « Publier » | rétablit l’état initial en base | OK (offre #8 published → 1) |
-| app/candidate-profile.html | candidat | [scénario BDD] details « Sections lues » > button#btn-confirm-cv « Confirmer ces sections » | sans CV déposé : bouton désactivé avec explication (le serveur refuserait) | OK (désactivé=true, « Déposez d’abord un CV (PDF ou image) pour confirmer ses sections. ») |
+| app/candidate-profile.html | candidat | [scénario BDD] details « Sections lues » > button#btn-confirm-cv « Confirmer ces sections » | sans CV déposé : bouton désactivé avec explication (le serveur refuserait) | OK (désactivé=true, « Déposez d’abord un CV (PDF texte ou DOCX) pour confirmer ses sections. ») |
 
 La matrice complète (page, rôle, élément, action attendue, résultat), ligne par ligne, se trouve dans `docs/TESTS_BOUTONS.csv`.

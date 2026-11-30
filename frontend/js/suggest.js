@@ -65,6 +65,16 @@
                 customValue: q.trim(),
                 sub: "Saisie libre",
               });
+              if (!isCompany && input.dataset.catalogProposal === "true") {
+                deduplicated.push({
+                  key: "proposal:" + q.trim(),
+                  label: 'Proposer "' + q.trim() + '" au catalogue',
+                  custom: true,
+                  proposal: true,
+                  customValue: q.trim(),
+                  sub: "Validation administrateur requise",
+                });
+              }
             }
             cache.set(cacheKey, deduplicated);
             return deduplicated;
@@ -75,6 +85,26 @@
         input.dispatchEvent(new Event("input", { bubbles: true }));
         input.dispatchEvent(new Event("change", { bubbles: true }));
         paintFlag();
+        if (item.proposal) {
+          HireLinkAPI.api("/catalog/contributions", {
+            method: "POST",
+            body: { kind: kind, label: item.customValue },
+          }).then(function (result) {
+            const app = window.HireLinkApp;
+            if (app && app.toast) app.toast(
+              result.submitted ? "Proposition envoyée" : "Déjà proposée",
+              result.message,
+              result.submitted ? "ok" : "warn"
+            );
+          }).catch(function (error) {
+            const app = window.HireLinkApp;
+            if (app && app.toast) app.toast(
+              "Proposition non envoyée",
+              error.message || "Réessayez plus tard.",
+              "danger"
+            );
+          });
+        }
       },
     });
 

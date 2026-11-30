@@ -35,7 +35,7 @@ class PlanTierQuotaTest {
         assertEquals(5, PlanTier.GRATUIT.defaultAiCredits());
         assertTrue(PlanTier.GRATUIT.rollingThirtyDayCredits());
         assertEquals(40, PlanTier.PERFORMANCE.defaultAiCredits());
-        assertEquals(39, PlanTier.PERFORMANCE.defaultMonthlyMadTtc());
+        assertEquals(49, PlanTier.PERFORMANCE.defaultMonthlyMadTtc());
         assertFalse(PlanTier.PERFORMANCE.rollingThirtyDayCredits());
     }
 }

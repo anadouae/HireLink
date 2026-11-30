@@ -13,6 +13,7 @@ import ma.ensat.hirelink.service.WebJobDiscovery;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -32,10 +33,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Affichage progressif (/catalog/offers sans attendre le Web, puis /catalog/web-offers), doublons HireLink / web,
- * libellés de contrat en français, date des offres web et choix « Non précisé ». Base isolée {@code hirelink_weboffers}.
+ * libellés de contrat en français, date des offres web et choix « Non précisé ». Base temporaire dédiée.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "spring.datasource.url=jdbc:mysql://127.0.0.1:3306/hirelink_weboffers?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&connectTimeout=8000",
+        "spring.datasource.url=jdbc:mysql://127.0.0.1:3306/${HIRELINK_TEST_DB_WEB_OFFERS}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&connectTimeout=8000",
         "spring.datasource.username=root",
         "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop",
@@ -43,7 +44,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
         "hirelink.scheduling.enabled=false",
         "hirelink.web-search.enabled=false",
         "hirelink.external-jobs.startup-sync=false",
-        "hirelink.external-jobs.maroc.enabled=false",
         "hirelink.external-jobs.remoteok.enabled=false",
         "hirelink.external-jobs.jooble.enabled=false",
         "hirelink.jwt.secret=hirelink-weboffers-isolation-test-key-not-for-real-use-0000",
@@ -77,11 +77,14 @@ class CatalogWebOffersIsolationTest {
     @Autowired CatalogListingRepository listings;
     @Autowired JobOfferRepository jobOffers;
     @Autowired UserRepository users;
+    @Autowired JdbcTemplate jdbc;
     @Autowired PasswordEncoder encoder;
 
     @BeforeEach
     void seed() {
         listings.deleteAll();
+        jdbc.update("UPDATE applications SET pipeline_stage_id = NULL");
+        jdbc.update("DELETE FROM offer_pipeline_stages");
         jobOffers.deleteAll();
         User recruiter = new User();
         recruiter.setEmail("rec-web-" + Long.toHexString(System.nanoTime()) + "@test.hirelink.local");

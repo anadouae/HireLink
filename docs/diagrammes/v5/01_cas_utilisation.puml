@@ -22,7 +22,7 @@ expérience, mode de travail"
   usecase UC_profil as "Gérer son profil : compétences,
 CV, disponibilité"
   usecase UC_ocr as "Importer un CV et
-l'analyser (OCR)"
+l'importer et vérifier ses sections"
   usecase UC_postuler as "Postuler (assistant en étapes)"
   usecase UC_suivi as "Suivre l'avancement
 de ses candidatures"

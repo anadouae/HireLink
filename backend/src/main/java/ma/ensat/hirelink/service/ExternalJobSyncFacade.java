@@ -1,15 +1,10 @@
 package ma.ensat.hirelink.service;
 
 import ma.ensat.hirelink.service.external.ExternalJobConnector;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.Resource;
-import org.springframework.core.io.ResourceLoader;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,7 +13,7 @@ import java.util.Map;
 /**
  * Orchestre la synchronisation des sources activees.
  * Phase 2 : delegue aux ExternalJobConnector (Greenhouse/Lever/Ashby) quand presents ;
- * conserve Remote OK / Maroc comme chemins legacy.
+ * conserve Remote OK comme chemin legacy.
  */
 @Service
 public class ExternalJobSyncFacade {
@@ -27,22 +22,15 @@ public class ExternalJobSyncFacade {
     private final ExternalSourceCatalog catalog;
     private final RemoteOkClient remoteOkClient;
     private final RemoteOkParser remoteOkParser = new RemoteOkParser();
-    private final MarocPartnerFeedParser marocParser = new MarocPartnerFeedParser();
-    private final ResourceLoader resources;
-    private final String marocFeedLocation;
     private final Map<String, ExternalJobConnector> connectors = new LinkedHashMap<>();
 
     public ExternalJobSyncFacade(ExternalJobImportService imports,
                                  ExternalSourceCatalog catalog,
                                  RemoteOkClient remoteOkClient,
-                                 ResourceLoader resources,
-                                 List<ExternalJobConnector> connectorList,
-                                 @Value("${hirelink.external-jobs.maroc.feed:classpath:feeds/maroc-emploi-partenaires.v1.json}") String marocFeedLocation) {
+                                 List<ExternalJobConnector> connectorList) {
         this.imports = imports;
         this.catalog = catalog;
         this.remoteOkClient = remoteOkClient;
-        this.resources = resources;
-        this.marocFeedLocation = marocFeedLocation;
         if (connectorList != null) {
             for (ExternalJobConnector c : connectorList) {
                 connectors.put(c.sourceCode(), c);
@@ -51,15 +39,39 @@ public class ExternalJobSyncFacade {
     }
 
     public List<ExternalJobImportService.SyncReport> syncAllEnabled() {
-        List<ExternalJobImportService.SyncReport> reports = new ArrayList<>();
+        List<ExternalSourceCatalog.SourceInfo> enabled = new ArrayList<>();
         for (ExternalSourceCatalog.SourceInfo source : catalog.enabled()) {
-            reports.add(syncOne(source.code()));
+            enabled.add(source);
         }
-        if (reports.isEmpty()) {
+        if (enabled.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Aucune source externe n'est activee : la synchronisation est desactivee dans la configuration.");
         }
-        return reports;
+        // T09 : sources independantes en parallele (verrou par source dans importSnapshot).
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(
+                Math.min(4, enabled.size()));
+        try {
+            List<java.util.concurrent.CompletableFuture<ExternalJobImportService.SyncReport>> futures = new ArrayList<>();
+            for (ExternalSourceCatalog.SourceInfo source : enabled) {
+                String code = source.code();
+                futures.add(java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                    try {
+                        return syncOne(code);
+                    } catch (RuntimeException e) {
+                        return new ExternalJobImportService.SyncReport(
+                                code, 0, 0, 0, 0, 0, 0, true,
+                                e.getMessage() == null ? "echec" : e.getMessage());
+                    }
+                }, pool));
+            }
+            List<ExternalJobImportService.SyncReport> reports = new ArrayList<>();
+            for (var f : futures) {
+                reports.add(f.join());
+            }
+            return reports;
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     public ExternalJobImportService.SyncReport syncOne(String code) {
@@ -78,9 +90,6 @@ public class ExternalJobSyncFacade {
             }
             if (ExternalSourceCatalog.REMOTE_OK.equals(info.code())) {
                 return imports.importSnapshot(info.code(), remoteOkParser.parse(remoteOkClient.fetch()));
-            }
-            if (ExternalSourceCatalog.MAROC_EMPLOI.equals(info.code())) {
-                return imports.importSnapshot(info.code(), marocParser.parse(readFeed(marocFeedLocation)));
             }
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Connecteur non implemente pour " + info.code());
         } catch (IllegalArgumentException e) {
@@ -114,13 +123,4 @@ public class ExternalJobSyncFacade {
         }
     }
 
-    private String readFeed(String location) throws Exception {
-        Resource resource = resources.getResource(location);
-        if (!resource.exists()) {
-            throw new IllegalStateException("Flux partenaire introuvable : " + location);
-        }
-        try (InputStream in = resource.getInputStream()) {
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        }
-    }
 }

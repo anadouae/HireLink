@@ -10,9 +10,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ExternalOfferListabilityStillOkTest {
     @Test
     void marocExcluded() {
-        ExternalOfferListability p = new ExternalOfferListability("MAROC_EMPLOI");
+        ExternalOfferListability p = new ExternalOfferListability("SAMPLE_EXCLUDED");
         ExternalJobOffer o = new ExternalJobOffer();
-        o.setSource("MAROC_EMPLOI");
+        o.setSource("SAMPLE_EXCLUDED");
         o.setAvailable(true);
         o.setUrlQuality("DEEP");
         assertFalse(p.isListable(o));

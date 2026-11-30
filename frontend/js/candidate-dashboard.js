@@ -8,28 +8,16 @@
   const esc = RC.esc;
   const ico = (n) => (global.HLIcons ? HLIcons.svg(n) : "");
   const CLOSED = ["REJECTED", "WITHDRAWN"];
-  const STEPS = [["SUBMITTED", "Envoyée"], ["SCREENING", "Étude"], ["SHORTLISTED", "Shortlist"], ["INTERVIEW", "Entretien"], ["OFFER", "Décision"]];
-  const KIND_FR = { HR: "Entretien RH", TECHNICAL: "Entretien technique", MANAGER: "Avec le manager", CASE: "Étude de cas", TEAM: "Rencontre d’équipe", FINAL: "Entretien final" };
+  const STEPS = [["SUBMITTED", "Envoyée"], ["SCREENING", "Étude"], ["SHORTLISTED", "Shortlist"], ["INTERVIEW", "Entretien"]];
+  const KIND_FR = { HR: "Entretien RH", TECHNICAL: "Test technique", MANAGER: "Avec le manager", CASE: "Étude de cas", TEAM: "Rencontre d’équipe", FINAL: "Entretien final" };
   const NEXT = {
     SUBMITTED: "Le recruteur va étudier votre dossier.",
     SCREENING: "Votre dossier est en cours d’étude.",
     SHORTLISTED: "Vous êtes présélectionné : un entretien peut vous être proposé.",
     INTERVIEW: "Étape entretien.",
-    OFFER: "Une proposition est en préparation.",
-    HIRED: "Félicitations, vous êtes recruté !",
     REJECTED: "Candidature non retenue.",
     WITHDRAWN: "Vous avez retiré cette candidature.",
   };
-
-  function profileChecks(me) {
-    const has = (v) => !!(v && String(v).trim());
-    return [
-      [has(me && me.cvFileName), "Déposer votre CV", "candidate-profile.html#cv"],
-      [has(me && me.cvSections), "Confirmer les sections de votre CV", "candidate-profile.html"],
-      [has(me && me.skills), "Renseigner vos compétences", "candidate-profile.html"],
-      [has(me && me.soughtRoles), "Indiquer le métier recherché", "candidate-profile.html"],
-    ];
-  }
 
   function tile(o) {
     const zero = !o.count;
@@ -51,20 +39,32 @@
   function tracker(a) {
     const closed = CLOSED.includes(a.status);
     let idx = STEPS.findIndex((s) => s[0] === a.status);
-    if (a.status === "HIRED") idx = STEPS.length;
     if (closed) idx = -1;
     const dots = STEPS.map((s, i) => '<li class="' + (i < idx ? "is-done" : i === idx ? "is-now" : "") + '"><i></i><span>' + s[1] + "</span></li>").join("");
     return '<a class="db-trk' + (closed ? " is-closed" : "") + '" href="candidate-applications.html?id=' + a.id + '">' +
-      '<div class="db-trk-head"><strong>' + esc(a.jobTitle || "Candidature") + '</strong><span class="rc-pill' + (closed ? " rc-pill--danger" : a.status === "INTERVIEW" || a.status === "HIRED" ? " rc-pill--ok" : "") + '">' +
+      '<div class="db-trk-head"><strong>' + esc(a.jobTitle || "Candidature") + '</strong><span class="rc-pill' + (closed ? " rc-pill--danger" : a.status === "INTERVIEW" ? " rc-pill--ok" : "") + '">' +
       esc(RC.STATUS_FR[a.status] || a.status) + "</span></div>" +
       (closed ? "" : '<ol class="db-steps">' + dots + "</ol>") +
       '<small class="db-trk-next">' + esc(suivi(a)) + " · envoyée " + esc(RC.ago(a.submittedAt)) + "</small></a>";
   }
 
-  function render(me, apps, offers) {
+  /** Forte ≥ 80 · Bonne ≥ 60 · Partielle ≥ 40 · Faible (au plus Partielle sous la moitié des obligatoires). */
+  function matchBadge(o) {
+    const s = Math.round(o.matchScore);
+    const half = !!(o.matchBreakdown && o.matchBreakdown.requiredCoverageBelowHalf);
+    const label = s >= 80 && !half ? "Forte" : s >= 60 && !half ? "Bonne" : s >= 40 ? "Partielle" : "Faible";
+    const cls = { Forte: "badge-ok", Bonne: "badge-info", Partielle: "badge-warn", Faible: "badge-rose" }[label];
+    return '<span class="badge ' + cls + '" title="Correspondance ' + label.toLowerCase() + '">' + s + " % · " + label + "</span>";
+  }
+
+  function formatPercent(value) {
+    return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format(value);
+  }
+
+  function render(me, apps, offers, progress) {
     const sent = {};
     apps.forEach((a) => { if (a.status !== "WITHDRAWN") sent[a.jobOfferId] = true; });
-    const active = apps.filter((a) => !CLOSED.includes(a.status) && a.status !== "HIRED");
+    const active = apps.filter((a) => !CLOSED.includes(a.status));
     const now = Date.now();
     const upcoming = apps.filter((a) => a.status === "INTERVIEW" && a.interviewAt && a.interviewStatus !== "CANCELLED" && new Date(a.interviewAt).getTime() > now - 3600e3)
       .sort((a, b) => new Date(a.interviewAt) - new Date(b.interviewAt));
@@ -72,21 +72,19 @@
     const reco = scoring
       ? offers.filter((o) => !sent[o.id] && o.matchScore != null).sort((a, b) => b.matchScore - a.matchScore).slice(0, 4)
       : [];
-    const checks = profileChecks(me);
-    const missing = checks.filter((c) => !c[0]);
-    const pct = Math.round(((checks.length - missing.length) / checks.length) * 100);
+    const percent = Number(progress.percent);
+    const nextHref = progress.nextStepKey === "cv" ? "candidate-profile.html#cv" : "candidate-profile.html#profil";
     const next = upcoming[0];
 
     $("hello").textContent = "Bonjour " + (String((me && me.fullName) || session.fullName || "").trim().split(/\s+/)[0] || "");
     $("hello-line").textContent = next
       ? "Prochain entretien " + RC.fmtDateTime(next.interviewAt) + " · " + (next.jobTitle || "")
-      : active.length ? RC.plural(active.length, "candidature") + " en cours. Vous êtes notifié à chaque étape." : "Complétez votre profil puis postulez à une première offre.";
+      : active.length ? RC.plural(active.length, "candidature") + " en cours. Vous êtes notifié à chaque étape." : "Parcourez les offres et postulez à une première offre.";
 
     $("db-actions").innerHTML = [
       { icon: "calendar", title: "Entretiens à venir", count: upcoming.length, tone: "info", sub: next ? "Le " + RC.fmtDateTime(next.interviewAt) : "",
         calm: "Aucun créneau à venir", href: next ? "candidate-applications.html?id=" + next.id : "candidate-applications.html?status=INTERVIEW" },
       { icon: "hourglass", title: "Dossiers ouverts", count: active.length, sub: "Encore en cours, entretien compris", calm: "Aucune candidature en cours", href: "candidate-applications.html?status=active" },
-      { icon: "user", title: "Profil complété", big: pct + " %", count: missing.length, tone: "warn", sub: missing[0] ? missing[0][1] : "", calm: "Profil complet, bravo", href: missing[0] ? missing[0][2] : "candidate-profile.html" },
       { icon: "target", title: "Offres pour vous", count: reco.length, sub: "Pas encore postulées", calm: "Revenez bientôt", href: "candidate.html" },
     ].map(tile).join("");
 
@@ -102,9 +100,14 @@
     $("next-steps").innerHTML = steps.length ? steps.join("")
       : '<div class="db-empty">' + ico("calendar") + "<strong>Rien de prévu pour l’instant</strong><span>Vos entretiens apparaîtront ici dès qu’un recruteur vous en propose un.</span></div>";
 
-    $("profile-pct").textContent = pct === 100 ? "Dossier complet" : "Dossier complété à " + pct + " %";
-    $("profile-bar").style.setProperty("--w", pct + "%");
-    $("profile-checks").innerHTML = checks.map((c) => "<li" + (c[0] ? ' class="is-ok"' : "") + ">" + ico(c[0] ? "check" : "dot") + (c[0] ? "<span>" + esc(c[1]) + "</span>" : '<a href="' + c[2] + '">' + esc(c[1]) + "</a>") + "</li>").join("");
+    const progressText = percent === 100
+      ? "Profil à 100 %, profil complet."
+      : "Profil à " + formatPercent(percent) + " %, prochaine étape : " + progress.nextStepLabel;
+    $("profile-pct").textContent = progressText;
+    $("profile-bar").style.setProperty("--w", percent + "%");
+    $("profile-checks").innerHTML = percent === 100
+      ? '<li class="is-ok">' + ico("check") + "<span>Profil complet</span></li>"
+      : '<li>' + ico("dot") + '<a href="' + nextHref + '">' + esc(progress.nextStepLabel) + "</a></li>";
 
     const ordered = apps.slice().sort((a, b) => (CLOSED.includes(a.status) - CLOSED.includes(b.status)) || new Date(b.updatedAt || b.submittedAt) - new Date(a.updatedAt || a.submittedAt));
     $("recent-list").innerHTML = ordered.length ? ordered.slice(0, 5).map(tracker).join("")
@@ -115,16 +118,16 @@
     if (recoTitle) recoTitle.textContent = scoring ? "Offres qui vous correspondent" : "Correspondance non disponible";
     if (recoLead) recoLead.textContent = scoring
       ? "Classées par le score pondéré de votre profil"
-      : "Ajoutez au moins une compétence confirmée pour voir des offres adaptées. Ce n'est pas un score de 0 %.";
+      : "Ajoutez une compétence, une expérience, une formation ou une langue confirmée. Ce n'est pas un score de 0 %.";
     if (reco.length) $("reco-list").innerHTML = reco.map((o) => {
       const place = HireLinkPlaces.placeLabel(o.location, o.companyCity);
-      const score = o.matchScore != null ? '<span class="badge ' + (o.matchScore >= 60 ? "badge-ok" : "badge-info") + '">' + Math.round(o.matchScore) + " %</span>" : "";
+      const score = o.matchScore != null ? matchBadge(o) : "";
       return '<div class="rc-item"><div class="rc-item-main"><strong>' + esc(o.title) + "</strong><span>" + '<a class="db-co-link" href="candidate-companies.html?name=' + encodeURIComponent(o.companyName || "") + '">' + esc(o.companyName || "Entreprise") + "</a>" + (place ? " · " + esc(place) : "") +
         (o.contractType ? " · " + esc(o.contractType) : "") + "</span></div>" + score + '<a class="btn btn-primary btn-sm" href="candidate.html?apply=' + encodeURIComponent(o.id) + '">Postuler sur HireLink</a></div>';
     }).join("");
     else $("reco-list").innerHTML = scoring
       ? '<div class="db-empty">' + ico("target") + "<strong>Aucune nouvelle offre</strong><span>De nouvelles offres sont publiées chaque semaine.</span></div>"
-      : '<div class="db-empty">' + ico("target") + "<strong>Correspondance non disponible</strong><span>Le CV n'est pas exigé pour le score. Confirmez au moins une compétence.</span><a class=\"btn btn-soft btn-sm\" href=\"candidate-profile.html\">Compléter mes compétences</a></div>";
+      : '<div class="db-empty">' + ico("target") + "<strong>Correspondance non disponible</strong><span>Le CV n'est pas exigé. Confirmez au moins une compétence, une expérience, une formation ou une langue.</span><a class=\"btn btn-soft btn-sm\" href=\"candidate-profile.html\">Compléter mon profil</a></div>";
   }
 
   RC.skeleton($("reco-list"), 3);
@@ -133,6 +136,7 @@
     HireLinkAPI.api("/me").catch(() => null),
     HireLinkAPI.api("/applications/mine"),
     HireLinkAPI.api("/offers/public").catch(() => []),
-  ]).then((p) => render(p[0], p[1] || [], p[2] || []))
+    HireLinkAPI.api("/me/progress", { method: "POST", body: {} }),
+  ]).then((p) => render(p[0], p[1] || [], p[2] || [], p[3]))
     .catch((err) => RC.errorState($("recent-list"), err.message, () => location.reload()));
 })(window);

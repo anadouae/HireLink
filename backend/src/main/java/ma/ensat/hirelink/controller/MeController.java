@@ -34,6 +34,9 @@ public class MeController {
     private final ma.ensat.hirelink.service.CvQualityService cvQualityService;
     private final ma.ensat.hirelink.service.CvImportDraftService cvImportDraftService;
     private final ma.ensat.hirelink.service.CvImportCommitService cvImportCommitService;
+    private final ma.ensat.hirelink.service.CvImportRollbackService cvImportRollbackService;
+    private final ma.ensat.hirelink.service.CandidateProgressService candidateProgressService;
+    private final ma.ensat.hirelink.service.CandidateCvLibraryService cvLibrary;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     /** Seul vocabulaire admis pour users.experience_level : celui du select « pf-level » du profil candidat. */
@@ -49,7 +52,10 @@ public class MeController {
             ma.ensat.hirelink.service.CandidateCareerService careerService,
             ma.ensat.hirelink.service.CvQualityService cvQualityService,
             ma.ensat.hirelink.service.CvImportDraftService cvImportDraftService,
-            ma.ensat.hirelink.service.CvImportCommitService cvImportCommitService
+            ma.ensat.hirelink.service.CvImportCommitService cvImportCommitService,
+            ma.ensat.hirelink.service.CvImportRollbackService cvImportRollbackService,
+            ma.ensat.hirelink.service.CandidateProgressService candidateProgressService,
+            ma.ensat.hirelink.service.CandidateCvLibraryService cvLibrary
     ) {
         this.userRepository = userRepository;
         this.companyVerificationService = companyVerificationService;
@@ -60,6 +66,17 @@ public class MeController {
         this.cvQualityService = cvQualityService;
         this.cvImportDraftService = cvImportDraftService;
         this.cvImportCommitService = cvImportCommitService;
+        this.cvImportRollbackService = cvImportRollbackService;
+        this.candidateProgressService = candidateProgressService;
+        this.cvLibrary = cvLibrary;
+    }
+
+    @PostMapping("/progress")
+    public java.util.Map<String, Object> candidateProgress(
+            @AuthenticationPrincipal User user,
+            @RequestBody(required = false) java.util.Map<String, Object> projection
+    ) {
+        return candidateProgressService.calculate(user, projection);
     }
 
     @PostMapping(value = "/cv-draft", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -67,9 +84,10 @@ public class MeController {
             @AuthenticationPrincipal User user,
             @RequestPart(value = "file", required = false) MultipartFile file,
             @RequestParam(value = "payload", required = false) String payload,
-            @RequestParam(value = "step", required = false) String step
+            @RequestParam(value = "step", required = false) String step,
+            @RequestParam(value = "expectedUpdatedAt", required = false) String expectedUpdatedAt
     ) {
-        return cvImportDraftService.save(user, file, payload, step);
+        return cvImportDraftService.save(user, file, payload, step, expectedUpdatedAt);
     }
 
     @GetMapping("/cv-draft")
@@ -103,6 +121,69 @@ public class MeController {
         return cvImportCommitService.commit(user, file, payload);
     }
 
+    @GetMapping("/cv/cancelable-import")
+    public java.util.Map<String, Object> cancelableCvImport(@AuthenticationPrincipal User user) {
+        return cvImportRollbackService.cancelable(user);
+    }
+
+    @PostMapping("/cv/cancel-import")
+    public java.util.Map<String, Object> cancelCvImport(
+            @AuthenticationPrincipal User user,
+            @RequestBody(required = false) java.util.Map<String, Object> body
+    ) {
+        Object rawVersionId = body == null ? null : body.get("versionId");
+        if (!(rawVersionId instanceof Number versionId) || versionId.longValue() <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Version d’import invalide");
+        }
+        return cvImportRollbackService.cancel(user, versionId.longValue());
+    }
+
+    /** Bibliothèque multi-CV (T01). */
+    @GetMapping("/cvs")
+    public java.util.List<java.util.Map<String, Object>> listCvs(@AuthenticationPrincipal User user) {
+        return cvLibrary.list(user);
+    }
+
+    @PostMapping(value = "/cvs", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public java.util.Map<String, Object> uploadCvLibrary(
+            @AuthenticationPrincipal User user,
+            @RequestPart("file") MultipartFile file,
+            @RequestParam(value = "label", required = false) String label,
+            @RequestParam(value = "primary", defaultValue = "false") boolean primary
+    ) {
+        return cvLibrary.upload(user, file, label, primary);
+    }
+
+    @PatchMapping("/cvs/{id}")
+    public java.util.Map<String, Object> patchCvLibrary(
+            @AuthenticationPrincipal User user,
+            @PathVariable Long id,
+            @RequestBody java.util.Map<String, Object> body
+    ) {
+        if (body != null && body.containsKey("label")) {
+            return cvLibrary.rename(user, id, body.get("label") == null ? "" : String.valueOf(body.get("label")));
+        }
+        if (body != null && Boolean.TRUE.equals(body.get("primary"))) {
+            return cvLibrary.setPrimary(user, id);
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indiquez label ou primary");
+    }
+
+    @GetMapping("/cvs/{id}/file")
+    public ResponseEntity<Resource> downloadCvLibrary(@AuthenticationPrincipal User user, @PathVariable Long id) {
+        var cv = cvLibrary.loadFile(user, id);
+        String name = cv.filename() == null ? "cv" : cv.filename().replaceAll("[^\\p{L}\\p{N}._ -]", "_");
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + name + "\"")
+                .contentType(MediaType.parseMediaType(cv.mediaType()))
+                .body(cv.resource());
+    }
+
+    @DeleteMapping("/cvs/{id}")
+    public java.util.Map<String, Object> deleteCvLibrary(@AuthenticationPrincipal User user, @PathVariable Long id) {
+        return cvLibrary.delete(user, id);
+    }
+
     /** Le candidat confirme les sections. Elles entrent dans le profil seulement ici. */
     @PostMapping(value = "/cv", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiDtos.UserProfile saveCv(
@@ -120,6 +201,7 @@ public class MeController {
         }
         try {
             if (hasFile) {
+                cvLibrary.retainCurrentProfileCv(user);
                 String stored = cvStorage.save("profiles", file.getOriginalFilename(), file.getBytes());
                 user.setCvStorageName(stored);
                 user.setCvFileName(ma.ensat.hirelink.service.FileSignature.safeName(file.getOriginalFilename()));
@@ -136,6 +218,7 @@ public class MeController {
                     && user.getSoughtRoles() != null && !user.getSoughtRoles().isBlank();
             user.setProfileComplete(complete);
             userRepository.save(user);
+            cvLibrary.syncPrimaryFromUser(user);
             return toProfile(user);
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
@@ -148,6 +231,9 @@ public class MeController {
 
     @GetMapping("/cv")
     public ResponseEntity<Resource> downloadCv(@AuthenticationPrincipal User user) {
+        if (user.getRole() != Role.CANDIDAT) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Réservé aux candidats");
+        }
         if (user.getCvStorageName() == null || user.getCvStorageName().isBlank()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Aucun CV enregistré");
         }
@@ -162,20 +248,24 @@ public class MeController {
                 .body(resource);
     }
 
-    /** Suppression du CV du compte (pas des candidatures déjà envoyées). */
+    /** Suppression du CV principal du compte (pas des candidatures déjà envoyées). */
     @DeleteMapping("/cv")
     public java.util.Map<String, Object> deleteCv(@AuthenticationPrincipal User user) {
         if (user.getRole() != Role.CANDIDAT) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Réservé aux candidats");
         }
-        String stored = user.getCvStorageName();
-        if (stored != null && !stored.isBlank()) {
-            cvStorage.delete(stored);
+        var primary = cvLibrary.list(user).stream().filter(m -> Boolean.TRUE.equals(m.get("primary"))).findFirst();
+        if (primary.isPresent()) {
+            cvLibrary.delete(user, ((Number) primary.get().get("id")).longValue());
+        } else {
+            String stored = user.getCvStorageName();
+            if (stored != null && !stored.isBlank()) {
+                cvStorage.delete(stored);
+            }
+            user.setCvStorageName(null);
+            user.setCvFileName(null);
+            userRepository.save(user);
         }
-        user.setCvStorageName(null);
-        user.setCvFileName(null);
-        // Les sections confirmées restent éditables ; le fichier disparaît.
-        userRepository.save(user);
         return java.util.Map.of(
                 "deleted", true,
                 "message", "CV retiré de votre espace. Les candidatures déjà envoyées conservent leur pièce jointe."
@@ -226,9 +316,6 @@ public class MeController {
         if (body.preferredLocations() != null) {
             user.setPreferredLocations(body.preferredLocations().trim());
         }
-        if (body.preferredContracts() != null) {
-            user.setPreferredContracts(ContractType.cleanPreferences(body.preferredContracts()));
-        }
         if (body.experienceLevel() != null) {
             String level = body.experienceLevel().trim();
             if (!level.isEmpty() && !EXPERIENCE_LEVELS.contains(level)) {
@@ -245,7 +332,8 @@ public class MeController {
         if (body.lastName() != null && !body.lastName().isBlank()) user.setLastName(body.lastName().trim());
         if (user.getFirstName() != null && user.getLastName() != null
                 && !user.getFirstName().isBlank() && !user.getLastName().isBlank()) {
-            user.setFullName(user.getFirstName().trim() + " " + user.getLastName().trim());
+            String fullName = user.getFirstName().trim() + " " + user.getLastName().trim();
+            user.setFullName(fullName.length() > 160 ? fullName.substring(0, 160) : fullName);
         }
         if (body.phone() != null) user.setPhone(body.phone().trim());
         if (body.phoneCountry() != null) user.setPhoneCountry(body.phoneCountry().trim());
@@ -324,7 +412,6 @@ public class MeController {
                 vs,
                 u.getSoughtRoles(),
                 u.getPreferredLocations(),
-                u.getPreferredContracts(),
                 u.getExperienceLevel(),
                 u.getCreatedAt(),
                 u.getCvFileName(),

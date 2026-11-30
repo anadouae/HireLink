@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="../css/search.css?v=20261103d" />
   <link rel="stylesheet" href="../css/shell.css?v=20261105c" />
   <link rel="stylesheet" href="../css/settings-page.css?v=20261118v8" />
-  <link rel="stylesheet" href="../css/candidate-guide.css?v=20261118v8" />
+  <link rel="stylesheet" href="../css/candidate-guide.css?v=20261121a" />
   <link rel="stylesheet" href="../css/mascotte.css?v=20261105i" />
   <link rel="stylesheet" href="../css/premium.css?v=20261107b" />
   <link rel="stylesheet" href="../css/pay-sim.css?v=20261109a" />
@@ -45,11 +45,16 @@
         </div>
 
         <div class="rc-panel" id="tab-alertes" role="tabpanel">
-          <section class="rc-card"><div class="rc-card-head"><div><h2>Alertes</h2><p>La cloche vous signale l’avancement de vos candidatures et vos entretiens. Les e-mails de sécurité et de compte sont toujours envoyés.</p></div></div>
+          <section class="rc-card"><div class="rc-card-head"><div><h2>Alertes</h2><p>La cloche signale vos candidatures, entretiens et nouvelles offres correspondantes. Les alertes d’offres sont dans HireLink; aucun e-mail d’offre n’est envoyé.</p></div></div>
             <div class="rc-card-body">
               <div class="rc-setting"><div>Recevoir aussi par e-mail<small>Candidatures et entretiens</small></div><label class="switch"><input type="checkbox" id="set-mail" checked /><span class="slider"></span></label></div>
+              <div class="rc-form" style="grid-template-columns: 1fr 1fr; margin-top: 1rem">
+                <label>Mots-clés<input class="rc-input" id="job-alert-keywords" maxlength="240" placeholder="Développeur Java" /></label>
+                <label>Ville ou pays<input class="rc-input" id="job-alert-location" maxlength="160" placeholder="Rabat ou Maroc" /></label>
+              </div>
+              <div id="job-alert-list" style="margin-top:.75rem"></div>
             </div>
-            <div class="rc-card-foot"><button type="button" class="btn btn-primary" id="btn-save-mail">Enregistrer</button></div>
+            <div class="rc-card-foot"><button type="button" class="btn btn-primary" id="btn-save-mail">Enregistrer</button><button type="button" class="btn btn-soft" id="btn-create-job-alert">Créer une alerte offres</button></div>
           </section>
         </div>
 
@@ -67,7 +72,7 @@
                 <li>Offres classées selon vos compétences</li>
                 <li>5 aides IA tous les 30 jours</li>
               </ul></div></section>
-            <section class="rc-card rc-plan" id="plan-performance"><div class="rc-card-head"><div><h2>Performance · 39 MAD / mois</h2><p data-plan-mark="performance">À activer</p></div></div>
+            <section class="rc-card rc-plan" id="plan-performance"><div class="rc-card-head"><div><h2>Performance · 49 MAD / mois</h2><p data-plan-mark="performance">À activer</p></div></div>
               <div class="rc-card-body"><ul class="rc-checks">
                 <li>40 aides IA par mois</li>
                 <li>Synthèse du CV et amélioration du profil</li>
@@ -97,11 +102,11 @@
   <script defer src="../js/mascotte.js?v=20261105i"></script>
   <script defer src="../js/premium.js?v=20261106g"></script>
   <script defer src="../js/ui.js?v=20261106g"></script>
-  <script defer src="../js/api.js?v=20261109a"></script>
+  <script defer src="../js/api.js?v=20261130c"></script>
   <script defer src="../js/search.js?v=20261101r"></script>
   <script defer src="../js/credits.js?v=20261118d"></script>
-  <script defer src="../js/app-shell.js?v=20261118v8"></script>
-  <script defer src="../js/candidate-guide.js?v=20261118v8"></script>
+  <script defer src="../js/app-shell.js?v=20261130c"></script>
+  <script defer src="../js/candidate-guide.js?v=20261121a"></script>
   <script defer src="../js/growth.js?v=20261118c"></script>
   <script defer src="../js/invoices.js?v=20261109a"></script>
   <script defer src="../js/candidate-settings.js?v=20261118v8"></script>

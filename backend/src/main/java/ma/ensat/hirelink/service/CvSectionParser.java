@@ -35,7 +35,7 @@ public final class CvSectionParser {
     private static final Pattern ONGOING = Pattern.compile("(?i)depuis|present|aujourd|current|\\bnow\\b|en cours");
     private static final Pattern LEVEL = Pattern.compile("(?i)\\b(?:A[12]|B[12]|C[12]|natif(?:ve)?|native|courant(?:e)?|fluent|beginner|intermediate|advanced)\\b");
     private static final Pattern LANGUAGE_NAME = Pattern.compile(
-            "(?i)\\b(français|francais|french|anglais|english|arabe|arabic|espagnol|spanish|allemand|german|amazigh)\\b");
+            "(?i)\\b(français|francais|french|anglais|english|arabe|arabic|espagnol|spanish|allemand|german|amazigh|tamazight|berbère|berber|portugais|portuguese|italien|italian|néerlandais|neerlandais|dutch|chinois|chinese|mandarin|russe|russian|turc|turkish|japonais|japanese|coréen|coreen|korean|hébreu|hebreu|hebrew)\\b");
 
     private static final Map<String, String> HEADINGS = new LinkedHashMap<>();
     static {
@@ -43,7 +43,8 @@ public final class CvSectionParser {
                 "parcours professionnel", "work experience", "professional experience", "employment history", "employment");
         putAll("education", "formation", "formations", "education", "etudes", "etude", "diplomes", "diplome", "scolarite");
         putAll("skills", "competences", "competence", "skills", "technologies", "outils");
-        putAll("languages", "langues", "langue", "languages", "language");
+        putAll("languages", "langues", "langue", "languages", "language", "spoken languages",
+                "language skills", "competences linguistiques", "compétences linguistiques");
         putAll("projects", "projets academiques", "projets universitaires", "academic projects", "projets", "projet", "projects", "project");
     }
 
@@ -53,7 +54,17 @@ public final class CvSectionParser {
             {"arabe", "Arabe"}, {"arabic", "Arabe"},
             {"espagnol", "Espagnol"}, {"spanish", "Espagnol"},
             {"allemand", "Allemand"}, {"german", "Allemand"},
-            {"amazigh", "Amazigh"}
+            {"amazigh", "Amazigh"}, {"tamazight", "Tamazight"},
+            {"berbere", "Amazigh"}, {"berber", "Amazigh"},
+            {"portugais", "Portugais"}, {"portuguese", "Portugais"},
+            {"italien", "Italien"}, {"italian", "Italien"},
+            {"neerlandais", "Néerlandais"}, {"dutch", "Néerlandais"},
+            {"chinois", "Chinois"}, {"chinese", "Chinois"}, {"mandarin", "Chinois"},
+            {"russe", "Russe"}, {"russian", "Russe"},
+            {"turc", "Turc"}, {"turkish", "Turc"},
+            {"japonais", "Japonais"}, {"japanese", "Japonais"},
+            {"coreen", "Coréen"}, {"korean", "Coréen"},
+            {"hebreu", "Hébreu"}, {"hebrew", "Hébreu"}
     };
 
     public Parsed parse(String raw, List<String> lexiconSkills) {
@@ -101,6 +112,7 @@ public final class CvSectionParser {
         sections.put("languages", languages);
         enrichEducation(sections, blocks.getOrDefault("education", new StringBuilder()).toString());
         enrichPreferences(sections, text);
+        enrichContactAndLevel(sections, text);
         String note = null;
         if (!blocks.getOrDefault("experience", new StringBuilder()).toString().isBlank() && jobs.isEmpty()) {
             note = "Le texte d'expérience est conservé, mais aucune fiche n'a pu être séparée.";
@@ -121,8 +133,12 @@ public final class CvSectionParser {
                 continue;
             }
             if (isBullet(normalized)) {
-                previousBullet = true;
-                continue;
+                String content = stripBullet(normalized);
+                if (!isBulletEntryHeader(content) && !attachesAsDate(content)) {
+                    previousBullet = true;
+                    continue;
+                }
+                normalized = content;
             }
             if (previousBullet && !attachesAsDate(normalized) && !looksLikeEntryHeader(normalized)) {
                 previousBullet = false;
@@ -218,9 +234,21 @@ public final class CvSectionParser {
     }
 
     private static boolean isBullet(String line) {
-        return line.contains("•") || line.contains("▪") || line.contains("◦") || line.contains("‣")
-                || line.matches("^[*]\\s*.*")
+        return line.matches("^\\s*[•▪◦‣*].*")
                 || line.matches("^[-–—]\\s+.*");
+    }
+
+    private static String stripBullet(String line) {
+        return line.replaceFirst("^\\s*[•▪◦‣*]\\s*", "")
+                .replaceFirst("^[-–—]\\s+", "")
+                .trim();
+    }
+
+    private static boolean isBulletEntryHeader(String line) {
+        return YEAR.matcher(line).find()
+                || Pattern.compile("(?i)\\s+(?:chez|at)\\s+").matcher(line).find()
+                || line.contains("—") || line.contains("–")
+                || line.matches(".*\\s+-\\s+.*");
     }
 
     private static boolean looksLikeEntryHeader(String line) {
@@ -248,11 +276,22 @@ public final class CvSectionParser {
 
     private static String languagesIn(String text) {
         List<String> found = new ArrayList<>();
-        Matcher matcher = LANGUAGE_NAME.matcher(text == null ? "" : text);
+        String source = text == null ? "" : text;
+        Matcher matcher = LANGUAGE_NAME.matcher(source);
         while (matcher.find()) {
             String canonical = canonicalLanguage(matcher.group());
-            if (canonical == null || found.stream().anyMatch(x -> x.startsWith(canonical + " "))) continue;
-            String after = text.substring(matcher.end(), Math.min(text.length(), matcher.end() + 24));
+            if (canonical == null || found.stream().anyMatch(x -> x.equals(canonical) || x.startsWith(canonical + " ("))) continue;
+            int boundary = source.length();
+            for (int i = matcher.end(); i < boundary; i++) {
+                if (",;|/\n".indexOf(source.charAt(i)) >= 0) {
+                    boundary = i;
+                    break;
+                }
+            }
+            Matcher nextLanguage = LANGUAGE_NAME.matcher(source);
+            nextLanguage.region(matcher.end(), source.length());
+            if (nextLanguage.find()) boundary = Math.min(boundary, nextLanguage.start());
+            String after = source.substring(matcher.end(), boundary);
             Matcher level = LEVEL.matcher(after);
             found.add(canonical + (level.find() ? " (" + level.group().trim() + ")" : ""));
         }
@@ -299,6 +338,8 @@ public final class CvSectionParser {
     private static void enrichPreferences(Map<String, String> sections, String text) {
         sections.put("preferred_locations", "");
         sections.put("work_mode", "");
+        sections.put("preferred_contracts", "");
+        sections.put("sought_roles", "");
         String source = text == null ? "" : text;
         List<String> locations = new ArrayList<>();
         Matcher labelled = Pattern.compile("(?im)^(?:lieux recherchés|locations?|based in)\\s*[:\\-]?\\s*([^.;\\n]+)$").matcher(source);
@@ -312,6 +353,71 @@ public final class CvSectionParser {
         else if (folded.contains("sur site") || folded.contains("on-site") || folded.contains("presentiel")) {
             sections.put("work_mode", "Sur site");
         }
+        List<String> contracts = new ArrayList<>();
+        Matcher contractLine = Pattern.compile("(?im)^(?:contrats? recherche(?:s)?|type(?:s)? de contrat|contract types?)\\s*[:\\-]?\\s*([^.;\\n]+)$").matcher(source);
+        while (contractLine.find()) addContracts(contracts, contractLine.group(1));
+        if (contracts.isEmpty()) {
+            Matcher any = Pattern.compile("(?i)\\b(CDI|CDD|PFE|PFA|Alternance|Freelance|Stage)\\b").matcher(source);
+            while (any.find()) addContracts(contracts, any.group(1));
+        }
+        if (!contracts.isEmpty()) sections.put("preferred_contracts", String.join(", ", contracts));
+        Matcher roleLine = Pattern.compile("(?im)^(?:m[e\u00e9]tiers? recherch[e\u00e9]s?|poste recherch[e\u00e9]|sought roles?|objectif|titre)\\s*[:\\-]?\\s*([^.;\\n]+)$").matcher(source);
+        if (roleLine.find()) {
+            sections.put("sought_roles", clean(roleLine.group(1)));
+        }
+    }
+
+    private static void enrichContactAndLevel(Map<String, String> sections, String text) {
+        sections.put("phone", "");
+        sections.put("city", "");
+        sections.put("experience_level", "");
+        String source = text == null ? "" : text;
+        Matcher phone = Pattern.compile(
+                "(?i)(?:t[e\u00e9]l(?:[e\u00e9]phone)?|phone|mobile|gsm)\\s*[:\\-]?\\s*([+0-9][0-9\\s().\\-]{7,20})|(?<![\\d])(\\+?212[\\s.\\-]?[5-7](?:[\\s.\\-]?\\d){8}|0[5-7](?:[\\s.\\-]?\\d){8})(?!\\d)"
+        ).matcher(source);
+        if (phone.find()) {
+            String value = phone.group(1) != null ? phone.group(1) : phone.group(2);
+            sections.put("phone", value == null ? "" : value.replaceAll("\\s+", " ").trim());
+        }
+        Matcher city = Pattern.compile("(?im)^(?:ville|city|localisation)\\s*[:\\-]?\\s*([\\p{L}][\\p{L}\\s'-]{1,40})$").matcher(source);
+        if (city.find()) {
+            sections.put("city", clean(city.group(1)));
+        }
+        String folded = fold(source);
+        if (Pattern.compile("\\b(stagiaire|stage|intern(ship)?)\\b").matcher(folded).find()
+                && !Pattern.compile("\\b(senior|lead|manager|confirme|junior)\\b").matcher(folded).find()) {
+            sections.put("experience_level", "Stagiaire");
+        } else if (folded.contains("manager") || folded.contains("directeur")) {
+            sections.put("experience_level", "Manager");
+        } else if (folded.contains("lead") || folded.contains("principal")) {
+            sections.put("experience_level", "Lead");
+        } else if (folded.contains("senior") || folded.contains("expert")) {
+            sections.put("experience_level", "Senior");
+        } else if (folded.contains("confirme") || folded.contains("mid-level") || folded.contains("intermediate")) {
+            sections.put("experience_level", "Confirm\u00e9");
+        } else if (folded.contains("junior") || folded.contains("debutant")) {
+            sections.put("experience_level", "Junior");
+        }
+    }
+
+    private static void addContracts(List<String> contracts, String value) {
+        for (String part : value.split("(?i)\\s+ou\\s+|\\s+or\\s+|\\s*,\\s*|\\s*/\\s*")) {
+            String label = normalizeContract(part);
+            if (!label.isBlank() && contracts.stream().noneMatch(existing -> fold(existing).equals(fold(label)))) {
+                contracts.add(label);
+            }
+        }
+    }
+
+    private static String normalizeContract(String raw) {
+        String f = fold(raw);
+        if (f.contains("cdi")) return "CDI";
+        if (f.contains("cdd")) return "CDD";
+        if (f.contains("altern")) return "Alternance";
+        if (f.contains("freelance") || f.contains("independant")) return "Freelance";
+        if (f.contains("pfe") || f.contains("pfa") || f.contains("projet de fin")) return "PFE";
+        if (f.contains("stage") || f.contains("intern")) return "Stage";
+        return "";
     }
 
     private static void addLocations(List<String> locations, String value) {

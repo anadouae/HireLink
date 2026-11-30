@@ -23,9 +23,8 @@ import java.util.regex.Pattern;
 @Service
 public class SupportService {
 
-    public static final Set<String> TOPICS = Set.of("SIGNALEMENT", "QUESTION", "COMPTE", "ENTREPRISE", "AUTRE");
+    public static final Set<String> TOPICS = Set.of("QUESTION", "COMPTE", "ENTREPRISE", "AUTRE");
     private static final Map<String, String> TOPIC_FR = Map.of(
-            "SIGNALEMENT", "Signalement",
             "QUESTION", "Question sur l'application",
             "COMPTE", "Mon compte",
             "ENTREPRISE", "Espace entreprise",
@@ -58,6 +57,7 @@ public class SupportService {
         throttle.hit("support:" + ip, maxPerHour, 3600, "Vous avez déjà envoyé plusieurs messages. Réessayez dans une heure.");
 
         String topic = clean(in.topic(), 20).toUpperCase();
+        if ("SIGNALEMENT".equals(topic)) topic = "AUTRE";
         if (!TOPICS.contains(topic)) topic = "AUTRE";
         String name = clean(in.name(), 120);
         String email = clean(in.email(), 160).toLowerCase();

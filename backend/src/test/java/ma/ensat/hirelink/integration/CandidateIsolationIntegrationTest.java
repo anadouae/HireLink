@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Vague 6 — isolation entre deux candidats distincts (IDOR profil / CV / me).
- * Base : hirelink_test uniquement.
+ * Base : schéma temporaire HIRELINK_TEST_DB_MAIN uniquement.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class CandidateIsolationIntegrationTest {

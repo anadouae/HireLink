@@ -27,6 +27,10 @@ public class OrganizationService {
     private final org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
     private final AuditService audit;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    @org.springframework.context.annotation.Lazy
+    private OrganizationDepartmentService departmentService;
+
     @org.springframework.beans.factory.annotation.Value("${hirelink.frontend.base-url:http://localhost:5500}")
     private String frontendBase = "http://localhost:5500";
 
@@ -292,6 +296,7 @@ public class OrganizationService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Aucune organisation (R02)"));
         m.getOrganization().getName();
         m.getUser().getEmail();
+        if (m.getDepartment() != null) m.getDepartment().getName();
         return m;
     }
 
@@ -609,8 +614,29 @@ public class OrganizationService {
         list.forEach(x -> {
             x.getUser().getEmail();
             x.getUser().getFullName();
+            if (x.getDepartment() != null) x.getDepartment().getName();
         });
         return list;
+    }
+
+    @Transactional
+    public Membership assignMemberDepartment(User actor, Long userId, Long departmentId) {
+        Membership actorM = requireMembership(actor);
+        if (actorM.getOrgRole() != OrgRole.OWNER) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Seul le créateur de l'espace peut affecter un département");
+        }
+        Membership target = membershipRepository
+                .findByOrganizationIdAndUserId(actorM.getOrganization().getId(), userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Membre introuvable"));
+        if (departmentId == null) {
+            target.setDepartment(null);
+        } else {
+            target.setDepartment(departmentService.requireForOrg(departmentId, actorM.getOrganization()));
+        }
+        Membership saved = membershipRepository.save(target);
+        if (saved.getDepartment() != null) saved.getDepartment().getName();
+        return saved;
     }
 
     @Transactional

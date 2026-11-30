@@ -13,11 +13,23 @@
     { value: "ONSITE", label: "Sur site", hint: "Dans vos locaux", icon: "building", cls: "t-onsite" },
     { value: "PHONE", label: "Téléphone", hint: "Appel téléphonique", icon: "phone", cls: "t-phone" },
   ];
-  const KINDS = [["HR", "Entretien RH"], ["TECHNICAL", "Entretien technique"], ["MANAGER", "Avec le manager"], ["CASE", "Étude de cas"], ["TEAM", "Rencontre avec l’équipe"], ["FINAL", "Entretien final"]];
+  // Nature (kind) ≠ modalité (type VISIO/ONSITE/PHONE).
+  const KINDS = [
+    ["HR", "Entretien RH"],
+    ["TECHNICAL", "Entretien technique"],
+    ["TECH_TEST", "Test technique"],
+    ["MANAGER", "Avec le manager"],
+    ["CASE", "Étude de cas"],
+    ["TEAM", "Rencontre avec l’équipe"],
+    ["FINAL", "Entretien final"],
+  ];
   const DURATIONS = [15, 30, 45, 60, 90, 120];
   const ZONES = [["Africa/Casablanca", "Casablanca (UTC+1)"], ["Europe/Paris", "Paris"], ["Europe/London", "Londres"], ["UTC", "UTC"]];
   const TYPE_FR = { VISIO: "Visioconférence", ONSITE: "Sur site", PHONE: "Téléphone" };
-  const KIND_FR = { HR: "Entretien RH", TECHNICAL: "Entretien technique", MANAGER: "Entretien avec le manager", CASE: "Étude de cas", TEAM: "Rencontre avec l’équipe", FINAL: "Entretien final" };
+  const KIND_FR = {
+    HR: "Entretien RH", TECHNICAL: "Entretien technique", TECH_TEST: "Test technique",
+    MANAGER: "Entretien avec le manager", CASE: "Étude de cas", TEAM: "Rencontre avec l’équipe", FINAL: "Entretien final",
+  };
 
   function h(tag, attrs, children) {
     const e = document.createElement(tag);

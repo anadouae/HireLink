@@ -54,7 +54,8 @@ class InternationalWebSearchLiveTest {
         // Repli Web sans clé : SKIPPED (attendu en live sans secrets).
         ma.ensat.hirelink.service.web.WebSearchFallbackSource fallback =
                 new ma.ensat.hirelink.service.web.WebSearchFallbackSource(geo, cache, true, "", "", 4, 8, 1800);
-        discovery = new MultiSourceWebJobDiscovery(sources, geo, new JobSearchLexicon(), fallback, 12);
+        // Timeout agrégateur aligné sur WebJobHttp (8 s) : 3 s trop court pour Remotive (~200 Ko).
+        discovery = new MultiSourceWebJobDiscovery(sources, geo, new JobSearchLexicon(), fallback, 12, 10_000);
     }
 
     @Test

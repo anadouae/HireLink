@@ -56,10 +56,13 @@ public class HimalayasWebJobSource implements WebJobSource {
         String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         String cacheKey = "HIMALAYAS|" + q + "|" + (countryCode == null ? "ALL" : countryCode)
                 + "|" + (location == null ? "" : location);
-        List<DiscoveredJob> cached = cache.get(cacheKey);
-        if (cached != null) {
-            return cached.size() <= limit ? cached : cached.subList(0, limit);
-        }
+        List<DiscoveredJob> cached = cache.getOrLoad(cacheKey, cacheTtlSec,
+                () -> loadRemote(query, countryCode, location, limit));
+        return cached.size() <= limit ? cached : cached.subList(0, limit);
+    }
+
+    private List<DiscoveredJob> loadRemote(String query, String countryCode, String location, int limit) {
+        String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         try {
             int want = Math.min(50, Math.max(limit * 3, 20));
             JsonNode root = mapper.readTree(WebJobHttp.getJson(apiBase + "?limit=" + want));
@@ -103,8 +106,7 @@ public class HimalayasWebJobSource implements WebJobSource {
                 out.add(job);
                 if (out.size() >= Math.max(limit, 20)) break;
             }
-            cache.put(cacheKey, out, cacheTtlSec);
-            return out.size() <= limit ? out : out.subList(0, limit);
+            return out;
         } catch (Exception e) {
             throw new IllegalStateException("Himalayas indisponible : " + e.getMessage(), e);
         }
