@@ -38,12 +38,6 @@ import static org.junit.jupiter.api.Assertions.*;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ExpertPartnersIntegrationTest {
 
-    private static final String[] TABLES = {
-            "verification_decisions", "verification_evidence", "verification_specialties", "verification_cases",
-            "payment_transactions", "billing_invoices", "plan_pack_credits", "expert_ratings", "expert_skills", "expert_weekly_hours", "expert_blocked_days", "prep_messages", "prep_availabilities", "expert_slots", "prep_sessions", "prep_refunds", "prep_earnings", "prep_waitlist", "expert_access_tokens",
-            "expert_proofs", "trainer_packs", "expert_applications", "prep_reservations", "prep_packs", "notifications",
-            "trainers", "legal_acceptances", "user_sessions", "users"};
-
     @Autowired TestRestTemplate http;
     @Autowired UserRepository users;
     @Autowired SessionService sessions;
@@ -60,17 +54,12 @@ class ExpertPartnersIntegrationTest {
     String candTok;
     String otherTok;
 
-    private void wipe(String table) {
-        try { jdbc.update("DELETE FROM " + table); }
-        catch (org.springframework.jdbc.BadSqlGrammarException ignored) { /* table absente */ }
-    }
-
     private void cleanAll() {
         try {
             jdbc.queryForList("SELECT proof_storage FROM expert_applications", String.class).forEach(storage::delete);
             jdbc.queryForList("SELECT photo_storage FROM trainers WHERE photo_storage IS NOT NULL", String.class).forEach(storage::delete);
         } catch (org.springframework.jdbc.BadSqlGrammarException ignored) { /* schéma vide */ }
-        for (String t : TABLES) wipe(t);
+        DbCleanup.wipeAll(jdbc);
     }
 
     @BeforeEach

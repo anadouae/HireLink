@@ -60,41 +60,9 @@ class PrepWaitlistIntegrationTest {
     Trainer trainer;
     PrepPack pack;
 
-    private void wipe(String table) {
-        try { jdbc.update("DELETE FROM " + table); }
-        catch (org.springframework.jdbc.BadSqlGrammarException ignored) { /* table absente */ }
-    }
-
     @BeforeEach
     void setUp() {
-        wipe("verification_decisions");
-        wipe("verification_evidence");
-        wipe("verification_specialties");
-        wipe("verification_cases");
-        wipe("expert_access_tokens");
-        wipe("expert_proofs");
-        wipe("expert_ratings");
-        wipe("expert_skills");
-        wipe("expert_blocked_days");
-        wipe("prep_messages");
-        wipe("prep_availabilities");
-        wipe("expert_slots");
-        wipe("prep_sessions");
-        wipe("prep_refunds");
-        wipe("prep_earnings");
-        wipe("payment_transactions");
-        wipe("billing_invoices");
-        wipe("plan_pack_credits");
-        wipe("prep_waitlist");
-        wipe("prep_reservations");
-        wipe("expert_weekly_hours");
-        wipe("trainer_packs");
-        wipe("prep_packs");
-        wipe("notifications");
-        wipe("trainers");
-        wipe("legal_acceptances");
-        wipe("user_sessions");
-        wipe("users");
+        DbCleanup.wipeAll(jdbc);
 
         candidate = saveUser("Cand Alertes");
         other = saveUser("Autre Candidat");

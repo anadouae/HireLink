@@ -43,30 +43,10 @@ class PipelineAndDepartmentIntegrationTest {
     Organization orgB;
     JobOffer offerA;
 
-    private void wipe(String table) {
-        try { jdbc.update("DELETE FROM " + table); }
-        catch (org.springframework.jdbc.BadSqlGrammarException ignored) { /* table absente selon le schéma create-drop */ }
-    }
-
     @BeforeEach
     void setUp() {
         // Ordre FK strict (contexte Spring partagé avec d'autres IT).
-        wipe("application_status_history");
-        wipe("applications");
-        wipe("offer_pipeline_stages");
-        wipe("job_offers");
-        wipe("organization_departments");
-        wipe("memberships");
-        wipe("payment_transactions");
-        wipe("billing_invoices");
-        wipe("organization_invitations");
-        wipe("organization_events");
-        wipe("organization_notes");
-        wipe("organizations");
-        wipe("candidate_cvs");
-        wipe("profile_versions");
-        wipe("user_sessions");
-        wipe("users");
+        DbCleanup.wipeAll(jdbc);
 
         ownerA = users.save(user("owner-a@test.ma", "Owner A", Role.RECRUTEUR));
         ownerB = users.save(user("owner-b@test.ma", "Owner B", Role.RECRUTEUR));

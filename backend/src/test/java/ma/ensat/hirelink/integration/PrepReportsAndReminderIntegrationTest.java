@@ -69,30 +69,9 @@ class PrepReportsAndReminderIntegrationTest {
     Trainer trainer;
     PrepPack pack;
 
-    private void wipe(String table) {
-        try { jdbc.update("DELETE FROM " + table); }
-        catch (org.springframework.jdbc.BadSqlGrammarException ignored) { /* table absente */ }
-    }
-
     @BeforeEach
     void setUp() {
-        wipe("notifications");
-        wipe("prep_refunds");
-        wipe("prep_sessions");
-        wipe("prep_earnings");
-        wipe("prep_waitlist");
-        wipe("payment_transactions");
-        wipe("billing_invoices");
-        wipe("plan_pack_credits");
-        wipe("expert_slots");
-        wipe("prep_reservations");
-        wipe("expert_weekly_hours");
-        wipe("verification_specialties");
-        wipe("trainer_packs");
-        wipe("prep_packs");
-        wipe("trainers");
-        wipe("user_sessions");
-        wipe("users");
+        DbCleanup.wipeAll(jdbc);
 
         candidate = saveUser("Cand Report", Role.CANDIDAT);
         formateur = saveUser("Sara Report", Role.FORMATEUR);
