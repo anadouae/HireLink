@@ -228,7 +228,7 @@ class PrepReportsAndReminderIntegrationTest {
         assertEquals("REPORTED", sessions.findByReservationIdAndSessionNo(id, 1).orElseThrow().getStatus());
 
         // Séance à moins de 48 h : report refusé, la séance garde sa date et le candidat est averti.
-        Instant in30h = Instant.now().plus(Duration.ofHours(30));
+        Instant in30h = Instant.now().plus(Duration.ofHours(30)).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
         moveSessionTo(id, 3, in30h);
         ResponseStatusException tooLate = assertThrows(ResponseStatusException.class,
                 () -> prep.reschedule(candidate, id, 3, Map.of("startsAt", dates.get(2).plusSeconds(3600).toString())));
