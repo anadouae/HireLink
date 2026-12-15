@@ -42,7 +42,10 @@ class ExpertPartnersIntegrationTest {
             "verification_decisions", "verification_evidence", "verification_specialties", "verification_cases",
             "payment_transactions", "billing_invoices", "plan_pack_credits", "expert_ratings", "expert_skills", "expert_weekly_hours", "expert_blocked_days", "prep_messages", "prep_availabilities", "expert_slots", "prep_sessions", "prep_refunds", "prep_earnings", "prep_waitlist", "expert_access_tokens",
             "expert_proofs", "trainer_packs", "expert_applications", "prep_reservations", "prep_packs", "notifications",
-            "trainers", "legal_acceptances", "user_sessions", "users"};
+            "trainers", "legal_acceptances", "application_status_history", "applications", "scorecard_entries", "scorecard_criteria",
+            "offer_application_questions", "job_offer_tags", "offer_pipeline_stages", "job_offers", "memberships",
+            "organization_departments", "organization_invitations", "organization_events", "organization_notes", "organizations",
+            "candidate_cvs", "profile_versions", "user_sessions", "users"};
 
     @Autowired TestRestTemplate http;
     @Autowired UserRepository users;

@@ -55,17 +55,22 @@ class PipelineAndDepartmentIntegrationTest {
         wipe("applications");
         wipe("offer_pipeline_stages");
         wipe("job_offers");
-        wipe("organization_departments");
         wipe("memberships");
+        wipe("organization_departments");
         wipe("payment_transactions");
         wipe("billing_invoices");
         wipe("organization_invitations");
         wipe("organization_events");
         wipe("organization_notes");
-        wipe("organizations");
         wipe("candidate_cvs");
         wipe("profile_versions");
         wipe("user_sessions");
+        wipe("prep_sessions");
+        wipe("prep_refunds");
+        wipe("prep_earnings");
+        wipe("prep_waitlist");
+        wipe("prep_reservations");
+        wipe("organizations");
         wipe("users");
 
         ownerA = users.save(user("owner-a@test.ma", "Owner A", Role.RECRUTEUR));

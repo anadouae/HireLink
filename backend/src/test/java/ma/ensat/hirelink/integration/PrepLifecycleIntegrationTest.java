@@ -371,7 +371,8 @@ class PrepLifecycleIntegrationTest {
         assertEquals(target, sessions.findByReservationIdAndSessionNo(id, 2).orElseThrow().getStartsAt());
 
         // Séance à moins de 48 h : report refusé, la séance garde sa date, candidat averti.
-        Instant in30h = Instant.now().plus(Duration.ofHours(30));
+        Instant in30h = Instant.now().plus(Duration.ofHours(30))
+                .truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
         jdbc.update("UPDATE prep_sessions SET starts_at = ?, ends_at = ? WHERE reservation_id = ? AND session_no = 3",
                 java.sql.Timestamp.from(in30h), java.sql.Timestamp.from(in30h.plus(Duration.ofMinutes(45))), id);
         ResponseStatusException tooLate = assertThrows(ResponseStatusException.class,

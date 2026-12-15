@@ -91,6 +91,20 @@ class PrepReportsAndReminderIntegrationTest {
         wipe("trainer_packs");
         wipe("prep_packs");
         wipe("trainers");
+        wipe("application_status_history");
+        wipe("applications");
+        wipe("scorecard_entries");
+        wipe("scorecard_criteria");
+        wipe("offer_application_questions");
+        wipe("job_offer_tags");
+        wipe("offer_pipeline_stages");
+        wipe("job_offers");
+        wipe("memberships");
+        wipe("organization_departments");
+        wipe("organization_invitations");
+        wipe("organization_events");
+        wipe("organization_notes");
+        wipe("organizations");
         wipe("user_sessions");
         wipe("users");
 
@@ -249,7 +263,8 @@ class PrepReportsAndReminderIntegrationTest {
         assertEquals("REPORTED", sessions.findByReservationIdAndSessionNo(id, 1).orElseThrow().getStatus());
 
         // Séance à moins de 48 h : report refusé, la séance garde sa date et le candidat est averti.
-        Instant in30h = Instant.now().plus(Duration.ofHours(30));
+        Instant in30h = Instant.now().plus(Duration.ofHours(30))
+                .truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
         moveSessionTo(id, 3, in30h);
         ResponseStatusException tooLate = assertThrows(ResponseStatusException.class,
                 () -> prep.reschedule(candidate, id, 3, Map.of("startsAt", dates.get(2).plusSeconds(3600).toString())));
