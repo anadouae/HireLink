@@ -1,386 +1,360 @@
 # HireLink
 
-**HireLink est une application ATS de recrutement** conçue comme projet pédagogique à l’ENSA Tétouan. Elle réunit un espace candidat, un espace recruteur/organisation et une administration dans une même application web.
+HireLink est une application web de gestion du recrutement. Elle a quatre espaces : candidat, recruteur, administrateur et expert (formateur).
 
-Ce README décrit le code, la configuration et les scripts présents dans ce dépôt. Les services externes, comptes de démonstration et fonctions de paiement dépendent de la configuration et des données de la base : leur présence dans l’interface ne signifie pas qu’un fournisseur tiers est configuré ou qu’un envoi réel est activé.
+Ce document explique comment installer le projet, le lancer et le tester.
 
----
+Quelques points à savoir avant de commencer :
 
-## 1. Fonctionnalités et parcours par rôle
-
-### Candidat
-
-- Créer et gérer son profil, ses compétences, ses expériences, ses formations, ses langues et ses préférences.
-- Importer un CV en **PDF contenant du texte sélectionnable ou DOCX**. Les images, PDF scannés et autres formats sont refusés. Le texte et les sections proposés restent à vérifier par le candidat avant enregistrement.
-- Rechercher les offres HireLink et consulter séparément des résultats Web externes. Les offres externes renvoient vers leur source et ne créent pas une candidature HireLink.
-- Consulter les offres, les critères présents/manquants et, avec la formule Pro, le score de compatibilité.
-- Postuler, suivre l’état de ses candidatures, consulter les entretiens et notifications, suivre des organisations et créer des critères d’alerte.
-
-### Recruteur et organisation
-
-- Créer, publier, modifier, fermer, dupliquer et archiver des offres.
-- Traiter les candidatures dans un pipeline avec transitions contrôlées par le serveur, motifs de refus, entretiens, notes et calendrier.
-- Gérer les membres d’une organisation, les invitations, les rôles, les événements et les informations de l’entreprise.
-- Utiliser la préparation d’entretien, les brouillons assistés et les outils d’aide à la décision; les résultats automatiques n’effectuent pas de décision de recrutement.
-
-Rôles d’organisation (distincts des rôles de plateforme) : **OWNER** affiché « Créateur », **RECRUTEUR** affiché « Recruteur », **HIRING_MANAGER** affiché « Accès limité ». Seul le Créateur invite, change un rôle, met un membre en pause ou transfère le rôle de créateur. On ne peut pas inviter un Créateur ni un Accès limité : seule l’invitation d’un Recruteur est proposée. Le rôle Accès limité existe encore en base pour les membres qui l’ont déjà ; il n’est plus attribué. Un compte n’a qu’un seul espace actif. Un recruteur sans département traite toutes les offres de l’espace. Un recruteur rattaché à un département voit toutes les offres (cases colorées, cadenas sur les autres départements) et ne peut traiter que celles de son département ; le Créateur traite tout. Sièges : 1 en Gratuit, 5 en HireLink Pro (un espace déjà au-delà conserve ses membres).
-
-### Administrateur
-
-- Consulter les statistiques, comptes, organisations, offres signalées, factures et journaux.
-- Modérer les propositions de nouvelles valeurs de catalogue.
-- Gérer les plans, les promotions et les opérations de modération.
-
-### Parcours principaux
-
-1. **Candidat** : profil et CV → recherche/compatibilité → candidature (Offre en lecture, CV, Lettre, Votre situation, Questions de l’offre le cas échéant, Envoi) → notifications et suivi.
-2. **Recruteur** : espace d’organisation → création/publication d’offre → pipeline → entretien → décision.
-3. **Administrateur** : supervision → modération → gestion des comptes, offres, organisations et paramètres de facturation.
+- L'application tourne uniquement en local, elle n'est pas hébergée en ligne.
+- Le paiement par carte est simulé. Rien n'est débité et aucun numéro de carte n'est gardé.
+- Sans serveur SMTP, aucun e-mail n'est envoyé. Les codes OTP et les liens de sécurité s'affichent dans la console du backend.
+- Sans clé d'IA externe, les analyses passent par un calcul local de remplacement.
+- Tous les comptes et toutes les données de démonstration sont fictifs.
+- Le projet a été testé sous Windows. Les scripts de lancement sont des fichiers `.bat`.
 
 ---
 
-## 2. Progression du profil et compatibilité
+## Démarrage rapide
 
-La progression du profil est calculée côté serveur par une formule unique sur `POST /api/v1/me/progress`, également appliquée à l’aperçu d’import :
+Si tout est déjà installé (voir la partie 1), il suffit de :
 
-| Information | Poids |
-|---|---:|
-| Identité | 10 |
-| Téléphone | 5 |
-| Ville ou pays | 5 |
-| CV enregistré | 5 |
-| Expérience | 30 |
-| Formation | 15 |
-| Au moins trois compétences techniques | 15 |
-| Langue | 5 |
-| Métiers recherchés | 5 |
-| Lieu ou mode de travail | 2,5 |
-| Contrats préférés | 2,5 |
-| **Total** | **100** |
+1. démarrer MySQL dans XAMPP (bouton Start sur la ligne MySQL) ;
+2. cloner le projet : `git clone https://github.com/anadouae/HireLink.git` ;
+3. dans une fenêtre `cmd`, lancer `scripts\LANCER-BACKEND-DEMO.bat` et attendre `Started HireLinkApplication` ;
+4. dans une deuxième fenêtre `cmd`, lancer `scripts\LANCER-FRONTEND.bat` ;
+5. ouvrir `http://localhost:5500/` et se connecter avec un compte de la partie 5.
 
-Les renseignements facultatifs (nationalité, naissance, genre) ne comptent pas dans cette formule. Une information proposée par l’import est projetée dans le brouillon; elle ne devient pas une donnée enregistrée sans validation.
-
-Le score local de compatibilité prend en compte les compétences requises (45), compétences appréciées (5), langues (10), expérience (15), formation (5), contrat (10) et lieu/mode (10). Les critères non précisés par l’offre sont exclus et les poids applicables sont renormalisés. Un profil sans aucune donnée confirmée n’a pas de score affiché; avec un profil partiel, une donnée absente vaut zéro pour le critère demandé et signale un profil incomplet. Si moins de la moitié des compétences requises sont couvertes, le score total est plafonné à `min(60, couverture des compétences + 20)`. Le score sert au tri et à l’explication, pas à accepter ou refuser automatiquement un candidat.
+Les parties suivantes détaillent chaque étape.
 
 ---
 
-## 3. Architecture technique
+## 1. Ce qu'il faut installer
 
-```
-Frontend (HTML/CSS/JS)  :5500
-        │  HTTP / JSON
-        ▼
-API Spring Boot /api/v1  :8081
-        │
-Controller → Service → Repository → MariaDB / MySQL
-```
-
-| Couche | Techno |
-|--------|--------|
-| Backend | Spring Boot 3.3 · Java 21 · Maven · REST · Spring Security · JPA |
-| Frontend | Pages HTML/CSS/JS sans framework SPA; interface responsive |
-| Base | MariaDB 10.4+ (XAMPP) ou MySQL 8 (utf8mb4) |
-| Tests | JUnit 5 · intégration ciblée · Playwright (`e2e/`) |
-
-### Organisation du dépôt
-
-| Chemin | Contenu |
-|---|---|
-| `backend/src/main/java/ma/ensat/hirelink/controller/` | Contrôleurs HTTP `/api/v1` |
-| `backend/src/main/java/ma/ensat/hirelink/service/` | Règles métier, orchestration, recherche, IA, mails et fichiers |
-| `backend/src/main/java/ma/ensat/hirelink/model/` | Entités JPA et enums métier |
-| `backend/src/main/java/ma/ensat/hirelink/repository/` | Accès aux données Spring Data |
-| `backend/src/main/resources/` | Propriétés Spring, catalogues et données embarquées |
-| `frontend/` | Pages publiques, pages candidat/recruteur/admin, CSS, JS et ressources |
-| `database/migrations/` | Schéma et migrations SQL versionnées |
-| `scripts/` | Lancement, vérification des prérequis, arrêt et utilitaires Windows |
-| `e2e/` | Scénarios navigateur Playwright et configuration de test isolée |
-| `docs/` | Guides opératoires, sécurité, API, migrations et documentation fonctionnelle |
-
-### Modules métier
-
-- **Authentification et compte** : connexion par mot de passe ou OTP, réinitialisation, sessions, MFA TOTP, passkeys et Google facultatif.
-- **Profil et CV** : profil candidat, progression, expériences/formations structurées, lecture PDF/DOCX sans OCR, brouillon d’import et annulation de la dernière importation pendant sa période de conservation.
-- **Catalogue et recherche** : offres HireLink, filtres, suggestions, normalisation des accents/fautes, synonymes, classement « pour toi », compatibilité et propositions de termes soumises à modération.
-- **Recrutement** : offres, organisations et membres, candidatures, transitions de pipeline, entretiens, événements, notes, refus et scorecards.
-- **Notifications et messagerie** : notifications persistées avec flux SSE, e-mails transactionnels et boîte d’envoi administrateur.
-- **Facturation** : plans, quotas/crédits, abonnements, factures PDF et promotions. L’écran propose un **paiement par carte**. Aucun numéro de carte complet ni cryptogramme n’est conservé. Aucun débit bancaire n’est effectué tant qu’un prestataire de paiement n’est pas branché.
-- **Administration et conformité** : rôles admin, audit, modération, consentements légaux, export de données et opérations de gestion.
-
-### API principale
-
-Base d’API : `/api/v1`. Les routes protégées exigent un jeton Bearer; certaines lectures publiques (santé, offres publiques, catalogue, logos) sont accessibles sans connexion. L’accès administrateur est contrôlé côté serveur.
-
-| Domaine | Préfixes utiles |
-|---|---|
-| Authentification | `/auth` |
-| Profil, CV, carrière et progression | `/me`, `/cv` |
-| Offres | `/offers` |
-| Candidatures et entretiens | `/applications` |
-| Organisations et membres | `/organizations` |
-| Suggestions et catalogue | `/catalog`, `/skills` |
-| Offres Web externes | `/external-offers`, `/catalog/web-offers` |
-| Alertes candidat | `/job-alerts` |
-| Notifications | `/notifications` |
-| IA | `/ai` |
-| Abonnements et factures | `/billing` |
-| Administration | `/admin` |
-| Santé | `/health` |
-
-La liste détaillée des routes et paramètres est dans [`docs/API.md`](docs/API.md). La documentation Swagger est désactivée par défaut.
-
-### État et persistance
-
-Le backend est l’autorité pour les rôles, la propriété des ressources, les états de candidature, le score, les validations et les règles de facturation. Les données relationnelles sont stockées dans MariaDB/MySQL. Les CV et logos sont dans le stockage fichiers configuré; les avatars sont stockés en base. Les migrations couvrent notamment utilisateurs, organisations, offres, candidatures, facturation, consentement, catalogue, import CV, modération et alertes.
-
-Migrations notables :
-
-| Migration | Objet principal |
-|---|---|
-| V000 | Schéma initial — contient des opérations destructrices; uniquement pour base isolée neuve |
-| V001–V006 | Consentements, offres externes, qualité de source et catalogue |
-| V008–V011 | Filtres de catalogue, support, avatars et accès organisation |
-| V012 | Brouillons CV, éléments proposés et versions restaurables |
-| V013–V014 | Promotions de facturation et alignement du profil |
-| V015 | Modération des nouvelles valeurs de catalogue |
-| V016 | Stockage d’offres externes et abonnements aux alertes |
-| V017 | Identifiants source dans le catalogue |
-| V024–V027 | CV multi-fichiers, pipeline et préparation professionnelle |
-| V028 | Classification des annonces, éligibilité remote, échéances et attribution |
-
-La base officielle locale est `hirelink`; son lancement passe par le profil `realdb`, `ddl-auto=validate` et une confirmation explicite. V028 a été appliquée de façon additive après une sauvegarde complète. Ne jamais utiliser V000, `create-drop`, `update` ou le runner de tests sur cette base.
-
-Les tests automatisés utilisent `scripts\TESTS-BACKEND-TEMP.ps1`, qui crée des schémas isolés `hirelink_ci_tmp_*`, lance Maven et les supprime ensuite. `database\apply-migrations.ps1` refuse les bases officielles et les anciens schémas permanents.
+| Outil | Version | Pourquoi |
+|---|---|---|
+| JDK | 21 ou plus | lancer le backend (Spring Boot) |
+| Maven | 3.9 ou plus | compiler et lancer le backend |
+| XAMPP (MariaDB 10.4+) ou MySQL 8 | | base de données |
+| Python | 3.x | servir le frontend |
+| Chrome, Edge ou Firefox | | utiliser l'application |
+| Git | | cloner le dépôt |
+| Node.js 18+ | | seulement pour les tests Playwright (facultatif) |
 
 ---
 
-## 4. Prérequis
-
-| Outil | Version minimale |
-|-------|------------------|
-| JDK | 21+ |
-| Maven | 3.9+ |
-| Base de données | XAMPP (MariaDB 10.4+) ou MySQL 8 |
-| Python | 3.x (serveur statique du frontend) |
-| Navigateur | Chrome, Edge ou Firefox |
-| Node.js | 18+ (uniquement pour les tests Playwright) |
-
-Vérification sous Windows : `scripts\VERIFY-PREREQS.bat`. Le script vérifie les outils et ports sans installer de dépendances ni arrêter de processus.
-
----
-
-## 5. Installation pas à pas
-
-1. Récupérer le dépôt (clone Git ou archive fournie).
-2. Démarrer **MySQL** dans le panneau XAMPP. Démarrer **Apache** également si phpMyAdmin est utilisé.
-3. La base officielle existante `hirelink` est utilisée par le profil `realdb`; ne la créez pas, ne la réinitialisez pas et ne lui appliquez jamais V000.
-4. Pour consulter les données, ouvrir phpMyAdmin (`http://localhost/phpmyadmin`) si Apache est lancé, puis sélectionner `hirelink`.
-5. Pour les tests automatisés, utiliser le lanceur temporaire décrit à la section 7. Il crée et supprime les schémas de test; aucune base `hirelink_test` permanente n’est requise.
-
-La configuration générique n’a pas de base de test par défaut. `backend\application-local.properties` peut contenir des secrets locaux; le lanceur officiel force le profil `realdb`, la validation du schéma, aucun seed et aucune migration au démarrage.
-
----
-
-## 6. Configuration
-
-Modèles **sans secrets** :
-
-- `backend/src/main/resources/application-local.properties.example`
-- `.env.example`
-
-| Sujet | Configuration locale |
-|-------|------------------------|
-| Base de données officielle | `hirelink`, profil `realdb`, `ddl-auto=validate`; seed et migrations de démarrage coupés |
-| Bases de test | Schémas temporaires `hirelink_ci_tmp_*`, créés et supprimés par le runner |
-| Jeu de données | `hirelink.seed.enabled=false`; aucun compte ni fixture n’est créé automatiquement |
-| JWT | Secret généré localement si absent, fichier ignoré par Git |
-| SMTP | Avec le lanceur test, neutralisé; les e-mails ne sont pas envoyés |
-| IA / LLM | Sans clé fournisseur, l’application retombe sur le fournisseur local; avec une clé, un fournisseur externe peut être appelé |
-| Recherche Web | Activée pour une recherche initiée par l’utilisateur; requêtes directes vers les sources configurées |
-| Imports externes planifiés | Wadifa Info et Remote OK actifs sur l’officielle toutes les 12 h; ATS, fixtures Maroc et Jooble désactivés |
-| URL FE/BE | Frontend `5500`, API `8081` |
-| Paiement | Démonstration — aucune carte bancaire débitée |
-| Documentation API | Swagger désactivé par défaut |
-
-Les paramètres sont dans `backend/src/main/resources/application.properties`; les secrets locaux doivent rester dans `backend\application-local.properties` ou l’environnement et ne jamais être commités. Ne pas copier une configuration locale qui redirige vers `hirelink`.
-
-### Sources d’offres externes
-
-- **Recherche Web à la demande** : Remote OK seulement est activé; les résultats passent après le catalogue MySQL et restent identifiés par leur source et leur URL d’origine.
-- **Import persistant** : Wadifa Info (concours publics, attribution CC BY 4.0, limite d’une requête/minute) et Remote OK sont synchronisés en arrière-plan toutes les 12 heures. Les offres expirées ou dont la qualité de lien échoue sont exclues/quarantainées.
-- **Sources non activées** : Jawb, Alwadifa Maroc, Dreamjob, Teletravail.ma, Himalayas, We Work Remotely, Dev Global Jobs, Remotive, Arbeitnow, Jooble et les boards ATS restent désactivés tant que l’autorisation de republication n’est pas établie. Jooble est préparé avec `HIRELINK_JOOBLE_API_KEY`, mais n’est pas appelé.
-- **Classification et filtres** : offres d’emploi vs concours, Maroc vs télétravail vs international, éligibilité Maroc (inconnue reste « à vérifier »), date limite, source, pays/ville et contrat.
-- **Alertes** : les nouvelles offres importées déclenchent une notification dans HireLink quand elles correspondent à une alerte enregistrée. L’envoi d’e-mails d’alerte n’est pas activé.
-
-Les services externes peuvent changer, limiter ou retirer leur API. Le premier import officiel a reçu un flux Wadifa vide (aucune offre ajoutée) et a importé 23 nouvelles annonces Remote OK. L’attribution et les liens d’origine sont conservés; l’éligibilité au Maroc des offres remote non confirmées reste « inconnue ».
-
----
-
-## 7. Configuration et lancement sous Windows
-
-Lancer les serveurs dans deux fenêtres `cmd.exe`, depuis la racine du dépôt :
+## 2. Récupérer le projet
 
 ```bat
-cd /d C:\chemin\vers\HireLink
-scripts\VERIFY-PREREQS.bat
+cd /d C:\
+git clone https://github.com/anadouae/HireLink.git
+cd HireLink
 ```
 
-Fenêtre backend — application officielle `hirelink`, schéma en validation et seed désactivé :
+Les commandes de ce document partent du principe que le projet est dans `C:\HireLink`.
+
+---
+
+## 3. La base de données
+
+Il n'y a rien à importer. Au premier lancement du backend, si la base `hirelink_demo` n'existe pas, l'application :
+
+1. la crée avec ses 76 tables ;
+2. la remplit avec des données de démonstration : 134 comptes, 44 organisations, 162 offres et 213 candidatures ;
+3. n'écrit jamais dans la base officielle `hirelink`.
+
+Si la base existe déjà, elle n'est pas modifiée. La seule condition est que MySQL soit démarré dans XAMPP.
+
+Quand le remplissage est terminé, la console du backend affiche une ligne qui commence par `Base de démonstration hirelink_demo créée et remplie`. Ça prend quelques secondes et ça n'arrive qu'une fois.
+
+Pour vérifier le contenu de la base après le premier démarrage :
 
 ```bat
-cd /d C:\chemin\vers\HireLink
-set HIRELINK_REALDB_CONFIRMATION=I_CONFIRM_HIRELINK_REALDB
-scripts\LANCER-BACKEND.bat
+C:\xampp\mysql\bin\mysql.exe -uroot hirelink_demo -e "SELECT COUNT(*) FROM users; SELECT COUNT(*) FROM job_offers; SELECT COUNT(*) FROM applications;"
 ```
 
-Remplacer `C:\chemin\vers\HireLink` par le dossier du clone. Le lanceur exige cette confirmation explicite, utilise `hirelink` et démarre le backend sur `8081`. Il suppose MySQL sur `127.0.0.1:3306` et root sans mot de passe; configurer HIRELINK_REALDB_URL, HIRELINK_REALDB_USER et `HIRELINK_REALDB_PASSWORD` si nécessaire.
+On doit obtenir 134, 162 et 213.
 
-Pour les tests backend, sans serveur permanent ni base conservée :
+Si votre MySQL root a un mot de passe, tapez ceci dans la fenêtre du backend avant de lancer le script :
 
 ```bat
-cd /d C:\chemin\vers\HireLink
-scripts\LANCER-BACKEND-TEST.bat
+set HIRELINK_DEMO_DB_PASSWORD=votremotdepasse
 ```
 
-Cette commande crée les schémas temporaires, exécute `mvn test`, puis les supprime. Elle ne lance pas un backend sur `18081`.
+---
 
-Fenêtre frontend :
+## 4. Lancer l'application
+
+Il faut deux fenêtres `cmd`.
+
+### Fenêtre 1 : le backend (port 8081)
 
 ```bat
-cd /d C:\chemin\vers\HireLink
+cd /d C:\HireLink
+scripts\LANCER-BACKEND-DEMO.bat
+```
+
+Attendez la ligne `Started HireLinkApplication` (environ une minute la première fois). Ouvrez ensuite `http://127.0.0.1:8081/api/v1/health` dans le navigateur. La réponse doit contenir `"status":"UP"` et `"connected":true`.
+
+Ce script utilise le profil `demo` : base `hirelink_demo`, données de démonstration, codes OTP dans la console, double authentification admin désactivée, synchronisations externes désactivées.
+
+N'utilisez pas `scripts\LANCER-BACKEND.bat`, il vise la base officielle `hirelink`.
+
+Si vous préférez la commande directe :
+
+```bat
+cd /d C:\HireLink\backend
+mvn spring-boot:run "-Dspring-boot.run.profiles=demo"
+```
+
+### Fenêtre 2 : le frontend (port 5500)
+
+```bat
+cd /d C:\HireLink
 scripts\LANCER-FRONTEND.bat
 ```
 
-Équivalent manuel du frontend :
+Ou à la main : `cd /d C:\HireLink\frontend` puis `py -m http.server 5500`.
 
-```bat
-cd /d C:\chemin\vers\HireLink\frontend
-py -m http.server 5500
-```
+### Adresses utiles
 
-Ouvrir `http://localhost:5500/`. Connexion : `http://localhost:5500/auth.html?mode=login`. Santé API : `http://127.0.0.1:8081/api/v1/health`.
+| Page | Adresse |
+|---|---|
+| Accueil | http://localhost:5500/ |
+| Connexion | http://localhost:5500/auth.html?mode=login |
+| Inscription | http://localhost:5500/auth.html?mode=register |
+| Documentation de l'API (Swagger) | http://127.0.0.1:8081/swagger-ui.html |
 
-`scripts\LANCER-BACKEND.bat` est le lanceur officiel et sélectionne `realdb`. Les ports peuvent être configurés via `HIRELINK_PORT` et `HIRELINK_FE_PORT`.
+Ouvrez toujours le site avec `http://localhost:5500/...` et jamais en double-cliquant sur un fichier (`file:///`). Dans ce cas les appels à l'API et les passkeys ne marchent pas.
 
 ---
 
-## 8. Comptes de démonstration
+## 5. Comptes de test
 
-Les comptes de démonstration vivent dans une base séparée, **`hirelink_demo`**, jamais dans la base officielle `hirelink`. Le profil Spring `demo` (`backend/src/main/resources/application-demo.properties`) pointe sur cette base et y active le seed. Les profils `realdb` et `prod` forcent `hirelink.seed.enabled=false` et `hirelink.demo.enabled=false` : aucune donnée de démonstration n’y est créée.
+Tous ces comptes existent dans `hirelink_demo`.
 
-Préparation et démarrage de la démonstration :
+| E-mail | Mot de passe | Rôle |
+|---|---|---|
+| admin@hirelink.ma | Admin123! | Administrateur |
+| n.bennani@atlasdigital.ma | Recruteur123! | Créateur de l'organisation Atlas Digital |
+| recruteur@hirelink.ma | Recruteur123! | Recruteur simple chez Atlas Digital |
+| recrutement.ocpgroup@hirelink.ma | Recruteur123! | Créateur de l'organisation OCP Group |
+| pro.recruteur@hirelink.test | TestPro2026! | Recruteur avec la formule Pro |
+| gratuit.recruteur@hirelink.test | TestPro2026! | Recruteur avec la formule Gratuit |
+| expert.demo@hirelink.test | ExpertDemo2026! | Expert |
+| expert.e2e.20261203@hirelink.test | ExpertDemo2026! | Deuxième expert (pour vérifier que chacun ne voit que ses données) |
+| s.elamrani@gmail.com | Candidat123! | Candidat (compte principal pour les tests) |
+| y.idrissi@outlook.com | Candidat123! | Deuxième candidat |
+| a.tazi@gmail.com | Candidat123! | Candidat |
+| o.fassi@gmail.com | Candidat123! | Candidat |
+| i.chraibi@gmail.com | Candidat123! | Candidat |
+| pro.candidat@hirelink.test | TestPro2026! | Candidat avec la formule Pro |
+| gratuit.candidat@hirelink.test | TestPro2026! | Candidat avec la formule Gratuit |
+
+Ces comptes sont préremplis dans la base. La règle des 12 à 64 caractères pour le mot de passe ne s'applique qu'à la création d'un nouveau compte.
+
+---
+
+## 6. Les rôles
+
+| Rôle | Ce qu'il peut faire |
+|---|---|
+| Candidat | gérer son profil et son CV, chercher des offres, postuler, suivre ses candidatures et ses entretiens |
+| Recruteur | gérer son organisation, publier des offres, traiter les candidatures, planifier des entretiens, gérer l'équipe |
+| Administrateur | voir les statistiques, gérer les comptes et les organisations, modérer, consulter les factures et le journal |
+| Expert | proposer des packs de préparation et des séances, suivre ses revenus (15 % de commission pour la plateforme, 85 % pour l'expert) |
+
+Dans une organisation, il y a deux rôles : le Créateur (tous les droits) et le Recruteur (droits limités).
+
+---
+
+## 7. Comment tester
+
+Backend et frontend doivent tourner. Commencez par ouvrir la page de connexion : http://localhost:5500/auth.html?mode=login
+
+### 7.1 Connexion et inscription
+
+**Se connecter.** Entrez `n.bennani@atlasdigital.ma` et `Recruteur123!`. Vous arrivez dans l'espace recruteur, avec l'organisation Atlas Digital.
+
+**Créer un compte candidat.**
+
+1. Allez sur la page d'inscription, choisissez Candidat, entrez un e-mail qui n'existe pas (par exemple `test.candidat.2026@gmail.com`), cochez les conditions et cliquez sur « Recevoir mon code ».
+2. Comme il n'y a pas de SMTP, le code apparaît dans la console du backend, sur une ligne `HireLink OTP [REGISTER] pour ... → 123456`. Il est valable 15 minutes.
+3. Saisissez le code et cliquez sur « Vérifier le code ».
+4. Choisissez un mot de passe de 12 à 64 caractères (par exemple `Atlas-Vert-Soleil-2026`), confirmez-le, puis cliquez sur « Définir mon mot de passe et entrer ».
+5. Vous arrivez dans l'espace candidat.
+
+**Créer un compte recruteur.** Même écran, avec le rôle Recruteur. Une organisation est créée automatiquement (statut en attente, non vérifiée) et vous en êtes le Créateur. Le message « Entreprise non vérifiée » s'affiche, mais vous pouvez déjà publier une offre. Quand l'admin valide l'organisation (voir 7.5), le badge devient « Entreprise vérifiée ».
+
+**Créer un compte expert.** Rôle Expert, puis remplir le dossier (présentation, spécialités, tarifs). Le dossier doit être validé par l'administrateur avant d'être visible par les candidats.
+
+### 7.2 Parcours candidat
+
+Compte : `s.elamrani@gmail.com` / `Candidat123!`
+
+1. Accueil : offres recommandées et compteurs.
+2. Profil (`app/candidate-profile.html`) : remplir l'identité, le téléphone, la ville, l'expérience, la formation, au moins 3 compétences techniques, une langue, un métier recherché et le lieu de travail souhaité. Une barre de progression sur 100 s'affiche (expérience 30, formation 15, compétences 15, identité 10, le reste 5 chacun).
+3. Import du CV : un PDF avec texte sélectionnable ou un DOCX est analysé et les sections sont proposées en brouillon. Rien n'est enregistré avant votre validation. Un PDF scanné, une image ou un `.txt` sont refusés.
+4. Recherche d'offres (`app/candidate.html`) : filtres par mot-clé, ville, contrat et source. Le commutateur « Correspond à mon profil » est réservé à la formule Pro : avec `gratuit.candidat@hirelink.test` il affiche « Découvrir Pro », avec `pro.candidat@hirelink.test` il filtre les offres compatibles à au moins 50 %. Le score ne sert qu'à aider, il n'accepte ni ne refuse personne.
+5. Postuler, par exemple à l'offre n°1. Les étapes sont : offre, CV, lettre, situation, questions de l'offre (s'il y en a), envoi. La candidature apparaît ensuite dans « Mes candidatures » avec l'état « reçue ».
+6. Suivi : états, historique, entretiens et notifications (cloche en temps réel). On peut aussi créer une alerte.
+7. Suivre une organisation depuis sa fiche. Le compteur de followers augmente côté recruteur.
+
+### 7.3 Parcours recruteur
+
+Compte : `n.bennani@atlasdigital.ma` (Créateur) ou `recruteur@hirelink.ma` (Recruteur), mot de passe `Recruteur123!`.
+
+1. Espace recruteur : tableau de bord, offres, candidatures, équipe, réglages.
+2. Créer une offre avec l'assistant en cinq étapes : poste, conditions, profil recherché, pipeline, publication. Une fois publiée, l'offre passe « En ligne » et les candidats la voient.
+3. Gérer la vie d'une offre : publier, dépublier, clôturer, prolonger la date limite, dupliquer, archiver. Le statut « Suspendue » est réservé à l'administration.
+4. Pipeline (offres 1 à 5, qui appartiennent à Atlas Digital) : Reçues, Présélection, Shortlist, Entretien. Le serveur contrôle les transitions. Un refus demande un motif, les notes internes sont possibles et chaque changement est visible dans l'historique du candidat.
+5. Planifier un entretien (date, heure, mode, lien ou lieu) depuis une candidature à l'étape Entretien ou depuis le calendrier. Le candidat le voit et reçoit une notification.
+6. Équipe et entreprise : membres, rôles, fiche de l'entreprise. Seul le Créateur peut inviter, changer un rôle, mettre en pause ou transférer la propriété.
+
+### 7.4 Droits dans l'équipe
+
+Compte : `n.bennani@atlasdigital.ma` (Créateur).
+
+1. Dans l'onglet équipe, « Inviter un membre » ne propose que le rôle Recruteur.
+2. L'invitation est créée. Sans SMTP, elle est visible dans l'administration.
+3. Changer un rôle, mettre en pause et transférer la propriété sont réservés au Créateur.
+4. Test inverse : connectez-vous avec `recruteur@hirelink.ma`. Les actions d'administration de l'équipe n'apparaissent pas, et si on appelle l'API directement le serveur répond 403.
+5. Départements : un recruteur rattaché à un département voit toutes les offres (un cadenas marque celles des autres départements) mais ne peut traiter que celles de son département. Sans département, il traite tout. Le Créateur traite tout.
+
+### 7.5 Parcours administrateur
+
+Compte : `admin@hirelink.ma` / `Admin123!` (en mode démo, la double authentification est désactivée, voir `docs/ADMIN_MFA_DEMO.md`).
+
+1. Tableau de bord : statistiques sur les comptes, offres, candidatures, organisations et factures.
+2. Comptes : recherche (par exemple `s.elamrani@gmail.com`), fiche, activation ou désactivation, export des données.
+3. Organisations : examiner le dossier de vérification puis approuver, demander des corrections, refuser, suspendre ou rouvrir. Après approbation, le badge « Entreprise vérifiée » apparaît côté recruteur.
+4. Offres signalées : suspendre une offre ou retirer le signalement.
+5. Catalogue : accepter ou refuser les compétences et métiers proposés.
+6. Factures et abonnements : factures PDF et abonnements.
+7. Boîte d'envoi et journal d'audit : e-mails enregistrés (ils ne sont pas partis faute de SMTP) et historique des actions.
+8. Plans et promotions : consultation.
+9. Dossiers experts : valider ou refuser un expert en attente. Une fois validé, il devient visible côté candidat.
+
+### 7.6 Parcours expert
+
+Compte : `expert.demo@hirelink.test` / `ExpertDemo2026!`
+
+1. L'espace expert montre les packs de préparation et les séances.
+2. Un pack n'apparaît chez l'expert que lorsque le paiement a été validé. La base contient déjà des packs payés.
+3. La commission de la plateforme est de 15 % et le net pour l'expert de 85 %.
+4. On peut consulter les créneaux et les séances réservées.
+5. Avec le second compte `expert.e2e.20261203@hirelink.test`, on vérifie que chaque expert ne voit que ses propres packs et séances.
+
+### 7.7 Parcours qui mélangent plusieurs rôles
+
+1. Candidature : `s.elamrani@gmail.com` postule chez Atlas Digital, `n.bennani@atlasdigital.ma` la voit dans « Reçues » et la passe en « Présélection », puis le candidat voit le nouvel état.
+2. Entretien : planifié par le recruteur, il apparaît chez le candidat avec une notification.
+3. Vérification : inscription d'un recruteur (7.1), approbation par l'admin (7.5), puis badge visible côté recruteur.
+4. Catalogue : une compétence ou un métier proposé puis accepté par l'admin devient disponible dans la recherche.
+
+### 7.8 Tests de sécurité
+
+- **A. Mot de passe trop court** : moins de 12 caractères, il est refusé avec un message clair.
+- **B. Mauvais mot de passe** : refusé, sans dire si l'e-mail existe.
+- **C. Verrouillage** : après 5 échecs, le serveur répond 429 avec un en-tête `Retry-After` et bloque pendant environ 15 minutes. Redémarrer le backend remet le compteur à zéro.
+- **D. Données d'un autre candidat** : connecté en candidat, changez dans l'URL de l'API l'identifiant d'une candidature qui n'est pas la vôtre. Réponse attendue : 403 ou 404.
+- **E. Isolation entre organisations** :
+  1. Récupérez un jeton avec `POST http://127.0.0.1:8081/api/v1/auth/login` et le corps `{"email":"recrutement.ocpgroup@hirelink.ma","password":"Recruteur123!"}`. Le jeton est dans le champ `accessToken`.
+  2. Appelez `GET http://127.0.0.1:8081/api/v1/applications/by-offer/1` avec l'en-tête `Authorization: Bearer <jeton>`.
+  3. L'offre 1 appartient à Atlas Digital, donc la réponse est 403 `Hors organisation (R02)`.
+- **F. Double authentification TOTP** : activez-la dans les réglages de sécurité. Le code se calcule avec `python C:\HireLink\docs\outils\totp.py <CLE>`.
+- **G. Passkey** : ajoutez-en une depuis `http://localhost:5500/...` (pas `file://`), puis reconnectez-vous avec.
+- **H. Sessions et mot de passe oublié** : les appareils connectés sont listés et révocables dans les réglages. Le lien de réinitialisation du mot de passe s'affiche dans la console du backend (ligne `[MAIL sécurité — démonstration locale]`).
+- **I. Fichier trop gros** : au-delà de 8 Mo, le serveur répond 413 « Fichier trop volumineux. »
+- **J. Injection de script** : saisissez `<script>alert(1)</script>` dans un champ texte. Le texte doit s'afficher tel quel, sans exécuter de script.
+
+---
+
+## 8. Formules et paiement simulé
+
+| Public | Formule | Prix |
+|---|---|---|
+| Recruteur | Gratuit | 0 MAD |
+| Recruteur | HireLink Pro | 299 MAD par mois |
+| Candidat | Gratuit | 0 MAD |
+| Candidat | Pro | 49 MAD par mois |
+
+Pour tester : connectez-vous avec `pro.recruteur@hirelink.test` (ou avec un autre compte Gratuit ou candidat), ouvrez l'écran d'abonnement, choisissez une formule et entrez une carte fictive. Un abonnement et une facture PDF sont créés en local, sans aucun débit réel. La facture se retrouve dans l'espace de facturation et chez l'administrateur.
+
+---
+
+## 9. Repartir d'une base vide et lancer les tests automatiques
+
+### Recréer la base de démo
 
 ```powershell
-# 1) Créer ou recréer le schéma de démonstration (V000 puis V001…V047)
 powershell -NoProfile -ExecutionPolicy Bypass -File database\apply-migrations-demo.ps1 -Fresh
-
-# 2) Démarrer l’API avec le profil demo (port 8082 si le backend officiel occupe 8081)
-cd backend
-mvn spring-boot:run "-Dspring-boot.run.profiles=demo" "-Dspring-boot.run.arguments=--server.port=8082"
+cd C:\HireLink\backend
+mvn spring-boot:run "-Dspring-boot.run.profiles=demo"
 ```
 
-Variables facultatives : `HIRELINK_DEMO_DB_URL`, `HIRELINK_DEMO_DB_USER`, `HIRELINK_DEMO_DB_PASSWORD`. Le script `apply-migrations-demo.ps1` refuse toute autre base que `hirelink_demo` ; `-Fresh` ne supprime que cette base jetable. Le script `database/apply-migrations.ps1` reste réservé aux schémas temporaires `hirelink_ci_tmp_*`.
-
-Tout compte créé par le seed ou les comptes de test porte le drapeau `is_demo` (migration `V047`) : un badge **Démo** apparaît dans l’en-tête de l’application et dans les listes et fiches d’administration.
-
-Mot de passe : voir le fichier d'identifiants local (non versionné, non servi par l'application).
-
-| E-mail | Rôle affiché |
-|--------|----------------|
-| `candidat@hirelink.ma` | Candidat |
-| `s.elamrani@gmail.com` | Candidat |
-| `a.tazi@gmail.com` | Candidat |
-| `n.bennani@atlasdigital.ma` | Créateur · Atlas Digital |
-| `k.benali@atlasdigital.ma` | Recruteur · Atlas Digital |
-| `m.alaoui@atlasdigital.ma` | Accès limité · Atlas Digital (rôle historique, plus proposé à l’invitation) |
-| `recruteur@hirelink.ma` | Recruteur · Atlas Digital |
-| `admin@hirelink.ma` | Administrateur (créé par le seed de démo lorsqu’il s’exécute) |
-
-En production, l’amorçage d’un premier administrateur, s’il n’en existe pas, se fait avec `HIRELINK_ADMIN_EMAIL` et `HIRELINK_ADMIN_PASSWORD`. Ne pas copier ces valeurs dans la documentation.
-
-
----
-
-## 9. Parcours de test recommandés
-
-1. **Candidat** : connexion → offres → candidature + CV → suivi.
-2. **Recruteur / Créateur** : création d’offre (dont l’étape Pipeline à la création) → publication → candidatures → pipeline → entretien → décision.
-3. **Administrateur** : tableau de bord → entreprises → comptes → journal d’activité et e-mails.
-4. **Abonnement** : choix d’une formule (entreprise : Gratuit ou HireLink Pro ; candidat : Gratuit ou Pro) → paiement par carte → facture.
-5. **Négatif** : un candidat ne peut pas lire le CV d’une candidature qui n’est pas la sienne (403/404).
-
----
-
-## 10. Paiement
-
-L’écran est un **paiement par carte**. Il crée des enregistrements locaux (abonnement / facture). **Aucun débit bancaire** n’est effectué tant qu’un prestataire n’est pas branché. Aucun numéro de carte complet ni cryptogramme n’est conservé. Les formules affichées sont Gratuit et HireLink Pro pour l’entreprise, Gratuit et Pro pour le candidat (les anciens codes ACCES, PREMIUM et ENTREPRISE sont lus comme ces formules).
-
----
-
-## 11. Limites IA / SMTP
-
-- **Sans SMTP** : messages enregistrés et visibles dans l’administration — **ne pas** les présenter comme « e-mail envoyé ».
-- **Sans clé LLM** : analyse en repli local — **ne pas** la présenter comme une analyse du fournisseur IA.
-- Crédits IA : réservation puis règlement selon la formule ; la concurrence est couverte par des tests d’intégration.
-
----
-
-## 12. Résolution des problèmes courants
-
-| Symptôme | Piste |
-|----------|--------|
-| Port déjà utilisé | Vérifier le processus avec `netstat -ano`; arrêter d’abord avec Ctrl+C dans sa fenêtre. `ARRETER-HIRELINK.bat` est le recours ciblé si nécessaire. |
-| Base existe déjà | Ne pas choisir un autre nom pour créer une base durable; tests seulement via les schémas temporaires du runner |
-| Le frontend n’atteint pas l’API | CORS : `HIRELINK_FE_ORIGIN` doit correspondre à l’URL réelle du frontend |
-| MFA admin | Voir `docs/ADMIN_MFA_DEMO.md` |
-| Connexion refusée | Vérifier MySQL, l’existence de `hirelink`, puis HIRELINK_REALDB_URL et ses identifiants |
-| Échec `ddl-auto=validate` | Comparer le schéma avec les migrations; ne pas contourner en passant à `update` sans comprendre l’écart |
-
----
-
-## 13. Exécution des tests
+L'option `-Fresh` ne supprime que `hirelink_demo`. Dans ce cas on obtient les comptes principaux seulement. Pour retrouver la base complète, supprimez-la puis relancez le backend démo, elle sera recréée et remplie :
 
 ```bat
+C:\xampp\mysql\bin\mysql.exe -uroot -e "DROP DATABASE hirelink_demo"
+```
+
+### Tests du backend (JUnit)
+
+```bat
+cd /d C:\HireLink
 scripts\LANCER-BACKEND-TEST.bat
 ```
 
-Le runner crée des schémas temporaires distincts, exécute la suite backend puis les supprime. Ne lancez pas `mvn test` directement sans définir ces schémas; ne ciblez jamais `hirelink`.
+Le script crée des schémas temporaires `hirelink_ci_tmp_*`, lance `mvn test`, puis les supprime. Il ne touche ni à `hirelink` ni à `hirelink_demo`.
+
+### Tests navigateur (Playwright)
+
+À lancer sur un environnement séparé (jamais sur les ports 5500 et 8081, ni sur la base `hirelink`). Les adresses par défaut sont `HL_FE=http://127.0.0.1:15500` et `HL_API=http://127.0.0.1:18081/api/v1`.
 
 ```bat
-cd e2e
+cd /d C:\HireLink\e2e
 npm install
 npx playwright test
 ```
 
-Playwright utilise les URL `HL_FE` et `HL_API`; configurez-les vers un environnement temporaire isolé. Ne pointez pas les tests E2E vers l'application officielle `5500`/`8081` ni vers `hirelink`. Playwright couvre Chromium et un projet mobile.
-Intégration continue : `.github/workflows/ci.yml`.
+---
+
+## 10. En cas de problème
+
+| Message ou symptôme | Cause probable | Solution |
+|---|---|---|
+| `'mysql' n'est pas reconnu` | le client MySQL n'est pas dans le PATH | utiliser le chemin complet `C:\xampp\mysql\bin\mysql.exe` |
+| `Can't connect to MySQL server` | MySQL est arrêté | le démarrer dans XAMPP |
+| `Access denied for user 'root'` | mot de passe root | `set HIRELINK_DEMO_DB_PASSWORD=...` avant de lancer le backend, ou ajouter `-p` aux commandes MySQL |
+| `Unknown database 'hirelink_demo'` | le backend n'a jamais été lancé | lancer le backend démo, la base se crée toute seule |
+| `Initialisation automatique de la base de démonstration impossible` | MySQL arrêté ou mot de passe root | démarrer MySQL et renseigner `HIRELINK_DEMO_DB_PASSWORD` si besoin |
+| Port 8081 occupé | le backend tourne déjà | `Ctrl+C` dans sa fenêtre, ou `scripts\ARRETER-HIRELINK.bat` |
+| Port 5500 occupé | le frontend tourne déjà | ouvrir `http://localhost:5500/` ou fermer l'autre fenêtre |
+| Page blanche ou l'API ne répond pas | site ouvert en `file://` | passer par `http://localhost:5500/...` |
+| Erreur `ddl-auto=validate` | le schéma ne correspond pas au code | supprimer `hirelink_demo` et relancer le backend, ou utiliser `-Fresh` |
+| Erreur 429 à la connexion | 5 échecs de suite | attendre environ 15 minutes ou redémarrer le backend |
+| Double authentification admin demandée | le backend n'est pas en profil démo | lancer `scripts\LANCER-BACKEND-DEMO.bat` |
 
 ---
 
-## 14. Arrêt
+## 11. Structure du projet
 
-Arrêt normal : dans chaque fenêtre backend/frontend, appuyer sur **Ctrl+C**. Pour arrêter seulement les processus à l’écoute sur les ports HireLink lorsqu’ils ne répondent plus :
-
-```bat
-scripts\ARRETER-HIRELINK.bat
+```
+backend\    Spring Boot 3.3 (Java 21, Maven), API /api/v1, port 8081
+frontend\   pages HTML, CSS et JS, port 5500
+database\   migrations SQL et scripts (apply-migrations-demo.ps1)
+docs\       documentation
+scripts\    scripts .bat de lancement
+e2e\        tests Playwright
 ```
 
-Le script lit `netstat` et force l’arrêt des processus trouvés sur les ports configurés (8081 et 5500 par défaut). Il ne les identifie pas comme étant HireLink : vérifier les PID affichés et ne l’utiliser qu’après avoir confirmé qu’il s’agit des processus de l’application.
+La base préremplie est dans `backend\src\main\resources\db\HireLink_base_prefillee.sql`.
 
----
+Il y a trois profils Spring :
 
-## Docs utiles
+- `demo` : base `hirelink_demo`, données de démonstration, codes OTP dans la console (`scripts\LANCER-BACKEND-DEMO.bat`) ;
+- `realdb` : base officielle `hirelink`, demande une confirmation explicite (`scripts\LANCER-BACKEND.bat`) ;
+- `prod` : sans données de démonstration.
 
-| Document | Fichier |
-|----------|---------|
-| MFA admin démo | [`docs/ADMIN_MFA_DEMO.md`](docs/ADMIN_MFA_DEMO.md) |
-| Sécurité | `docs/SECURITE.md` |
-| API | `docs/API.md` |
-| Score de compatibilité | `docs/SCORE_COMPATIBILITE.md` |
-| Fonctionnement de l’administration | `docs/FONCTIONNEMENT_ADMIN.md` |
-
----
-
-## Licence / contexte
-
-Projet pédagogique ENSA Tétouan. Limites de sécurité : `docs/SECURITE.md`.
+Autres documents : `docs\API.md` (routes), `docs\SCORE_COMPATIBILITE.md` (calcul du score), `docs\ADMIN_MFA_DEMO.md` (double authentification admin).

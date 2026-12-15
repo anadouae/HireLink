@@ -118,6 +118,7 @@ newman-results/
 *.sql
 !database/migrations/**/*.sql
 !docs/sql/**/*.sql
+!backend/src/main/resources/db/HireLink_base_prefillee.sql
 
 # Finalisation GitHub : journaux, sondes, sauvegardes et fichiers personnels jamais versionnés
 *.err
