@@ -2,7 +2,7 @@
 
 Les étapes qui demandent une grille de notes ou d'attribuer un nouveau responsable du poste décrivent un parcours ancien. Le produit actuel s'arrête à la convocation, refuse ces écritures, et conserve les données déjà enregistrées. Le comportement à jour est dans `docs/SCORE_COMPATIBILITE.md` et `docs/diagrammes/v5`.
 
-Ce guide s’adresse à quelqu’un qui n’a jamais lancé le projet. Il explique, pas à pas, comment installer les outils, démarrer HireLink sur Windows, puis tester chaque rôle (candidat, recruteur, hiring manager, administrateur), les parcours croisés entre rôles et la sécurité. Les captures d’écran proviennent d’une exécution réelle de l’application.
+Ce guide s’adresse à quelqu’un qui n’a jamais lancé le projet. Il explique, pas à pas, comment installer les outils, démarrer HireLink sur Windows, puis tester chaque rôle (candidat, recruteur, créateur d'espace manager, administrateur), les parcours croisés entre rôles et la sécurité. Les captures d’écran proviennent d’une exécution réelle de l’application.
 
 > Honnêteté sur les tests : tous les scénarios de ce guide ont été exécutés pour de vrai, avec un navigateur automatisé, sur une base vide, **sous Linux avec MariaDB 10.11** (MySQL 8 n’était pas installable sur la machine de test). Les commandes spécifiques à Windows (installation des outils, PowerShell) sont des commandes standard mais n’ont pas été exécutées sur Windows. Le comportement de l’application ne dépend pas du système.
 
@@ -95,7 +95,7 @@ HireLink envoie de vrais e-mails (HTML + texte, en français) : candidature reç
 spring.mail.host=smtp.gmail.com
 spring.mail.port=587
 spring.mail.username=votre.adresse@gmail.com
-spring.mail.password=COLLER_ICI_LE_MOT_DE_PASSE_D_APPLICATION_A_16_CARACTERES
+spring.mail.password=voir le fichier d'identifiants local (non versionné, non servi par l'application)
 hirelink.mail.from=HireLink <votre.adresse@gmail.com>
 ```
 
@@ -144,17 +144,19 @@ affiche l'avertissement `Codes et liens de sécurité : ni envoyés ni affichés
 
 ## 7. Comptes de test
 
-| E-mail | Mot de passe | Rôle |
+Mot de passe : voir le fichier d'identifiants local (non versionné, non servi par l'application). Ces comptes ne sont plus affichés dans l'application.
+
+| E-mail | Rôle |
 |---|---|---|
-| admin@hirelink.ma | Admin123! | Administrateur |
-| n.bennani@atlasdigital.ma | Recruteur123! | Recruteur, **Owner** d’Atlas Digital |
-| k.benali@atlasdigital.ma | Recruteur123! | Recruteur (Atlas Digital) |
-| m.alaoui@atlasdigital.ma | Recruteur123! | **Hiring Manager** (Atlas Digital) |
-| recruteur@hirelink.ma | Recruteur123! | Recruteur (Salma Berrada, Atlas Digital) |
-| candidat@hirelink.ma | Candidat123! | Candidat (Sara El Amrani, alias) |
-| y.idrissi@outlook.com | Candidat123! | Candidat (utilisé pour la sécurité) |
-| i.chraibi@gmail.com | Candidat123! | Candidat (utilisé pour le verrouillage) |
-| recrutement.ocpgroup@hirelink.ma | Recruteur123! | Recruteur d’une **autre** organisation (OCP Group) |
+| admin@hirelink.ma | Administrateur |
+| n.bennani@atlasdigital.ma | Recruteur, **Créateur** d’Atlas Digital |
+| k.benali@atlasdigital.ma | Recruteur (Atlas Digital) |
+| m.alaoui@atlasdigital.ma | **Accès limité** (Atlas Digital) — rôle conservé s'il existe déjà, plus proposé à l'invitation |
+| recruteur@hirelink.ma | Recruteur (Salma Berrada, Atlas Digital) |
+| candidat@hirelink.ma | Candidat (Sara El Amrani, alias) |
+| y.idrissi@outlook.com | Candidat (utilisé pour la sécurité) |
+| i.chraibi@gmail.com | Candidat (utilisé pour le verrouillage) |
+| recrutement.ocpgroup@hirelink.ma | Recruteur d’une **autre** organisation (OCP Group) |
 
 > Ces mots de passe « faciles » ne servent qu’aux comptes de démonstration créés par l’amorçage. Tout mot de passe que **vous** créez doit respecter la politique : 12 à 64 caractères, pas de mot de passe courant, pas votre e-mail ni votre nom (ex. « Atlas-Vert-Soleil-2026 »). Le code TOTP ou OTP n’est **jamais** écrit dans les journaux par défaut : soit il part par e-mail (SMTP configuré, §5.1), soit vous l’autorisez explicitement dans la console de démonstration (voir §5.2).
 
@@ -162,7 +164,7 @@ affiche l'avertissement `Codes et liens de sécurité : ni envoyés ni affichés
 
 ## 8. Scénarios — Candidat
 
-1. Allez sur http://localhost:5500/auth.html?mode=login. Saisissez `candidat@hirelink.ma` / `Candidat123!`.
+1. Allez sur http://localhost:5500/auth.html?mode=login. Saisissez `candidat@hirelink.ma` / voir le fichier d'identifiants local (non versionné, non servi par l'application).
 
    ![c-connexion](guide-captures/01-c-connexion.png)
 
@@ -227,9 +229,9 @@ affiche l'avertissement `Codes et liens de sécurité : ni envoyés ni affichés
    ![c-mes-candidatures](guide-captures/16-c-mes-candidatures.png)
 
 
-## 9. Scénarios — Recruteur (Owner d’Atlas Digital)
+## 9. Scénarios — Recruteur (Créateur d’Atlas Digital)
 
-1. Déconnectez-vous (ou ouvrez une fenêtre de navigation privée) puis connectez-vous avec `n.bennani@atlasdigital.ma` / `Recruteur123!`.
+1. Déconnectez-vous (ou ouvrez une fenêtre de navigation privée) puis connectez-vous avec `n.bennani@atlasdigital.ma` / voir le fichier d'identifiants local (non versionné, non servi par l'application).
 
    ![r-connexion](guide-captures/21-r-connexion.png)
 
@@ -245,7 +247,7 @@ affiche l'avertissement `Codes et liens de sécurité : ni envoyés ni affichés
 
    ![r-dossier](guide-captures/24-r-dossier.png)
 
-5. Dans « Hiring Manager », choisissez Mehdi Alaoui puis **Assigner** : il verra ce dossier (voir §11).
+5. L'attribution d'un « responsable du poste » et le rôle Accès limité ne sont plus proposés à l'invitation ni au changement de rôle. Les membres qui ont encore ce rôle le conservent (voir §10).
 
    ![r-dossier-hm](guide-captures/25-r-dossier-hm.png)
 
@@ -355,9 +357,9 @@ affiche l'avertissement `Codes et liens de sécurité : ni envoyés ni affichés
    ![r-tableau-de-bord-sombre](guide-captures/50-r-tableau-de-bord-sombre.png)
 
 
-## 10. Scénarios — Hiring Manager
+## 10. Scénarios — Accès limité (rôle historique, plus proposé)
 
-1. Connectez-vous avec `m.alaoui@atlasdigital.ma` / `Recruteur123!`.
+1. Connectez-vous avec `m.alaoui@atlasdigital.ma` / voir le fichier d'identifiants local (non versionné, non servi par l'application).
 
    ![h-connexion](guide-captures/61-h-connexion.png)
 
@@ -461,7 +463,7 @@ Reprenez le candidat (`candidat@hirelink.ma`) après les actions du recruteur :
 
    ![x-inscription-role](guide-captures/123-x-inscription-role.png)
 
-4. Renseignez prénom, nom, téléphone, ville, entreprise, fonction et un **mot de passe de 12 caractères minimum** (ex. `Recruteur-Atlas-2026`).
+4. Renseignez prénom, nom, téléphone, ville, entreprise, fonction et un **mot de passe de 12 caractères minimum** (ex. voir le fichier d'identifiants local (non versionné, non servi par l'application)).
 
    ![x-inscription-profil](guide-captures/124-x-inscription-profil.png)
 
@@ -549,7 +551,7 @@ En démonstration locale, l’administrateur se connecte **avec son mot de passe
 
 ### 14.1 Connexion par défaut
 
-1. Allez sur http://localhost:5500/auth.html?mode=login, saisissez `admin@hirelink.ma` / `Admin123!`.
+1. Allez sur http://localhost:5500/auth.html?mode=login, saisissez `admin@hirelink.ma` / voir le fichier d'identifiants local (non versionné, non servi par l'application).
 
    ![a-connexion](guide-captures/101-a-connexion.png)
 
@@ -597,7 +599,7 @@ HIRELINK_ADMIN_MFA_REQUIRED=true mvn -o spring-boot:run
 
 ## 15. Sécurité — scénarios à exécuter
 
-Ces scénarios utilisent le candidat `y.idrissi@outlook.com` (mot de passe initial `Candidat123!`). La page **Sécurité** est accessible dans le menu de chaque rôle.
+Ces scénarios utilisent le candidat `y.idrissi@outlook.com` (mot de passe initial voir le fichier d'identifiants local (non versionné, non servi par l'application)). La page **Sécurité** est accessible dans le menu de chaque rôle.
 
 ### 15.1 Page Sécurité et mot de passe
 
@@ -609,7 +611,7 @@ Ces scénarios utilisent le candidat `y.idrissi@outlook.com` (mot de passe initi
 
    ![s-page-securite](guide-captures/142-s-page-securite.png)
 
-3. Cliquez « Changer le mot de passe », saisissez l’ancien (`Candidat123!`) et un nouveau trop court (`azerty`).
+3. Cliquez « Changer le mot de passe », saisissez l’ancien (voir le fichier d'identifiants local (non versionné, non servi par l'application)) et un nouveau trop court (`azerty`).
 
    ![s-changer-mdp-saisie](guide-captures/143-s-changer-mdp-saisie.png)
 
@@ -682,7 +684,7 @@ Ces scénarios utilisent le candidat `y.idrissi@outlook.com` (mot de passe initi
    ![s-oublie-envoye](guide-captures/157-s-oublie-envoye.png)
 
 3. Ouvrez le lien reçu par e-mail (SMTP configuré). Sans SMTP, le lien n'apparaît dans la console que si vous avez lancé avec `-Dhirelink.otp.log-to-console=true` (§5.2) : la ligne commence par `[MAIL non envoyé : SMTP absent]` et le corps — donc le `token=` — n'est affiché que dans ce cas. Le lien n'est jamais enregistré dans *Administration → E-mails envoyés*.
-4. Un mot de passe courant (`password1234`) est refusé.
+4. Un mot de passe courant (voir le fichier d'identifiants local (non versionné, non servi par l'application)) est refusé.
 
    ![s-reinit-faible](guide-captures/158-s-reinit-faible.png)
 
@@ -701,7 +703,7 @@ Ces scénarios utilisent le candidat `y.idrissi@outlook.com` (mot de passe initi
 
    ![s-verrouillage-5-echecs](guide-captures/161-s-verrouillage-5-echecs.png)
 
-2. Au 6ᵉ essai, **même avec le bon mot de passe** (`Candidat123!`), le compte est verrouillé 15 minutes (réponse 429 avec l’en-tête `Retry-After`).
+2. Au 6ᵉ essai, **même avec le bon mot de passe** (voir le fichier d'identifiants local (non versionné, non servi par l'application)), le compte est verrouillé 15 minutes (réponse 429 avec l’en-tête Retry-After).
 
    ![s-verrouillage-actif](guide-captures/162-s-verrouillage-actif.png)
 
@@ -717,11 +719,11 @@ GET /applications/by-offer/1 (recruteur Atlas Digital, propriétaire) -> 200
 GET /applications/by-offer/1 (recruteur OCP Group, autre organisation) -> 403 {"status":403,"error":"Forbidden","message":"Hors organisation (R02)","timestamp":"2026-10-27T23:37:48.554828013Z"}
 ```
 
-Pour le refaire sous Windows (PowerShell), après avoir récupéré un jeton via `POST /api/v1/auth/login` :
+Pour le refaire sous Windows (PowerShell), après avoir récupéré un jeton via POST :
 
 ```
-$r = Invoke-RestMethod -Method Post -Uri http://localhost:8081/api/v1/auth/login -ContentType 'application/json' -Body '{"email":"recrutement.ocpgroup@hirelink.ma","password":"Recruteur123!"}'
-try { Invoke-WebRequest -Uri http://localhost:8081/api/v1/applications/by-offer/1 -Headers @{Authorization = "Bearer $($r.accessToken)"} } catch { $_.Exception.Response.StatusCode.value__ }
+$r = Invoke-RestMethod -Method Post -Uri http://localhost:8081/api/v1/auth/login -ContentType 'application/json' -Body '{"email":"recrutement.ocpgroup@hirelink.ma","password": "{{hl_password}}"}'
+try { Invoke-WebRequest -Uri http://localhost:8081/api/v1/applications/by-offer/1 -Headers @{Authorization = "Bearer $($r.token)"} } catch { $_.Exception.Response.StatusCode.value__ }
 # -> affiche 403 (Hors organisation). Un nombre 200 signifierait que le contrôle d’accès ne fonctionne pas.
 ```
 
@@ -734,7 +736,7 @@ try { Invoke-WebRequest -Uri http://localhost:8081/api/v1/applications/by-offer/
 
 ### 15.8 Autres contrôles à connaître
 
-- Session : jeton d’accès de 15 minutes, renouvelé silencieusement par un cookie `HttpOnly` ; inactivité de 2 heures ou 7 jours au total = reconnexion ; réutilisation d’un ancien jeton = session révoquée.
+- Session : jeton d’accès de 15 minutes, renouvelé silencieusement par un cookie HttpOnly ; inactivité de 2 heures ou 7 jours au total = reconnexion ; réutilisation d’un ancien jeton = session révoquée.
 - Téléversements : CV (PDF, PNG, JPG, WEBP, TXT) et logos (PNG, JPG, WEBP, GIF) vérifiés **par leur contenu**, pas par leur extension ; au-delà de 8 Mo, erreur 413.
 - Toute saisie affichée à l’écran est échappée (test d’injection `"><i class=…>` : rien n’est exécuté).
 - Détails complets, table OWASP/ASVS, limites : `docs/SECURITE.md`.
@@ -745,7 +747,7 @@ try { Invoke-WebRequest -Uri http://localhost:8081/api/v1/applications/by-offer/
 |---|---|---|
 | `Port 8081 was already in use` | Un ancien backend tourne encore | `netstat -ano \| findstr :8081` puis `taskkill /PID <numéro> /F`, ou arrêtez l’exécution dans IntelliJ |
 | `Port 5500` déjà utilisé / « Address already in use » | Un ancien serveur Python | `netstat -ano \| findstr :5500` puis `taskkill /PID <numéro> /F`, ou lancez `python -m http.server 5501` (et ouvrez http://localhost:5501 en ajoutant cette origine dans `HIRELINK_CORS_ORIGINS`) |
-| `Access denied for user 'root'@'localhost'` | Mot de passe MySQL incorrect | Corrigez `spring.datasource.password` (ou `application-local.properties`), vérifiez que MySQL tourne (services Windows) |
+| `Access denied for user 'root'@'localhost'` | Mot de passe MySQL incorrect | Corrigez HIRELINK_REALDB_PASSWORD (ou application-local.properties), vérifiez que MySQL tourne (services Windows) |
 | `Communications link failure` / `Connection refused` | MySQL arrêté ou autre port | Démarrez le service MySQL ; vérifiez le port 3306 |
 | `Unknown database 'hirelink'` | Base officielle absente/inaccessible | Arrêtez-vous et restaurez la base sauvegardée; ne laissez pas l’application la créer automatiquement |
 | `release version 21 not supported` / `invalid target release` | Mauvaise version de Java | `java -version` et `mvn -v` doivent indiquer 21 ; IntelliJ → Project Structure → SDK 21 ; vérifiez `JAVA_HOME` |

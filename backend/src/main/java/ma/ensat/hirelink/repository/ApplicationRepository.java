@@ -14,16 +14,40 @@ import java.util.Optional;
 
 public interface ApplicationRepository extends JpaRepository<Application, Long> {
     List<Application> findByCandidateId(Long candidateId);
+
+    /** Liste affichée : ordre décidé côté serveur, la plus récente en tête, l'identifiant départage deux envois simultanés. */
+    List<Application> findByCandidateIdOrderBySubmittedAtDescIdDesc(Long candidateId);
     List<Application> findByJobOfferId(Long jobOfferId);
 
-    @Query("SELECT a FROM Application a JOIN FETCH a.jobOffer o JOIN FETCH a.candidate")
+    // Pipeline : offre, recruteur de l'offre, organisation, candidat et étape lus dans la même requête
+    // (toDto lit ces cinq relations pour chaque dossier ; sans JOIN FETCH, une lecture par relation distincte).
+    @Query("""
+            SELECT a FROM Application a JOIN FETCH a.jobOffer o JOIN FETCH o.recruiter LEFT JOIN FETCH o.organization
+            JOIN FETCH a.candidate LEFT JOIN FETCH a.pipelineStage
+            """)
     List<Application> findAllFetched();
 
-    @Query("SELECT a FROM Application a JOIN FETCH a.jobOffer o JOIN FETCH a.candidate WHERE o.recruiter.id IN :recruiterIds")
+    @Query("""
+            SELECT a FROM Application a JOIN FETCH a.jobOffer o JOIN FETCH o.recruiter LEFT JOIN FETCH o.organization
+            JOIN FETCH a.candidate LEFT JOIN FETCH a.pipelineStage
+            WHERE o.recruiter.id IN :recruiterIds
+            """)
     List<Application> findByJobOfferRecruiterIdIn(@Param("recruiterIds") Collection<Long> recruiterIds);
 
-    @Query("SELECT a FROM Application a JOIN FETCH a.jobOffer o JOIN FETCH a.candidate WHERE a.assignedHmUserId = :hmId")
+    @Query("""
+            SELECT a FROM Application a JOIN FETCH a.jobOffer o JOIN FETCH o.recruiter LEFT JOIN FETCH o.organization
+            JOIN FETCH a.candidate LEFT JOIN FETCH a.pipelineStage
+            WHERE a.assignedHmUserId = :hmId
+            """)
     List<Application> findByAssignedHmUserId(@Param("hmId") Long hmId);
+
+    /** Dossiers d'une offre avec candidat et étape (une requête ; l'ancien findByJobOfferId lisait chaque candidat à part). */
+    @Query("""
+            SELECT a FROM Application a JOIN FETCH a.jobOffer o JOIN FETCH o.recruiter LEFT JOIN FETCH o.organization
+            JOIN FETCH a.candidate LEFT JOIN FETCH a.pipelineStage
+            WHERE o.id = :offerId
+            """)
+    List<Application> findByJobOfferIdFetched(@Param("offerId") Long offerId);
 
     Optional<Application> findByCandidateIdAndJobOfferId(Long candidateId, Long jobOfferId);
 

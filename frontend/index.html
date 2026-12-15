@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400;1,9..144,600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/design-system.css?v=20261106b" />
-  <link rel="stylesheet" href="css/offer-card.css?v=20261110g" />
+  <link rel="stylesheet" href="css/offer-card.css?v=20261214b" />
   <link rel="stylesheet" href="css/home.css?v=20261130c" />
   <link rel="stylesheet" href="css/public-dark.css?v=20261130c" />
   <link rel="stylesheet" href="css/premium.css?v=20261107b" />
@@ -122,7 +122,7 @@
                 <ul class="step-list">
                   <li>Étapes : reçue, présélection, shortlist, entretien</li>
                   <li>Tout refus s’accompagne d’un motif</li>
-                  <li>Entretiens, convocations et équipe selon votre formule</li>
+                  <li>Entretiens et convocations : date, type et horaire, inclus pour tous</li>
                 </ul>
                 <a class="link-arrow" href="auth.html?mode=register&role=RECRUTEUR">Ouvrir l’espace entreprise</a>
               </div>
@@ -221,7 +221,7 @@
       <header class="block-head">
         <p class="eyebrow">Entreprises</p>
         <h2 id="entreprises-title" data-split>Ils publient. Vous pourvoyez.</h2>
-        <p>Des organisations actives sur HireLink, à l’identité vérifiée avant publication : pour recruter plus vite, en confiance.</p>
+        <p>Des organisations actives sur HireLink. Les offres d’une entreprise dont le dossier n’est pas encore validé portent la mention « Entreprise non vérifiée » ; le badge « Entreprise vérifiée » s’affiche après examen du dossier.</p>
       </header>
       <div class="rail" data-reveal>
         <div class="rail-track" id="company-grid" data-reveal-group tabindex="0" role="region" aria-label="Entreprises, défilement horizontal"></div>
@@ -257,7 +257,7 @@
               <div class="step-text">
                 <p class="step-index" aria-hidden="true">02</p>
                 <h3>Dossiers reçus</h3>
-                <p>Chaque candidature arrive sur votre offre : étape et correspondance, visibles pour toute l’équipe.</p>
+                <p>Chaque candidature arrive sur votre offre, avec son étape, visible pour toute l’équipe. Avec HireLink Pro, le score de compatibilité en plus.</p>
               </div>
               <figure class="frame step-media">
                 <div class="frame-bar" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -318,7 +318,7 @@
       <header class="block-head">
         <p class="eyebrow">Formules</p>
         <h2 id="pricing-title">Des formules simples, pour chaque rôle</h2>
-        <p id="pricing-lead">Candidats : cherchez et postulez. Entreprises : publiez et gérez l’équipe selon le nombre de sièges.</p>
+        <p id="pricing-lead">Candidats : cherchez et postulez gratuitement, passez à Pro pour une longueur d’avance.</p>
       </header>
 
       <div class="pricing-switch" role="tablist" aria-label="Voir les tarifs" data-reveal>
@@ -330,67 +330,64 @@
         <article class="price-card">
           <p class="eyebrow">Gratuit</p>
           <div class="price">0 <small>MAD</small></div>
-          <p class="price-note">Pour commencer votre recherche.</p>
+          <p class="price-note">On vous offre tout l’essentiel pour décrocher votre poste.</p>
           <ul>
-            <li><strong>Postuler et suivre</strong> chaque étape jusqu’à la réponse.</li>
-            <li><strong>Offres classées</strong> selon votre profil, sans filtre caché.</li>
-            <li><strong>5 aides IA tous les 30 jours</strong> : une aide qui échoue n’est pas comptée.</li>
+            <li><strong>Toutes les offres</strong> HireLink et du Web, en une seule recherche.</li>
+            <li><strong>Postulez gratuitement</strong>, sans limite de candidatures.</li>
+            <li><strong>Suivez chaque candidature</strong> étape par étape, entretiens compris.</li>
+            <li><strong>Votre CV remplit votre profil</strong> en un clic.</li>
+            <li><strong>On vous offre 5 crédits IA</strong> renouvelés tous les 30 jours.</li>
           </ul>
           <a class="btn btn-ghost btn-block" href="auth.html?mode=register&amp;role=CANDIDAT">Créer mon espace candidat</a>
         </article>
         <article class="price-card is-featured">
-          <span class="tag">Plus d’aides</span>
-          <p class="eyebrow">Performance</p>
-          <div class="price">39 <small>MAD / mois</small></div>
-          <p class="price-note">Plus d’accompagnement sur votre profil et vos entretiens.</p>
+          <span class="tag">Une longueur d’avance</span>
+          <p class="eyebrow">Pro</p>
+          <div class="price"><span data-plan-price="PERFORMANCE">49</span> <small>MAD / mois</small></div>
+          <p class="price-note">Soyez le premier sur les offres qui vous correspondent.</p>
           <ul>
-            <li><strong>40 aides IA par mois</strong> (contre 5 en Gratuit).</li>
-            <li><strong>Affiner votre profil</strong> : synthèse et présentation.</li>
-            <li><strong>Préparer un entretien</strong> à partir du poste et de votre CV.</li>
+            <li><strong>Alerte instantanée</strong> (notification et e-mail) dès qu’une offre correspondant à votre profil est publiée.</li>
+            <li><strong>Score de compatibilité</strong> et offres qui vous correspondent.</li>
+            <li><strong>Badge « Pro »</strong> visible par les recruteurs sur vos candidatures.</li>
+            <li><strong>Qui a vu mes candidatures</strong> : les recruteurs qui ont ouvert votre dossier, et quand.</li>
+            <li><strong>500 crédits IA par mois</strong>.</li>
           </ul>
-          <p class="price-note">Votre profil n’est pas mis en avant artificiellement : le classement suit vos compétences.</p>
-          <a class="btn btn-primary btn-block" href="checkout.html?plan=candidate&amp;planCode=PERFORMANCE">Passer en Performance</a>
+          <p class="price-note">Le badge Pro ne change pas l’ordre des candidatures chez le recruteur.</p>
+          <a class="btn btn-primary btn-block" href="checkout.html?plan=candidate&amp;planCode=PERFORMANCE">Passer à Pro</a>
         </article>
       </div>
 
       <div class="pricing" id="pricing-recruteur" role="tabpanel" aria-labelledby="price-tab-recruteur" hidden>
         <article class="price-card">
-          <p class="eyebrow">Essentiel</p>
+          <p class="eyebrow">Gratuit</p>
           <div class="price">0 <small>MAD</small></div>
-          <p class="price-note">1 siège : le Créateur de l’espace.</p>
+          <p class="price-note">On vous offre de quoi recruter dès aujourd’hui.</p>
           <ul>
-            <li><strong>3 offres actives</strong> · <strong>1 siège</strong>.</li>
-            <li><strong>Suivi des candidatures</strong>, avec un motif pour chaque refus.</li>
-            <li><strong>Vérification de l’entreprise</strong> avant publication.</li>
+            <li><strong>On vous offre 20 offres publiées</strong> chaque mois.</li>
+            <li><strong>Vous recevez les candidatures</strong> de tous les profils, sans limite.</li>
+            <li><strong>Vous voyez les vues et le nombre de candidats</strong> de chaque offre.</li>
+            <li><strong>Votre logo</strong> et le nom de votre entreprise sur chaque offre.</li>
+            <li><strong>Vous planifiez vos entretiens</strong> : date, type et horaire.</li>
+            <li><strong>On vous offre 5 crédits IA par mois</strong> : offre assistée, résumé de CV, aide au message de refus.</li>
           </ul>
           <a class="btn btn-ghost btn-block" href="auth.html?mode=register&amp;role=RECRUTEUR">Ouvrir l’espace entreprise</a>
         </article>
         <article class="price-card is-featured">
-          <span class="tag">Équipe</span>
-          <p class="eyebrow">Professionnel</p>
-          <div class="price">299 <small>MAD / mois</small></div>
-          <p class="price-note">5 sièges : le Créateur et jusqu’à 4 recruteurs.</p>
+          <span class="tag">Recrutez plus vite</span>
+          <p class="eyebrow">HireLink Pro</p>
+          <div class="price"><span data-plan-price="PROFESSIONNEL">299</span> <small>MAD / mois</small></div>
+          <p class="price-note">Les meilleurs profils d’abord, et des offres vues en priorité.</p>
           <ul>
-            <li><strong>20 offres actives</strong> · <strong>5 sièges</strong>.</li>
-            <li><strong>100 aides IA par mois</strong> pour l’équipe.</li>
-            <li><strong>Inviter des recruteurs</strong> jusqu’à la limite de sièges.</li>
+            <li><strong>Offres publiées illimitées</strong>.</li>
+            <li><strong>Score de compatibilité</strong> sur chaque candidature : filtre et tri par pourcentage, 80 % et plus par défaut.</li>
+            <li><strong>2000 vues sponsorisées par mois</strong> : vos offres « mises en avant » en tête des recherches pertinentes des candidats.</li>
+            <li><strong>5 crédits IA par semaine + 400 crédits bonus par mois</strong>.</li>
+            <li>1 crédit = un résumé de CV, une offre assistée ou une aide au message de refus.</li>
           </ul>
-          <p class="price-note">La formule ne change pas le classement des offres côté candidats.</p>
-          <a class="btn btn-primary btn-block" href="checkout.html?plan=recruiter&amp;planCode=PROFESSIONNEL">Choisir Professionnel</a>
-        </article>
-        <article class="price-card">
-          <p class="eyebrow">Entreprise</p>
-          <div class="price">699 <small>MAD / mois</small></div>
-          <p class="price-note">25 sièges : le Créateur et jusqu’à 24 recruteurs.</p>
-          <ul>
-            <li><strong>Offres actives illimitées</strong> · <strong>25 sièges</strong>.</li>
-            <li><strong>200 aides IA par mois</strong> pour l’équipe.</li>
-            <li><strong>Membres déjà présents</strong> conservés si vous changez de formule.</li>
-          </ul>
-          <a class="btn btn-ghost btn-block" href="checkout.html?plan=recruiter&amp;planCode=ENTREPRISE">Choisir Entreprise</a>
+          <a class="btn btn-primary btn-block" href="checkout.html?plan=recruiter&amp;planCode=PROFESSIONNEL">Choisir HireLink Pro</a>
         </article>
       </div>
-      <p class="pricing-footnote">Chaque espace entreprise a un seul Créateur ; les autres sièges sont des Recruteurs qui gèrent les offres et les candidatures. Une facture est disponible dans votre espace après chaque paiement.</p>
+      <p class="pricing-footnote">Sans engagement, résiliable à tout moment. Une facture est disponible dans votre espace après chaque paiement.</p>
     </section>
 
     <section class="block block--tint" id="experts" aria-labelledby="experts-title">
@@ -407,7 +404,7 @@
           <li><b>4</b><strong>Vous accompagnez et vous êtes payé</strong><span>85 % de chaque séance terminée, suivis dans votre espace.</span></li>
         </ol>
         <div class="xp-cta">
-          <p>Un compte suffit : messagerie avec les candidats, planning, avis et paiements au même endroit.</p>
+          <p>Un compte suffit : planning, séances, avis et gains au même endroit.</p>
           <a class="btn btn-primary" href="auth.html?mode=register&amp;role=EXPERT">Créer mon compte expert</a>
           <p class="xp-cta-note">Déjà inscrit ? <a href="auth.html?mode=login">Se connecter</a></p>
         </div>
@@ -431,8 +428,8 @@
         </a>
         <p>Plateforme de recrutement : offres, dossiers, délais tenus.</p>
         <a href="security.html">Sécurité</a>
-        <a href="legal/cgu.html">CGU</a>
-        <a href="legal/confidentialite.html">Confidentialité</a>
+        <a href="legal/conditions.html#conditions">CGU</a>
+        <a href="legal/conditions.html#confidentialite">Confidentialité</a>
         <a href="about.html">À propos</a>
       </div>
       <nav class="footer-nav" aria-label="Pied de page">
@@ -446,8 +443,8 @@
         </div>
         <div class="footer-col">
           <span class="footer-label">Formules</span>
-          <a href="#tarifs" data-pricing-open="candidat">Candidats : Gratuit, Performance</a>
-          <a href="#tarifs" data-pricing-open="recruteur">Entreprises : Essentiel, Professionnel, Entreprise</a>
+          <a href="#tarifs" data-pricing-open="candidat">Candidats : Gratuit, Pro</a>
+          <a href="#tarifs" data-pricing-open="recruteur">Entreprises : Gratuit, HireLink Pro</a>
         </div>
         <div class="footer-col">
           <span class="footer-label">Espaces</span>
@@ -474,11 +471,12 @@
   <script defer src="js/vendor/gsap.min.js?v=20261101r"></script>
   <script defer src="js/vendor/ScrollTrigger.min.js?v=20261101r"></script>
   <script defer src="js/vendor/lenis.min.js?v=20261101r"></script>
-  <script defer src="js/pricing-switch.js?v=20261118v8"></script>
+  <script defer src="js/pricing-switch.js?v=20261130pro"></script>
   <script defer src="js/nav.js?v=20261101r"></script>
   <script defer src="js/public-nav.js?v=20261106a"></script>
   <script defer src="js/places.js?v=20261103h"></script>
-  <script defer src="js/offer-card.js?v=20261110g"></script>
+  <script defer src="js/dates.js?v=20261209t4"></script>
+  <script defer src="js/offer-card.js?v=20261214b"></script>
   <script defer src="js/landing-offers.js?v=20261118v8"></script>
   <script defer src="js/footer-year.js?v=20261101r"></script>
   <script defer src="js/home-motion.js?v=20261118v8"></script>

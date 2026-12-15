@@ -54,7 +54,8 @@ class ApplicationServiceApplyValidationTest {
                 mock(EventNotifier.class),
                 mock(ResponsivenessService.class),
                 mock(MailService.class),
-                mock(OfferPipelineService.class));
+                mock(OfferPipelineService.class),
+                mock(OfferApplicationQuestionService.class));
         candidat = new User();
         candidat.setId(42L);
         candidat.setRole(Role.CANDIDAT);

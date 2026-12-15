@@ -169,7 +169,6 @@ public class SkillMatchingService {
         List<String> missing = new ArrayList<>(r.missing());
         Set<String> incomplete = new java.util.LinkedHashSet<>();
         if (split(candidateSkills(candidate)).isEmpty() && !req.isEmpty()) incomplete.add("Compétences");
-        if (candidateRank(candidate) < 0) incomplete.add("Expérience");
         raw.stream().filter(Criterion::applicable)
                 .filter(c -> c.detail().startsWith("Profil incomplet"))
                 .map(Criterion::label).forEach(incomplete::add);
@@ -221,10 +220,20 @@ public class SkillMatchingService {
         return new Criterion("LANGUAGES", label, W_LANGUAGES, true, ratio, 0, detail, ok, ko);
     }
 
-    /** Profil : Stagiaire 0 · Junior 1 · Confirmé 2 · Senior 3 · Lead/Manager 4 ; offre : NONE 0 … EXPERT 4. */
+    /**
+     * Profil et offre partagent la même échelle 0–4.
+     * Les codes et libellés officiels de l'offre sont lus en premier (Débutant = JUNIOR = 1).
+     * Les anciens libellés du profil gardent exactement le rang historique
+     * (Stagiaire 0, Junior 1, Confirmé 2, Senior 3, Lead/Manager 4 ; « débutant » seul reste 0).
+     */
     static int candidateRank(String level) {
         if (level == null || level.isBlank()) return -1;
         String l = TextMatcher.compact(level);
+        if (l.equals("none") || l.equals("aucuneexperiencerequise") || l.equals("sansexperience")) return 0;
+        if (l.equals("junior") || l.startsWith("debutantmoins") || l.equals("debutantmoinsde2ans")) return 1;
+        if (l.equals("intermediate") || l.startsWith("confirme2") || l.equals("confirme2a5ans")) return 2;
+        if (l.equals("senior") || l.startsWith("senior5") || l.equals("senior5a10ans")) return 3;
+        if (l.equals("expert") || l.startsWith("expertplus") || l.equals("expertplusde10ans") || l.equals("expertlead")) return 4;
         if (l.startsWith("stagi") || l.startsWith("debut") || l.startsWith("etud")) return 0;
         if (l.startsWith("junior")) return 1;
         if (l.startsWith("confirm") || l.startsWith("inter")) return 2;

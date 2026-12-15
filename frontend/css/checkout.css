@@ -591,3 +591,7 @@
   .ck-shell { width: min(640px, calc(100% - 2rem)); margin-top: 2rem; }
   .ck-panel { padding: 1.85rem 1.85rem 1.7rem; }
 }
+
+/* Logos Visa / Mastercard (mêmes visuels que le paiement des packs). */
+.ck-logo { width: 2.6rem; height: 1.7rem; display: block; }
+.ck-input-wrap input#ck-pan { padding-right: 6.6rem; }

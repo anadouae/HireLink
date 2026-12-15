@@ -37,9 +37,9 @@ le Service applique les règles, le Repository parle à MySQL via JPA. »
 
 5) COMPTES (si le prof demande)
 -------------------------------
-admin@hirelink.ma      / Admin123!
-recruteur@hirelink.ma  / Recruteur123!
-candidat@hirelink.ma   / Candidat123!
+admin@hirelink.ma      / voir le fichier d'identifiants local (non versionné, non servi par l'application)
+recruteur@hirelink.ma  / voir le fichier d'identifiants local (non versionné, non servi par l'application)
+candidat@hirelink.ma   / voir le fichier d'identifiants local (non versionné, non servi par l'application)
 
 6) DÉMARRAGE RAPIDE
 -------------------

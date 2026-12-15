@@ -1,4 +1,4 @@
--- BibliothËque multi-CV candidat (T01). Les candidatures gardent leur propre copie (T02).
+-- Biblioth√®que multi-CV candidat (T01). Les candidatures gardent leur propre copie (T02).
 CREATE TABLE IF NOT EXISTS candidate_cvs (
   id BIGINT NOT NULL AUTO_INCREMENT,
   user_id BIGINT NOT NULL,
@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS candidate_cvs (
   CONSTRAINT fk_candidate_cvs_user FOREIGN KEY (user_id) REFERENCES users (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- AmorÁage : CV dÈj‡ prÈsent sur le profil ? entrÈe principale.
+-- Amor√ßage : CV d√©j√† pr√©sent sur le profil ? entr√©e principale.
 INSERT INTO candidate_cvs (user_id, label, file_name, storage_name, sections_json, is_primary, created_at, updated_at)
 SELECT u.id,
        COALESCE(NULLIF(TRIM(u.cv_file_name), ''), 'CV principal'),

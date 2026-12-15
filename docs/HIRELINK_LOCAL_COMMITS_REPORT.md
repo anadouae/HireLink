@@ -57,7 +57,7 @@ Un éventuel commit supplémentaire peaufinant **ce** fichier peut apparaître a
 |---|---|
 | `docs/deploy-prep/` | Dumps SQL / PII / logs (gitignored) |
 | `docs/audit-screenshots/` | Captures runtime (gitignored) |
-| `backend/data/`, `jwt.key`, `application-local.properties` | Secrets / uploads |
+| `backend/data/`, `jwt.key`, voir le fichier d'identifiants local (non versionné, non servi par l'application) | Secrets / uploads |
 | Props iso / cutover-runtime | Config machine |
 | `package.json` (racine) | Stub Node non requis |
 | `docs/audit-browser-recette.mjs` | Script local + mots de passe démo en dur |

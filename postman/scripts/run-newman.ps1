@@ -40,9 +40,9 @@ npx --yes newman@6 run $Collection `
   --env-var "candidateEmail=$(if ($env:HL_CANDIDATE_EMAIL) { $env:HL_CANDIDATE_EMAIL } else { 'candidat@hirelink.ma' })" `
   --env-var "recruiterEmail=$(if ($env:HL_RECRUITER_EMAIL) { $env:HL_RECRUITER_EMAIL } else { 'n.bennani@atlasdigital.ma' })" `
   --env-var "adminEmail=$(if ($env:HL_ADMIN_EMAIL) { $env:HL_ADMIN_EMAIL } else { 'admin@hirelink.ma' })" `
-  --env-var "candidatePassword=$($env:HL_CANDIDATE_PASSWORD)" `
-  --env-var "recruiterPassword=$($env:HL_RECRUITER_PASSWORD)" `
-  --env-var "adminPassword=$($env:HL_ADMIN_PASSWORD)" `
+  --env-var "candidatePassword=voir le fichier d'identifiants local (non versionné, non servi par l'application)" `
+  --env-var "recruiterPassword=voir le fichier d'identifiants local (non versionné, non servi par l'application)" `
+  --env-var "adminPassword=voir le fichier d'identifiants local (non versionné, non servi par l'application)" `
   --delay-request 250 `
   --timeout-request 30000 `
   --reporters "cli,json" `

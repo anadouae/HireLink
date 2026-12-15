@@ -21,17 +21,17 @@ R.pop()
 add("00 Sante", "POST /auth/captcha — epreuve anti-robot", "POST", "/auth/captcha", None, None, 200)
 
 # 01 — Connexion des trois roles (capture des jetons)
-add("01 Connexion", "POST /auth/login — candidat", "POST", "/auth/login",
-    {"email": "candidat@hirelink.ma", "password": "Candidat123!"}, None, 200)
+add("01 Connexion", "{{hl_password}} /auth/login — candidat", "{{hl_password}}", "/auth/login",
+    {"email": "candidat@hirelink.ma", "password": "{{hl_password}}"}, None, 200)
 R[-1] = R[-1] + ("candidate",)
-add("01 Connexion", "POST /auth/login — recruteur", "POST", "/auth/login",
-    {"email": "recruteur@hirelink.ma", "password": "Recruteur123!"}, None, 200)
+add("01 Connexion", "{{hl_password}} /auth/login — recruteur", "{{hl_password}}", "/auth/login",
+    {"email": "recruteur@hirelink.ma", "password": "{{hl_password}}"}, None, 200)
 R[-1] = R[-1] + ("recruiter",)
-add("01 Connexion", "POST /auth/login — administrateur", "POST", "/auth/login",
-    {"email": "admin@hirelink.ma", "password": "Admin123!"}, None, 200)
+add("01 Connexion", "{{hl_password}} /auth/login — administrateur", "{{hl_password}}", "/auth/login",
+    {"email": "admin@hirelink.ma", "password": "{{hl_password}}"}, None, 200)
 R[-1] = R[-1] + ("admin",)
-add("01 Connexion", "POST /auth/login — mot de passe errone (401)", "POST", "/auth/login",
-    {"email": "candidat@hirelink.ma", "password": "MauvaisMdp!"}, None, 401, False)
+add("01 Connexion", "{{hl_password}} /auth/login — mot de passe errone (401)", "{{hl_password}}", "/auth/login",
+    {"email": "candidat@hirelink.ma", "password": "{{hl_password}}"}, None, 401, False)
 R[-1] = R[-1] + (None,)
 
 # 02 — Profil et session
@@ -229,7 +229,7 @@ def req(entry):
     if "/invite" in (path or ""):
         item["event"][0]["script"]["exec"].extend([
             "var j = pm.response.json();",
-            "if (j.token) { pm.collectionVariables.set('inviteToken', j.token); }",
+            "if (j.accessToken) { pm.collectionVariables.set('inviteToken', j.token); }",
         ])
     auth = {"candidate": "{{candidateToken}}", "recruiter": "{{recruiterToken}}", "admin": "{{adminToken}}"}
     if token in auth:

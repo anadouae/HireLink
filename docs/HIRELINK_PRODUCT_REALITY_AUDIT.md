@@ -1,3 +1,5 @@
+> **État au 30/11/2026, certaines parties peuvent être dépassées.** Ce document est un instantané. Les formules, rôles et parcours en vigueur sont décrits dans `docs/FORMULES_GRATUIT_PRO_2026-11-30.md`, `docs/ACTEURS_FONCTIONNALITES_REGLES.md` et le README.
+
 # HireLink — Complete Functional and Business Logic Audit
 
 
@@ -90,8 +92,8 @@ Critical honesty points:
 
 | Capability | Status | Evidence |
 |---|---|---|
-| Email OTP register/login | **IMPLEMENTED AND VERIFIED** | `AuthController` `/request-otp`, `/verify-register-otp`, `/verify-login-otp`; `EmailOtp` entity |
-| Password login + refresh/logout | **IMPLEMENTED AND VERIFIED** | `/login`, `/refresh`, `/logout` |
+| Email OTP registervoir le fichier d'identifiants local (non versionné, non servi par l'application) | **IMPLEMENTED AND VERIFIED** | `AuthController` `/request-otp`, `/verify-register-otp`, `/verify-login-otp`; `EmailOtp` entity |
+| Password login + refresh/logout | **IMPLEMENTED AND VERIFIED** | voir le fichier d'identifiants local (non versionné, non servi par l'application), `/refresh`, `/logout` |
 | Google sign-in | **PARTIALLY IMPLEMENTED** | `/auth/google`; `hirelink.google.client-id` / `dev-bypass` in properties — behavior depends on config |
 | Passkeys (WebAuthn) | **IMPLEMENTED BUT NOT TESTED** (this pass) | `/auth/passkey/*` endpoints present |
 | MFA for admin | **IMPLEMENTED BUT NOT TESTED** | `hirelink.security.admin-mfa-required`; enroll/verify endpoints |

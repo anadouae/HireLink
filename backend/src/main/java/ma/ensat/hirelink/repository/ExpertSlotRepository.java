@@ -20,9 +20,16 @@ public interface ExpertSlotRepository extends JpaRepository<ExpertSlot, Long> {
 
     /** Verrou de réservation : n'aboutit que si le créneau est encore libre (aucune double réservation). */
     @Modifying(flushAutomatically = true)
-    @Query("UPDATE ExpertSlot s SET s.reservationId = :reservationId, s.sessionNo = :sessionNo WHERE s.id = :slotId AND s.trainerId = :trainerId AND s.reservationId IS NULL")
+    @Query("UPDATE ExpertSlot s SET s.reservationId = :reservationId, s.sessionNo = :sessionNo, s.heldUntil = :heldUntil WHERE s.id = :slotId AND s.trainerId = :trainerId AND s.reservationId IS NULL")
     int claim(@Param("slotId") Long slotId, @Param("trainerId") Long trainerId, @Param("reservationId") Long reservationId,
-              @Param("sessionNo") Integer sessionNo);
+              @Param("sessionNo") Integer sessionNo, @Param("heldUntil") Instant heldUntil);
+
+    /** Paiement autorisé : le créneau retenu devient tenu jusqu'à la réponse de l'expert. */
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE ExpertSlot s SET s.heldUntil = NULL WHERE s.reservationId = :reservationId")
+    int markHeldFirm(@Param("reservationId") Long reservationId);
+
+    List<ExpertSlot> findByHeldUntilBefore(Instant now);
 
     @Modifying(flushAutomatically = true)
     @Query("UPDATE ExpertSlot s SET s.meetingUrl = :url WHERE s.id = :id")
@@ -37,7 +44,7 @@ public interface ExpertSlotRepository extends JpaRepository<ExpertSlot, Long> {
     int deleteWeeklyFor(@Param("reservationId") Long reservationId, @Param("fromNo") int fromNo);
 
     @Modifying(flushAutomatically = true)
-    @Query("UPDATE ExpertSlot s SET s.reservationId = NULL, s.sessionNo = NULL WHERE s.reservationId = :reservationId AND s.sessionNo >= :fromNo")
+    @Query("UPDATE ExpertSlot s SET s.reservationId = NULL, s.sessionNo = NULL, s.heldUntil = NULL WHERE s.reservationId = :reservationId AND s.sessionNo >= :fromNo")
     int releaseManual(@Param("reservationId") Long reservationId, @Param("fromNo") int fromNo);
 
     @Modifying(flushAutomatically = true)
@@ -45,7 +52,7 @@ public interface ExpertSlotRepository extends JpaRepository<ExpertSlot, Long> {
     int deleteWeeklySession(@Param("reservationId") Long reservationId, @Param("no") int no);
 
     @Modifying(flushAutomatically = true)
-    @Query("UPDATE ExpertSlot s SET s.reservationId = NULL, s.sessionNo = NULL WHERE s.reservationId = :reservationId AND s.sessionNo = :no")
+    @Query("UPDATE ExpertSlot s SET s.reservationId = NULL, s.sessionNo = NULL, s.heldUntil = NULL WHERE s.reservationId = :reservationId AND s.sessionNo = :no")
     int releaseManualSession(@Param("reservationId") Long reservationId, @Param("no") int no);
 
     /** Libère les séances à partir de la n° fromNo : un créneau ponctuel redevient libre, un créneau issu des horaires

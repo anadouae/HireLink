@@ -2,6 +2,25 @@
   const session = HireLinkApp.mount({});
   if (!session) return;
 
+
+  function mapExperienceLevel(raw) {
+    const v = String(raw || "").trim();
+    if (!v) return "";
+    const table = {
+      NONE: "NONE", JUNIOR: "JUNIOR", INTERMEDIATE: "INTERMEDIATE", SENIOR: "SENIOR", EXPERT: "EXPERT",
+      Stagiaire: "NONE", Junior: "JUNIOR", "Confirmé": "INTERMEDIATE", Senior: "SENIOR", Lead: "EXPERT", Manager: "EXPERT",
+      "Aucune expérience requise": "NONE",
+      "Débutant (moins de 2 ans)": "JUNIOR",
+      "Confirmé (2 à 5 ans)": "INTERMEDIATE",
+      "Senior (5 à 10 ans)": "SENIOR",
+      "Expert (plus de 10 ans)": "EXPERT",
+    };
+    if (table[v]) return table[v];
+    const up = v.toUpperCase();
+    if (table[up]) return table[up];
+    return "";
+  }
+
   let dirty = false;
   const saveBar = document.getElementById("profile-save-bar");
   let experiences = [];
@@ -173,6 +192,49 @@
     }
   }
 
+  /**
+   * T3 : l'IA propose, le candidat dispose. La fenêtre donne Accepter / Refuser / Régénérer avec le coût
+   * inscrit sur les boutons ; « Refuser » ne change rien et rien n'est écrit sans ce clic.
+   */
+  function proposeField(field, rows, draft, onAccept) {
+    const defaults = { HEADLINE: 120, PRESENTATION: 800, EXPERIENCE: 2000 };
+    const labels = { HEADLINE: "Accroche proposée", PRESENTATION: "Présentation proposée", EXPERIENCE: "Missions reformulées" };
+    return HireLinkCredits.review({
+      title: labels[field],
+      description: "Accepter écrit le texte dans le champ · Refuser garde votre rédaction.",
+      fetch: function () {
+        return HireLinkCredits.run("/ai/profile-rewrite", {
+          field: field,
+          skills: (document.getElementById("pf-skills") || {}).value || "",
+          roles: (document.getElementById("pf-roles") || {}).value || "",
+          level: (document.getElementById("pf-level") || {}).value || "",
+          experienceDraft: draft || "",
+        }, { timeoutMs: 60000 }).then(function (data) {
+          const s = (data && data.suggestion) || {};
+          return [{
+            label: labels[field],
+            value: s.text || data.content || "",
+            rows: rows,
+            maxlength: s.maxLength || defaults[field],
+          }];
+        });
+      },
+      onAccept: function (values) { onAccept(values[0] || ""); },
+    }).catch(function (err) {
+      if (!err || !err.handled) HireLink.toast("IA", (err && err.message) || "Analyse indisponible.", "danger");
+      return false;
+    });
+  }
+
+  /** Une proposition acceptée entre dans le formulaire comme une saisie du candidat. */
+  function writeProfileField(id, text) {
+    const node = document.getElementById(id);
+    if (!node) return;
+    node.value = String(text || "");
+    setDirty(true);
+    paintProgress();
+  }
+
   function paintSkillBoxes() {
     HireLinkSkills.renderBoxes(document.getElementById("pf-skill-boxes"), document.getElementById("pf-skills").value,
       { empty: "Ajoutez vos compétences : elles seront classées automatiquement par catégorie." });
@@ -226,6 +288,30 @@
       }
     }
     if (window.HireLinkApp) HireLinkApp.paintProfile();
+  }
+
+  async function loadPhoto(name) {
+    try {
+      const res = await HireLinkAPI.authFetch("/account/avatar?t=" + Date.now());
+      if (res.ok && res.status !== 204) {
+        showPhoto(URL.createObjectURL(await res.blob()), name);
+        return;
+      }
+    } catch (_) { /* réseau indisponible : on retombe sur la copie locale */ }
+    const legacy = localStorage.getItem(photoKey());
+    showPhoto(legacy, name);
+    if (!legacy) return;
+    // Photo enregistrée avant la mise à jour, dans ce navigateur seulement : envoi unique au serveur.
+    try {
+      const blob = await (await fetch(legacy)).blob();
+      const body = new FormData();
+      body.append("file", new File([blob], "avatar.jpg", { type: blob.type || "image/jpeg" }));
+      const res = await HireLinkAPI.authFetch("/account/avatar", { method: "POST", body });
+      if (res.ok) {
+        localStorage.removeItem(photoKey());
+        if (window.HireLinkApp) HireLinkApp.paintProfile();
+      }
+    } catch (_) { /* signalée à la prochaine ouverture de la fenêtre Photo */ }
   }
 
   function openPhotoPicker() {
@@ -388,8 +474,9 @@
     ["STAGE", "Stage"],
     ["ALTERNANCE", "Alternance"],
     ["EMPLOI", "Emploi"],
-    ["PROJET", "Projet académique"]
+    ["PROJET", "Projet académique / PFA-PFE"]
   ];
+  const EXP_KIND_LABELS = Object.fromEntries(EXP_KINDS);
 
   function careerField(label, value, opts) {
     const wrap = document.createElement("label");
@@ -406,11 +493,23 @@
       input = document.createElement("input");
       input.type = "checkbox";
       input.checked = !!value;
+    } else if (opts && opts.options) {
+      input = document.createElement("select");
+      input.className = "form-control";
+      (opts.options || []).forEach(([val, label]) => {
+        const option = document.createElement("option");
+        option.value = val;
+        option.textContent = label;
+        input.appendChild(option);
+      });
+      input.value = value || (opts.defaultValue || "");
+      if (!input.value) input.value = opts.defaultValue || (opts.options[0] || [""])[0];
     } else {
       input = document.createElement("input");
       input.type = (opts && opts.type) || "text";
       input.value = value || "";
       if (opts && opts.max) input.maxLength = opts.max;
+      if (opts && opts.placeholder) input.placeholder = opts.placeholder;
       input.className = "form-control";
     }
     input.dataset.field = opts.field;
@@ -429,6 +528,7 @@
     experiences = Array.from(document.querySelectorAll("#pf-exp-list .career-card")).map((card) => {
       const v = (f) => { const n = card.querySelector("[data-field='" + f + "']"); return n ? (n.type === "checkbox" ? n.checked : n.value.trim()) : ""; };
       return {
+        kind: v("kind") || "EMPLOI",
         title: v("title"),
         company: v("company"),
         location: v("location"),
@@ -455,12 +555,14 @@
     if (ee) ee.hidden = experiences.length > 0;
     if (ed) ed.hidden = educations.length > 0;
     document.querySelectorAll("#pf-exp-list .career-card").forEach((card) => {
+      const kind = card.querySelector("[data-field='kind']");
       const title = card.querySelector("[data-field='title']");
       const company = card.querySelector("[data-field='company']");
       const dates = [card.querySelector("[data-field='startDate']"), card.querySelector("[data-field='endDate']")]
         .map((field) => field && field.value).filter(Boolean).join(" – ");
       const summary = card.querySelector(".career-summary-text");
-      if (summary) summary.textContent = [title && title.value, company && company.value, dates].filter(Boolean).join(" · ") || "Nouvelle expérience à compléter";
+      const kindLabel = kind && kind.value && kind.value !== "EMPLOI" ? EXP_KIND_LABELS[kind.value] : "";
+      if (summary) summary.textContent = [kindLabel, title && title.value, company && company.value, dates].filter(Boolean).join(" · ") || "Nouvelle expérience à compléter";
     });
     document.querySelectorAll("#pf-edu-list .career-card").forEach((card) => {
       const school = card.querySelector("[data-field='school']");
@@ -484,11 +586,12 @@
         const grid = document.createElement("div");
         grid.className = "career-grid";
         grid.append(
-          careerField("Poste", row.title, { field: "title", max: 120, kind: "job", propose: true }),
-          careerField("Entreprise", row.company, { field: "company", max: 120, kind: "company" }),
+          careerField("Type", row.kind || "EMPLOI", { field: "kind", options: EXP_KINDS, defaultValue: "EMPLOI" }),
+          careerField("Intitulé", row.title, { field: "title", max: 120, kind: "job", propose: true, placeholder: "Poste, stage ou projet (PFA / PFE)" }),
+          careerField("Entreprise ou école", row.company, { field: "company", max: 120, kind: "company" }),
           careerField("Lieu", row.location, { field: "location", max: 120, kind: "place", propose: true }),
-          careerField("Début", row.startDate, { field: "startDate", type: "month" }),
-          careerField("Fin", row.endDate, { field: "endDate", type: "month" }),
+          careerField("Début", row.startDate, { field: "startDate", type: "text", max: 10, placeholder: "AAAA-MM ou AAAA" }),
+          careerField("Fin", row.endDate, { field: "endDate", type: "text", max: 10, placeholder: "AAAA-MM ou AAAA" }),
           careerField("Poste actuel", row.current, { field: "current", check: true }),
           careerField("Missions", row.missions, { field: "missions", area: true, full: true, max: 2000 }),
           careerField("Réalisations", row.achievements, { field: "achievements", area: true, full: true, max: 2000 })
@@ -497,7 +600,7 @@
         summary.className = "career-summary";
         const summaryText = document.createElement("strong");
         summaryText.className = "career-summary-text";
-        summaryText.textContent = [row.title, row.company, row.startDate, row.endDate].filter(Boolean).join(" · ") || "Nouvelle expérience à compléter";
+        summaryText.textContent = [row.kind && row.kind !== "EMPLOI" ? EXP_KIND_LABELS[row.kind] : "", row.title, row.company, row.startDate, row.endDate].filter(Boolean).join(" · ") || "Nouvelle expérience à compléter";
         const edit = document.createElement("button");
         edit.type = "button";
         edit.className = "btn btn-ghost btn-sm";
@@ -534,7 +637,13 @@
             return;
           }
           improve.disabled = true;
-          showAi("/ai/profile-rewrite", { experienceDraft: draft }).finally(() => { improve.disabled = false; });
+          const missions = grid.querySelector("[data-field='missions']");
+          proposeField("EXPERIENCE", 6, draft, (text) => {
+            if (!missions) return;
+            missions.value = String(text || "");
+            setDirty(true);
+            syncCareerFromDom();
+          }).finally(() => { improve.disabled = false; });
         });
         const remove = document.createElement("button");
         remove.type = "button";
@@ -642,7 +751,7 @@
   }
 
   function experienceSummary(rows) {
-    return rows.filter(function (row) { return row.kind !== "PROJET"; }).map(function (row) {
+    return rows.map(function (row) {
       return [row.kind, row.title, row.organization, row.start ? (row.start + (row.end ? "–" + row.end : row.datesIncomplete ? " (dates incomplètes)" : "")) : ""]
         .filter(Boolean).join(" · ");
     }).join("\n");
@@ -667,8 +776,7 @@
     const noteEl = document.getElementById("cv-exp-note");
     if (!list) return;
     list.innerHTML = "";
-    (rows || []).filter(function (row) { return row.kind !== "PROJET"; })
-      .forEach(function (row) { list.appendChild(cvExperienceRow(row)); });
+    (rows || []).forEach(function (row) { list.appendChild(cvExperienceRow(row)); });
     if (noteEl) noteEl.textContent = note || "";
     syncExperienceText();
   }
@@ -929,15 +1037,16 @@
         accepted: false,
       });
     }
-    const jobs = (rows || []).filter((row) => row.kind !== "PROJET");
+    const jobs = rows || [];
     jobs.forEach((row, i) => {
       if (!row.title && !row.organization) return;
       extractProposals.push({
         id: "exp_" + i,
-        label: "Expérience détectée",
+        label: row.kind === "PROJET" ? "Projet détecté (PFA / PFE)" : "Expérience détectée",
         current: "",
         proposed: [row.title, row.organization, row.start, row.end].filter(Boolean).join(" · "),
         experience: {
+          kind: row.kind || "EMPLOI",
           title: row.title || "",
           company: row.organization || "",
           location: "",
@@ -1183,17 +1292,19 @@
           applied = true;
         }
       } else if (p.experience) {
-        if (p.experience.kind !== "PROJET") {
-          experiences.push(p.experience);
-          careerChanged = true;
-          applied = true;
-        } else {
-          const projects = document.getElementById("cv-projects");
-          if (projects) {
-            projects.value = mergeCsv(projects.value, p.proposed, 1500).value;
-            applied = true;
-          }
-        }
+        experiences.push({
+          kind: p.experience.kind || "EMPLOI",
+          title: p.experience.title || "",
+          company: p.experience.organization || p.experience.company || "",
+          location: p.experience.location || "",
+          startDate: p.experience.start || p.experience.startDate || "",
+          endDate: p.experience.end || p.experience.endDate || "",
+          current: !!p.experience.current,
+          missions: p.experience.missions || "",
+          achievements: p.experience.achievements || "",
+        });
+        careerChanged = true;
+        applied = true;
       } else if (p.id === "education_structured") {
         educations.push({
           school: p.education.school,
@@ -1315,11 +1426,14 @@
     if (!button || !status || !container) return;
     try {
       const state = await HireLinkAPI.api("/me/cv/cancelable-import");
+      // Un message d'expiration ne concerne qu'une version précise : sans version en attente,
+      // il n'y a rien à annuler et l'avertissement reste masqué.
+      const showExpired = !!state.expired && state.versionId != null;
       button.dataset.versionId = state.versionId == null ? "" : String(state.versionId);
       button.hidden = !state.available;
-      status.textContent = state.expired ? state.message : "";
-      status.hidden = !state.expired;
-      container.hidden = !state.available && !state.expired;
+      status.textContent = showExpired ? state.message : "";
+      status.hidden = !showExpired;
+      container.hidden = !state.available && !showExpired;
     } catch (err) {
       button.hidden = true;
       status.textContent = "Statut de l’annulation indisponible : " + err.message;
@@ -1343,6 +1457,10 @@
     cvExtracted = false;
     cvValidated = false;
     setCvDeleteVisible(false);
+    const review = document.getElementById("cv-extract-review");
+    if (review) review.hidden = true;
+    const reviewItems = document.getElementById("cv-extract-items");
+    if (reviewItems) reviewItems.replaceChildren();
     const open = document.getElementById("cv-open");
     if (open) {
       open.removeAttribute("href");
@@ -1533,7 +1651,7 @@
       const res = await HireLinkAPI.authFetch("/me/cv-draft", { method: "POST", body: fd });
       const data = await res.json().catch(() => ({}));
       if (res.status === 409) {
-        HireLink.toast("Brouillon CV", data.message || "Modifié dans un autre onglet — rechargement…", "warn");
+        HireLink.toast("Brouillon CV", "Un brouillon plus récent existe (autre onglet ou ancienne session). La dernière version a été rechargée : vérifiez vos informations puis réessayez.", "warn");
         await loadCvDraft();
         return null;
       }
@@ -1650,10 +1768,16 @@
       const response = await HireLinkAPI.authFetch("/me/cv-draft/file");
       if (!response.ok) throw new Error("Fichier du brouillon introuvable");
       const blob = await response.blob();
-      pendingFile = new File([blob], draft.fileName, { type: blob.type || "application/octet-stream" });
-      if (cvObjectUrl) URL.revokeObjectURL(cvObjectUrl);
-      cvObjectUrl = URL.createObjectURL(blob);
       const name = draft.fileName.toLowerCase();
+      // Le serveur peut répondre en octet-stream : on retype le blob selon l’extension,
+      // sinon le navigateur affiche la source PDF brute au lieu du document.
+      const type = name.endsWith(".pdf")
+        ? "application/pdf"
+        : "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+      const typedBlob = new Blob([blob], { type: blob.type && blob.type !== "application/octet-stream" ? blob.type : type });
+      pendingFile = new File([typedBlob], draft.fileName, { type: typedBlob.type });
+      if (cvObjectUrl) URL.revokeObjectURL(cvObjectUrl);
+      cvObjectUrl = URL.createObjectURL(typedBlob);
       const open = document.getElementById("cv-open");
       if (open) {
         open.hidden = false;
@@ -1667,6 +1791,7 @@
           || "Brouillon DOCX repris. Utilisez « Ouvrir / télécharger » pour le fichier.", "text");
       }
       hasCv = true;
+      setCvDeleteVisible(true);
       setConfirmCv(true);
       document.getElementById("cv-workbench").hidden = false;
       document.getElementById("cv-empty").innerHTML = "";
@@ -1685,6 +1810,75 @@
     if (!quiet) {
       HireLink.toast("Import repris", "Votre CV et les sections précédemment lues sont de nouveau disponibles.", "ok");
     }
+  }
+
+  function sentDateFormat(value) {
+    return value ? window.HireLinkDates.date(value, "") : "";
+  }
+
+  async function openSentCv(applicationId) {
+    try {
+      const res = await HireLinkAPI.authFetch("/applications/" + applicationId + "/cv");
+      if (!res.ok) throw new Error("CV envoyé introuvable");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank", "noopener");
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      HireLink.toast("CV envoyé", err.message, "danger");
+    }
+  }
+
+  /** Historique des CV envoyés : chaque candidature a gardé sa copie figée au dépôt. */
+  async function paintSentCvHistory() {
+    const host = document.getElementById("cv-sent-history");
+    if (!host) return;
+    host.innerHTML = "";
+    let rows = [];
+    try {
+      rows = await HireLinkAPI.api("/applications/mine").catch(() => []);
+    } catch (_) {
+      rows = [];
+    }
+    if (!Array.isArray(rows) || !rows.length) {
+      const p = document.createElement("p");
+      p.className = "muted";
+      p.textContent = "Aucun CV envoyé pour l’instant. Le premier apparaîtra ici après votre première candidature.";
+      host.appendChild(p);
+      return;
+    }
+    const list = document.createElement("ul");
+    list.className = "cv-lib-list";
+    rows.slice().sort((a, b) => {
+      const da = new Date(a.submittedAt || a.appliedAt || 0).getTime() || 0;
+      const db = new Date(b.submittedAt || b.appliedAt || 0).getTime() || 0;
+      return db - da;
+    }).forEach((a) => {
+      const li = document.createElement("li");
+      li.className = "cv-lib-item";
+      const main = document.createElement("div");
+      main.className = "cv-lib-main";
+      const title = document.createElement("strong");
+      title.textContent = a.jobTitle || "Offre";
+      main.appendChild(title);
+      const sub = document.createElement("span");
+      sub.className = "rc-cell-sub";
+      const sent = sentDateFormat(a.submittedAt || a.appliedAt);
+      sub.textContent = [a.organizationName, sent ? "envoyé le " + sent : "", a.cvFileName || "CV joint"]
+        .filter(Boolean).join(" · ");
+      main.appendChild(sub);
+      const acts = document.createElement("div");
+      acts.className = "cv-lib-acts";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn btn-ghost btn-sm";
+      btn.textContent = "Consulter le CV envoyé";
+      btn.addEventListener("click", () => openSentCv(a.id));
+      acts.appendChild(btn);
+      li.append(main, acts);
+      list.appendChild(li);
+    });
+    host.appendChild(list);
   }
 
   async function load() {
@@ -1725,7 +1919,7 @@
       document.getElementById("pf-loc").value = p.preferredLocations || "";
       if (document.getElementById("pf-contracts")) document.getElementById("pf-contracts").value = "";
       const lvlSel = document.getElementById("pf-level");
-      const lvl = p.experienceLevel || "";
+      const lvl = mapExperienceLevel(p.experienceLevel) || (p.experienceLevel || "");
       if (lvl && ![].some.call(lvlSel.options, (o) => o.value === lvl)) {
         const opt = document.createElement("option");
         opt.value = lvl;
@@ -1738,12 +1932,14 @@
       if (!pickers.roles) {
         pickers.roles = multiPicker("pf-role-chips", "pf-roles", { kind: "job", propose: true, label: "Ajouter un métier recherché", placeholder: "Un métier : Développeuse Full-Stack, Data Analyst…" });
         pickers.loc = multiPicker("pf-loc-chips", "pf-loc", { kind: "place", propose: true, flags: true, label: "Ajouter un lieu", placeholder: "Une ville ou un pays : Tétouan, Paris…" });
-        pickers.contracts = multiPicker("pf-contract-chips", "pf-contracts", { kind: "contract", propose: true, quick: (contracts || []).map((c) => c.label) });
+        if (document.getElementById("pf-contract-chips") && document.getElementById("pf-contracts")) {
+          pickers.contracts = multiPicker("pf-contract-chips", "pf-contracts", { kind: "contract", propose: true, quick: (contracts || []).map((c) => c.label) });
+        }
       }
       Object.values(pickers).forEach((x) => x.refresh());
       paintFacts(p);
       if (window.HireLinkSuggest) HireLinkSuggest.boot();
-      showPhoto(localStorage.getItem(photoKey()), p.fullName);
+      loadPhoto(p.fullName);
       await loadCareer();
       await showSavedCv(p);
       await loadCvDraft();
@@ -1760,7 +1956,6 @@
         if (empty && !(empty.innerHTML || "").trim()) showCvEmpty();
         if (!location.hash && typeof setProfileView === "function") setProfileView("cv");
       }
-      await refreshCancelableImport();
       profileLoaded = true;
       setDirty(false);
       updateProfileStepper();
@@ -1768,6 +1963,8 @@
       guide({ phase: "clear", refresh: true });
     } catch (err) {
       HireLink.toast("Profil", err.message, "danger");
+    } finally {
+      await refreshCancelableImport();
     }
   }
 
@@ -1962,18 +2159,28 @@
         const ctx = canvas.getContext("2d");
         const side = Math.min(img.width, img.height);
         ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
-        const url = canvas.toDataURL("image/jpeg", 0.82);
-        try {
-          localStorage.setItem(photoKey(), url);
-        } catch (_) {
-          HireLink.toast("Photo", "Image trop lourde pour ce navigateur", "danger");
-          return;
-        }
-        showPhoto(url, document.getElementById("pf-name").textContent);
+        canvas.toBlob((blob) => {
+          if (!blob) {
+            HireLink.toast("Photo", "Image illisible.", "danger");
+            return;
+          }
+          const body = new FormData();
+          body.append("file", new File([blob], "avatar.jpg", { type: "image/jpeg" }));
+          HireLinkAPI.authFetch("/account/avatar", { method: "POST", body }).then(async (res) => {
+            if (!res.ok) {
+              let msg = "Image refusée";
+              try { msg = (await res.json()).message || msg; } catch (_) {}
+              throw new Error(msg);
+            }
+            showPhoto(URL.createObjectURL(blob), document.getElementById("pf-name").textContent);
+            HireLink.toast("Photo", "Photo enregistrée.", "ok");
+          }).catch((err) => HireLink.toast("Photo", err.message, "danger"));
+        }, "image/jpeg", 0.82);
       };
       img.src = reader.result;
     };
     reader.readAsDataURL(file);
+    e.target.value = "";
   });
 
   function isAllowedCvFile(file) {
@@ -2062,8 +2269,9 @@
       if (name.endsWith(".pdf") || file.type === "application/pdf") showDocument(cvObjectUrl, "pdf");
       else showDocument(data.textPreview || "", "text");
       hasCv = true;
-      // Pendant le remplacement, on garde « Supprimer » pour retirer le CV en compte si besoin.
-      setCvDeleteVisible(!!committedCv);
+      // Un nouveau fichier est déposé (brouillon ou remplacement) : on peut le retirer
+      // pour en déposer un autre, même sans CV déjà enregistré sur le compte.
+      setCvDeleteVisible(true);
       await saveCvDraft("READING", file);
       document.getElementById("cv-file-label").textContent = file.name
         + " · " + chars + " caractères lus · "
@@ -2084,7 +2292,7 @@
       pendingFile = null;
       if (isReplace) replacePending = false;
       setConfirmCv(committedCv || draftAvailable);
-      setCvDeleteVisible(!!committedCv);
+      setCvDeleteVisible(!!committedCv || savedDraftHasFile);
       guide({ phase: "clear" });
       document.getElementById("cv-file-label").textContent = file.name + " · " + err.message;
       HireLink.toast("Import CV", err.message, "danger");
@@ -2148,6 +2356,12 @@
         if (frame) { frame.src = "about:blank"; frame.hidden = true; }
         if (raw) { raw.textContent = ""; raw.hidden = true; }
         showCvEmpty();
+        // Le contenu affiché venait du CV supprimé : on remet la zone de lecture à zéro.
+        fillSections({}, [], "", [], false);
+        const fileLabel = document.getElementById("cv-file-label");
+        if (fileLabel) fileLabel.textContent = "PDF texte ou DOCX uniquement. Les PDF scannés ne sont pas acceptés.";
+        const fileInput = document.getElementById("cv-file");
+        if (fileInput) fileInput.value = "";
         setConfirmCv(false);
         updateProfileStepper();
         HireLink.toast("CV", "CV retiré de votre espace", "ok");
@@ -2304,6 +2518,18 @@
     });
   }
 
+  /* T3 : accroche et présentation passent par une proposition validée, comme les missions. */
+  [["pf-headline-ai", "HEADLINE", 1, "pf-job-title"],
+   ["pf-presentation-ai", "PRESENTATION", 4, "pf-presentation"]].forEach(([btnId, field, rows, targetId]) => {
+    const btn = document.getElementById(btnId);
+    if (!btn) return;
+    btn.addEventListener("click", () => {
+      btn.disabled = true;
+      proposeField(field, rows, "", (text) => writeProfileField(targetId, text))
+        .finally(() => { btn.disabled = false; });
+    });
+  });
+
   function setProfileView(view) {
     const isCv = view === "cv";
     activeProfileStep = view === "save" ? "save" : (isCv ? "cv" : "profile");
@@ -2368,5 +2594,6 @@
   }
   setDirty(false);
   load();
+  paintSentCvHistory();
   HireLinkCredits.paintCosts();
 })();

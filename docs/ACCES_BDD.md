@@ -6,7 +6,7 @@
 |-----------|--------|
 | Host | `localhost` |
 | Port | `3306` |
-| User | `root` |
+| User | root |
 | Password | _(vide)_ sur les installations locales |
 | Database | `hirelink` |
 
@@ -16,7 +16,7 @@
 > `C:\xampp\mysql\bin\mysql.exe -uroot -e "SELECT VERSION;"`.
 
 ### MySQL Workbench
-1. Nouvelle connexion → `localhost:3306` / `root` / mot de passe vide  
+1. Nouvelle connexion → `localhost:3306` / POST / mot de passe vide  
 2. Schéma **hirelink**  
 3. Tables : `users`, `job_offers`, `applications`, `email_otps`
 
@@ -44,12 +44,12 @@ pas à `hirelink`.
 
 | Email | Mot de passe | Rôle |
 |-------|--------------|------|
-| `admin@hirelink.ma` | `Admin123!` | ADMINISTRATEUR |
-| `recruteur@hirelink.ma` | `Recruteur123!` | RECRUTEUR (Salma Berrada, Atlas Digital) |
-| `cabinet@atlasdigital.ma` | `Recruteur123!` | RECRUTEUR |
-| `candidat@hirelink.ma` | `Candidat123!` | CANDIDAT (Sara) |
-| `youssef.data@hirelink.ma` | `Candidat123!` | CANDIDAT |
-| `amina.qa@hirelink.ma` | `Candidat123!` | CANDIDAT |
+| `admin@hirelink.ma` | voir le fichier d'identifiants local (non versionné, non servi par l'application) | ADMINISTRATEUR |
+| `recruteur@hirelink.ma` | voir le fichier d'identifiants local (non versionné, non servi par l'application) | RECRUTEUR (Salma Berrada, Atlas Digital) |
+| `cabinet@atlasdigital.ma` | voir le fichier d'identifiants local (non versionné, non servi par l'application) | RECRUTEUR |
+| `candidat@hirelink.ma` | voir le fichier d'identifiants local (non versionné, non servi par l'application) | CANDIDAT (Sara) |
+| `youssef.data@hirelink.ma` | voir le fichier d'identifiants local (non versionné, non servi par l'application) | CANDIDAT |
+| `amina.qa@hirelink.ma` | voir le fichier d'identifiants local (non versionné, non servi par l'application) | CANDIDAT |
 | `nouveau@hirelink.ma` | *(OTP only)* | CANDIDAT |
 
 ## API / Swagger

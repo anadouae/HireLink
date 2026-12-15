@@ -46,6 +46,8 @@ public class CvAiExtractionService {
               "projects":""
             }
             kind doit etre EMPLOI, STAGE, ALTERNANCE ou PROJET.
+            Les projets academiques, PFA/PFE et projets techniques doivent figurer dans experiences avec kind PROJET
+            (le champ projects reprend seulement leur texte brut).
             workMode doit etre Teletravail, Hybride, Sur site, ou "".
             experienceLevel doit etre Stagiaire, Junior, Confirme, Senior, Lead, Manager, ou "".
             preferredContracts : uniquement des valeurs presentes dans le texte (CDI, CDD, Stage, PFE, Alternance, Freelance).
@@ -183,7 +185,8 @@ public class CvAiExtractionService {
         sections.put("skills", clip(String.join(", ", skills)));
 
         sections.put("languages", clip(formatLanguages(root.get("languages"))));
-        sections.put("projects", clip(text(root, "projects")));
+        String projectsText = clip(text(root, "projects"));
+        sections.put("projects", projectsText);
         sections.put("preferred_contracts", clip(normalizeContracts(stringList(root.get("preferredContracts"))), 300));
         sections.put("experience_level", normalizeExperienceLevel(text(root, "experienceLevel")));
 
@@ -205,6 +208,19 @@ public class CvAiExtractionService {
                         blankToNull(start),
                         blankToNull(end),
                         incomplete || start.isBlank()));
+            }
+        }
+        // Garantie : un projet academique / PFA-PFE reste une experience, meme si le modele l'a
+        // seulement resumé dans "projects" sans l'ajouter au tableau experiences.
+        boolean hasProject = experiences.stream().anyMatch(e -> "PROJET".equals(e.kind()));
+        if (!hasProject && !projectsText.isBlank()) {
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (CvSectionParser.Experience e : experiences) {
+                seen.add((e.title() == null ? "" : e.title()) + "|" + (e.organization() == null ? "" : e.organization()));
+            }
+            for (CvSectionParser.Experience p : CvSectionParser.parseProjects(projectsText)) {
+                String key = (p.title() == null ? "" : p.title()) + "|" + (p.organization() == null ? "" : p.organization());
+                if (seen.add(key)) experiences.add(p);
             }
         }
         sections.put("experience", clip(summarize(experiences)));

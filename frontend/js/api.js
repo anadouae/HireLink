@@ -111,6 +111,7 @@
         role: auth.role,
         mustSetPassword: auth.mustSetPassword,
         emailVerified: auth.emailVerified,
+        demo: !!auth.demo,
         planTier: auth.planTier || null,
         mfaEnabled: !!auth.mfaEnabled,
       })
@@ -244,10 +245,8 @@
       location.href = prefix + "auth.html?mode=login";
       return null;
     }
-    const skipped = localStorage.getItem("hirelink.pw.skip") === "1";
     if (
       s.mustSetPassword &&
-      !skipped &&
       !location.pathname.includes("set-password")
     ) {
       location.href = prefix + "set-password.html";
@@ -279,13 +278,13 @@
 
   function planLabel(code) {
     const map = {
-      ESSENTIEL: "Essentiel",
-      PROFESSIONNEL: "Professionnel",
-      ENTREPRISE: "Entreprise",
+      ESSENTIEL: "Gratuit",
+      PROFESSIONNEL: "HireLink Pro",
+      ENTREPRISE: "HireLink Pro",
       GRATUIT: "Gratuit",
-      PERFORMANCE: "Performance",
-      ACCES: "Essentiel",
-      PREMIUM: "Professionnel",
+      PERFORMANCE: "Pro",
+      ACCES: "Gratuit",
+      PREMIUM: "HireLink Pro",
     };
     return map[code] || code || "—";
   }

@@ -116,7 +116,59 @@ public class ApiDtos {
             @Size(max = 400) String benefits,
             @Size(max = 500) String niceToHaveSkills,
             /** Département interne (T07) — null = sans département. */
-            Long departmentId
+            Long departmentId,
+            /** Pipeline préparé dans l'assistant (création seulement) ; null = 4 étapes par défaut. */
+            @jakarta.validation.Valid @Size(max = 20) java.util.List<PipelineStageDraft> pipelineStages,
+            /** Questions au candidat (formulaire de candidature), pas les étapes du pipeline. */
+            @jakarta.validation.Valid @Size(max = 15) java.util.List<ApplicationQuestionDraft> applicationQuestions,
+            /** null = conserver la valeur existante ; à la création, défaut true. */
+            Boolean askSalaryExpectation
+    ) {
+        /** Constructeur historique (sans pipeline ni questions) : conservé pour les appels existants. */
+        public JobOfferRequest(String title, String description, String requiredSkills, String location,
+                               String contractType, boolean published, CompensationType compensationType,
+                               Integer salaryMin, Integer salaryMax, PayPeriod salaryPeriod, PayBasis salaryBasis,
+                               String currency, Integer durationMonths, LocalDate startDate, Boolean startAsap,
+                               Boolean agreementRequired, Boolean hiringPossible, Integer probationMonths,
+                               String schedule, WorkMode workMode, ExperienceLevel experienceLevel,
+                               EducationLevel educationLevel, Integer positions, LocalDate deadline,
+                               String benefits, String niceToHaveSkills, Long departmentId) {
+            this(title, description, requiredSkills, location, contractType, published, compensationType,
+                    salaryMin, salaryMax, salaryPeriod, salaryBasis, currency, durationMonths, startDate, startAsap,
+                    agreementRequired, hiringPossible, probationMonths, schedule, workMode, experienceLevel,
+                    educationLevel, positions, deadline, benefits, niceToHaveSkills, departmentId, null, null, null);
+        }
+    }
+
+    /** Étape du pipeline préparée à la création d'une offre ; systemCode null = étape personnalisée. */
+    public record PipelineStageDraft(
+            @Size(max = 200) String label,
+            @Size(max = 200) String candidateLabel,
+            @Size(max = 32) String systemCode
+    ) {}
+
+    /** Question de candidature saisie par le recruteur (libellé + choix). */
+    public record ApplicationQuestionDraft(
+            @Size(max = 200) String question,
+            @Size(max = 10) java.util.List<@Size(max = 120) String> choices
+    ) {}
+
+    public record ApplicationQuestionView(
+            Long id,
+            String question,
+            int positionIndex,
+            java.util.List<String> choices
+    ) {}
+
+    public record ApplicationQuestionAnswerDraft(
+            Long questionId,
+            @Size(max = 200) String choice
+    ) {}
+
+    public record ApplicationQuestionAnswerView(
+            Long questionId,
+            String question,
+            String choice
     ) {}
 
     public record JobOfferResponse(
@@ -172,7 +224,19 @@ public class ApiDtos {
             Instant closedAt,
             Instant archivedAt,
             Long departmentId,
-            String departmentName
+            String departmentName,
+            /** HireLink Pro : interrupteur « mis en avant » posé par le recruteur. */
+            boolean boosted,
+            /** Mise en avant réellement active (Pro + stock de vues sponsorisées restant). */
+            boolean sponsoredActive,
+            /** Nombre de consultations de la fiche par des candidats (visible par l'entreprise). */
+            Long viewCount,
+            /** Candidat Gratuit : score et correspondance réservés au Pro. */
+            boolean matchLocked,
+            /** Si vrai, le candidat peut indiquer ses prétentions en postulant. */
+            boolean askSalaryExpectation,
+            /** Questions de candidature de cette offre ; liste vide s'il n'y en a pas. */
+            java.util.List<ApplicationQuestionView> applicationQuestions
     ) {}
 
     public record ApplyRequest(
@@ -184,9 +248,15 @@ public class ApiDtos {
             Long cvId,
             @Size(max = 5000) String coverLetter,
             @Size(max = 20000) String cvSections,
-            /** Disponibilité, préavis, prétentions salariales, mobilité… (JSON, facultatif). */
-            @Size(max = 4000) String details
-    ) {}
+            /** Disponibilité, préavis, prétentions salariales… (JSON, facultatif). */
+            @Size(max = 4000) String details,
+            @jakarta.validation.Valid @Size(max = 15) java.util.List<ApplicationQuestionAnswerDraft> questionAnswers
+    ) {
+        public ApplyRequest(Long jobOfferId, String cvSource, String cvFileName, Long cvId,
+                            String coverLetter, String cvSections, String details) {
+            this(jobOfferId, cvSource, cvFileName, cvId, coverLetter, cvSections, details, null);
+        }
+    }
 
     public record ApplicationResponse(
             Long id,
@@ -244,7 +314,25 @@ public class ApiDtos {
             /** Libellé recruteur de l'étape. */
             String stageLabel,
             /** Libellé public pour le candidat (sans notes internes). */
-            String candidateStageLabel
+            String candidateStageLabel,
+            /** Badge « Pro » côté recruteur : abonnement candidat actif. Repère visuel, n'influence aucun tri. */
+            boolean candidatePro,
+            /** Score non transmis : formule du lecteur (recruteur Gratuit ou candidat Gratuit). */
+            boolean matchLocked,
+            /** Réponses aux questions de l'offre ; liste vide s'il n'y en a pas. */
+            java.util.List<ApplicationQuestionAnswerView> questionAnswers,
+            String candidateSchool,
+            String candidateEducationDomain,
+            Integer candidateGraduationYear,
+            String candidateExperienceLevel,
+            /** Entreprise de l'offre : filtre « Entreprise » de Mes candidatures. */
+            String organizationName,
+            /** Lieu de l'offre : filtre « Localisation ». */
+            String offerLocation,
+            /** Type de contrat de l'offre : filtre « Type de contrat ». */
+            String offerContractType,
+            /** Secteur déclaré par l'entreprise : filtre « Domaine ». */
+            String offerSector
     ) {}
 
     /** Vélocité mesurée du recruteur sur ses propres offres ; {@code badge} vide sous l'échantillon minimum. */

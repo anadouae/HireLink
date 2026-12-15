@@ -1,31 +1,31 @@
 # Acteurs, fonctionnalités et règles métier — HireLink
 
-Document de référence Séance 1 (complément au cahier des charges).  
-**Version 4.0** — CDC comportemental + IA dosée + Confiance Bilatérale + PLG (aligné sur `HireLink_Cahier_des_charges_v4.docx`).
+Document de référence des acteurs et règles, mis à jour le 30/11/2026 d'après le code actuel.  
+L'ancienne mention « Version 4.0 / cahier v4 » ne décrit plus le produit. Formules et quotas : `docs/FORMULES_GRATUIT_PRO_2026-11-30.md` et `PlanSettings.java`.
 
 ## 1. Acteurs
 
 ### 1.1 Candidat
 - Créer / maintenir profil (compétences, métiers, lieux, contrats, niveau).
 - Importer un CV en PDF avec texte sélectionnable ou DOCX. Les compétences proposées ne sont enregistrées qu'après confirmation. Les images et PDF scannés ne sont pas acceptés.
-- Consulter offres matchées (triées par score de compatibilité — pas d’alerte e-mail de matching, non implémentée).
-- Postuler via parcours multi-étapes (détail offre → CV → lettre opt. → photo opt. → envoi).
+- Consulter les offres. Le score de compatibilité, les « offres qui vous correspondent » et l'alerte (cloche + e-mail) pour une offre >= 60 % sont réservés au Pro candidat.
+- Postuler via le parcours : Offre (lecture seule : contrat, ville, mode de travail, rémunération) -> CV -> Lettre -> Votre situation (disponibilité une seule fois ; prétentions seulement si le recruteur l'a demandé) -> Questions de cette offre, s'il y en a -> Envoi. Pas de choix du type de contrat, pas d'édition des compétences pendant la candidature, pas de mode de travail souhaité ni de case « déménager ».
 - Suivre le kanban de candidatures (mêmes états que le recruteur).
 - Voir SLA employeur, détails entretien (type, date, lieu), prep IA freemium.
 - Suivre la réactivité des entreprises (« Réactif » / « Attentif », médiane mesurée sur les vraies réponses). *Score de fiabilité personnel et lien de parrainage : spécifiés, non implémentés.*
-- Paramètres : thème sombre, notifications, crédits IA, facturation Performance.
+- Paramètres : notifications, crédits IA, formule Gratuit ou Pro.
 
 ### 1.2 Recruteur (organisation RH / entreprise — pas un cabinet juridique)
 - Gérer fiche entreprise (ICE, vérification).
 - Publier des offres avec compétences + **SLA de réponse**.
 - Inbox prioritaire : file triée par délai de réponse restant, tuile « Réponses à risque » sur le dashboard. Le score persisté au dépôt est `applications.match_score`. La lecture recalcule un score actuel, qui reste vide si le candidat n'a aucune compétence confirmée.
-- Pipeline : reçu, présélection, shortlist, entretien. La grille de notes manuelle n'est plus un parcours. Les anciennes notes restent en base.
+- Pipeline par défaut : Reçues / Candidature reçue ; Présélection / En cours d'examen ; Shortlist / Présélectionnée ; Entretien / Entretien. Des étapes personnalisées peuvent être préparées à la création de l’offre (étape « Pipeline » de l’assistant) et complétées ensuite depuis le pipeline. La grille de notes manuelle n'est plus un parcours. Les anciennes notes restent en base.
 - Organiser entretiens (ONSITE / VISIO) avec créneau et lien de visio ; PHONE et ASYNC restent lisibles (imports antérieurs) mais ne sont plus planifiables.
 - Refus **uniquement** avec motif (anti-ghosting).
-- Entreprise & équipe : badge de réactivité mesuré, rôles d’équipe et sièges (5 en Accès, 25 en Premium), crédits IA. *Badge embarquable, onboarding checklist et canaux d’attraction : spécifiés, non implémentés.*
+- Entreprise & équipe : badge de réactivité mesuré, rôles d’équipe (Créateur, Recruteur ; Accès limité seulement s’il existe déjà) et sièges (1 en Gratuit, 5 en HireLink Pro ; un espace déjà au-delà conserve ses membres). Seul le Créateur invite (Recruteur uniquement), change un rôle, met en pause ou transfère le rôle de créateur. Recruteurs par département : cases colorées, cadenas, consultation de toutes les offres, traitement limité au département (le Créateur et un recruteur sans département traitent tout). Crédits IA selon la formule. *Badge embarquable, onboarding checklist et canaux d’attraction : spécifiés, non implémentés.*
 - Détecteur de formulation genrée à la rédaction d’offre ; grille d’entretien structurée (crédits).
 - Dashboard « petites victoires » (`#wins-line`) + notification automatique quand un dossier dépasse son délai (`SlaMonitorService`, une alerte par dossier).
-- Paramètres : billing (Accès/Premium pour le créateur), notifs, dark mode.
+- Paramètres : formule Gratuit / HireLink Pro (souscription par le Créateur), notifications.
 - Aide RH distincte de l’aide candidat.
 
 ### 1.3 Administrateur
@@ -33,9 +33,8 @@ Document de référence Séance 1 (complément au cahier des charges).
 - Indicateurs de respect des délais.
 - Conformité données personnelles.
 
-### 1.4 Collaborateur / Hiring manager (cible ATS exhaustif)
-- Commenter une candidature **sans** avancer le pipeline.
-- Participer à la scorecard panel.
+### 1.4 Accès limité (rôle historique)
+- Le rôle `HIRING_MANAGER` est affiché « Accès limité ». Il n'est plus proposé à l'invitation ni au changement de rôle ; les membres qui l'ont déjà le conservent. Ils restent hors de `canManageOffer` (pas de traitement des offres). La scorecard / grille d'entretien n'est plus un parcours proposé.
 
 ## 2. Fonctionnalités (socle Séance 1 + enrichissement marché)
 
@@ -44,7 +43,7 @@ Document de référence Séance 1 (complément au cahier des charges).
 | F01 | Auth (OTP email, mot de passe + œil, Google démo) | Tous | Haute |
 | F02 | Profil candidat + lecture de CV PDF/DOCX | Candidat | Haute |
 | F03 | CRUD offres + SLA | Recruteur | Haute |
-| F04 | Candidature multi-étapes (CV / lettre / photo) | Candidat | Haute |
+| F04 | Candidature multi-étapes (offre en lecture, CV, lettre, situation, questions de l’offre) | Candidat | Haute |
 | F05 | Pipeline ATS bilatéral (kanban) | Recruteur, Candidat | Haute |
 | F06 | Matching local (Jaccard / couverture skills) | Système | Haute |
 | F07 | Motif de refus obligatoire | Recruteur | Haute |
@@ -98,7 +97,7 @@ SUBMITTED → SCREENING → SHORTLISTED → INTERVIEW → OFFER → ACCEPTED
                          (à tout moment)      → WITHDRAWN (candidat)
 ```
 
-## 5. Pipeline exhaustif (référence ATS — hirelink-ats)
+## 5. Pipeline exhaustif (référence ATS historique — non implémenté comme tel)
 
 ```
 SCREEN → ENTRETIEN_RH → ENTRETIEN_METIER → ENTRETIEN_DIRIGEANT → OFFRE → DECISION

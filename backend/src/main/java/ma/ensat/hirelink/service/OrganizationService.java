@@ -6,6 +6,7 @@ import ma.ensat.hirelink.repository.MembershipRepository;
 import ma.ensat.hirelink.repository.OrganizationInvitationRepository;
 import ma.ensat.hirelink.repository.OrganizationRepository;
 import ma.ensat.hirelink.repository.UserRepository;
+import ma.ensat.hirelink.repository.VerificationCaseRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +26,7 @@ public class OrganizationService {
     private final NotificationService notificationService;
     private final OrganizationInvitationRepository invitationRepository;
     private final org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
+    private final VerificationCaseRepository verificationCases;
     private final AuditService audit;
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -43,8 +45,9 @@ public class OrganizationService {
                                BillingCatalogService billingCatalogService,
                                NotificationService notificationService,
                                OrganizationInvitationRepository invitationRepository,
+                               VerificationCaseRepository verificationCases,
                                AuditService audit) {
-        this(organizationRepository, membershipRepository, userRepository, companyVerificationService, jobOfferRepository, billingCatalogService, notificationService, invitationRepository, new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(12), audit);
+        this(organizationRepository, membershipRepository, userRepository, companyVerificationService, jobOfferRepository, billingCatalogService, notificationService, invitationRepository, new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(12), verificationCases, audit);
     }
 
     public OrganizationService(OrganizationRepository organizationRepository,
@@ -56,6 +59,7 @@ public class OrganizationService {
                                NotificationService notificationService,
                                OrganizationInvitationRepository invitationRepository,
                                org.springframework.security.crypto.password.PasswordEncoder passwordEncoder,
+                               VerificationCaseRepository verificationCases,
                                AuditService audit) {
         this.notificationService = notificationService;
         this.billingCatalogService = billingCatalogService;
@@ -66,6 +70,7 @@ public class OrganizationService {
         this.jobOfferRepository = jobOfferRepository;
         this.invitationRepository = invitationRepository;
         this.passwordEncoder = passwordEncoder;
+        this.verificationCases = verificationCases;
         this.audit = audit;
     }
 
@@ -229,6 +234,54 @@ public class OrganizationService {
     }
 
     /**
+     * Champs manquants du profil professionnel d'un recruteur (Option B) avant de publier.
+     * Un compte historique déjà vérifié (badge entreprise ou dossier approuvé) ou déjà finalisé
+     * ({@code profileComplete}) n'est jamais bloqué : seules les inscriptions récentes complètent ce profil.
+     */
+    public java.util.List<String> recruiterProfileMissing(User user, Organization org) {
+        if (user == null) return java.util.List.of("profil");
+        if (user.isProfileComplete() || user.isCompanyVerified()
+                || (org != null && org.isVerified())) {
+            return java.util.List.of();
+        }
+        java.util.List<String> missing = new java.util.ArrayList<>();
+        if (!realFullName(user)) missing.add("nom complet");
+        String orgName = org != null && org.getName() != null ? org.getName().trim() : "";
+        String declared = user.getCompany() == null ? "" : user.getCompany().trim();
+        String company = !orgName.isEmpty() && !"Organisation".equalsIgnoreCase(orgName) ? orgName : declared;
+        if (company.isEmpty() || "Organisation".equalsIgnoreCase(company) || company.length() < 2) {
+            missing.add("entreprise");
+        }
+        if (user.getJobTitle() == null || user.getJobTitle().isBlank()) missing.add("fonction");
+        if (user.getPhone() == null || user.getPhone().isBlank()) missing.add("téléphone");
+        String city = user.getCity() != null && !user.getCity().isBlank()
+                ? user.getCity()
+                : (org != null ? org.getCity() : null);
+        if (city == null || city.isBlank()) missing.add("ville");
+        return missing;
+    }
+
+    /** Le nom affiché d'un compte créé par e-mail seul est la partie locale de l'adresse : ce n'est pas un vrai nom. */
+    private static boolean realFullName(User user) {
+        String full = user.getFullName() == null ? "" : user.getFullName().trim();
+        if (full.isEmpty()) return false;
+        if (user.getFirstName() != null && !user.getFirstName().isBlank()) return true;
+        if (user.getLastName() != null && !user.getLastName().isBlank()) return true;
+        String email = user.getEmail() == null ? "" : user.getEmail().trim().toLowerCase();
+        String local = email.contains("@") ? email.substring(0, email.indexOf('@')) : email;
+        return !local.equals(full) && !local.equalsIgnoreCase(full);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isRecruiterProfileComplete(User user) {
+        if (user == null) return false;
+        Organization org = activeMemberships(user).stream().findFirst()
+                .map(Membership::getOrganization).orElse(null);
+        if (org != null) org.getName();
+        return recruiterProfileMissing(user, org).isEmpty();
+    }
+
+    /**
      * Gérer une offre = appartenir ACTIVEMENT à son organisation, avec un rôle qui publie (pas le
      * Responsable du poste). Être l'auteur historique ne suffit plus (A1) : un recruteur sorti de
      * l'entreprise ne garde aucun droit sur les offres qu'il y a publiées.
@@ -242,6 +295,67 @@ public class OrganizationService {
                 .filter(Membership::isActive)
                 .filter(m -> m.getOrgRole() != OrgRole.HIRING_MANAGER)
                 .isPresent();
+    }
+
+    /**
+     * Traiter une offre (modifier, publier, déplacer un dossier, répondre) :
+     * administrateur, créateur, recruteur sans département (toute l'entreprise),
+     * ou recruteur du même département que l'offre. Un recruteur d'un autre
+     * département peut consulter, pas traiter. L'accès limité reste hors de
+     * {@link #canManageOffer} et n'obtient pas de droit de traitement ici.
+     */
+    @Transactional(readOnly = true)
+    public boolean canTreatOffer(User actor, JobOffer offer) {
+        if (actor == null || offer == null) return false;
+        if (actor.getRole() == Role.ADMINISTRATEUR) return true;
+        if (!canManageOffer(actor, offer)) return false;
+        Membership m = activeMemberships(actor).stream().findFirst().orElse(null);
+        if (m == null) return false;
+        if (m.getOrgRole() == OrgRole.OWNER) return true;
+        if (m.getDepartment() == null) return true;
+        OrganizationDepartment offerDept = offer.getDepartment();
+        return offerDept != null && offerDept.getId().equals(m.getDepartment().getId());
+    }
+
+    @Transactional(readOnly = true)
+    public void assertCanTreatOffer(User actor, JobOffer offer) {
+        if (canTreatOffer(actor, offer)) return;
+        if (canManageOffer(actor, offer)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, treatDeniedMessage(offer));
+        }
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Pas propriétaire");
+    }
+
+    public static String treatDeniedMessage(JobOffer offer) {
+        if (offer != null && offer.getDepartment() != null
+                && offer.getDepartment().getName() != null
+                && !offer.getDepartment().getName().isBlank()) {
+            return "Cette offre appartient au département " + offer.getDepartment().getName()
+                    + ". Vous pouvez la consulter, mais seuls les recruteurs de ce département et le créateur de l'espace peuvent la traiter.";
+        }
+        return "Cette offre n'est rattachée à aucun département. Vous pouvez la consulter, mais seuls les recruteurs sans département et le créateur de l'espace peuvent la traiter.";
+    }
+
+    /** Affichage : « Recruteur · Informatique » — le rôle en base reste RECRUTEUR. */
+    public static String roleDisplayLabel(Membership m) {
+        if (m == null || m.getOrgRole() == null) return "";
+        String base = m.getOrgRole().libelleFr();
+        if (m.getOrgRole() == OrgRole.RECRUTEUR && m.getDepartment() != null
+                && m.getDepartment().getName() != null && !m.getDepartment().getName().isBlank()) {
+            return base + " · " + m.getDepartment().getName();
+        }
+        return base;
+    }
+
+    @Transactional
+    public void applyMembershipDepartment(Membership membership, Organization org, Long departmentId) {
+        if (membership == null) return;
+        if (departmentId == null || departmentId <= 0L) {
+            return;
+        }
+        membership.setDepartment(departmentService.requireForOrg(departmentId, org));
+        membershipRepository.save(membership);
+        if (membership.getDepartment() != null) membership.getDepartment().getName();
     }
 
     /** L'organisation gravée sur l'offre ; à défaut, l'appartenance active de son auteur (donnée héritée). */
@@ -330,6 +444,11 @@ public class OrganizationService {
     /** Ajoute ou invite un compte recruteur à l'organisation ; si le compte n'existe pas encore, il est provisionné automatiquement. */
     @Transactional
     public Membership invite(User owner, String email, OrgRole role, boolean mail) {
+        return invite(owner, email, role, mail, null);
+    }
+
+    @Transactional
+    public Membership invite(User owner, String email, OrgRole role, boolean mail, Long departmentId) {
         Membership om = requireMembership(owner);
         if (om.getOrgRole() != OrgRole.OWNER) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Seul le créateur de l'espace peut inviter des membres");
@@ -411,6 +530,7 @@ public class OrganizationService {
         }
 
         Membership m = joinOrganization(u, org, role);
+        applyMembershipDepartment(m, org, departmentId);
         if (!alreadyInOrg) {
             audit.ok("MEMBER_INVITED", owner, "MEMBERSHIP", m.getId(),
                     cleanEmail + " → " + role.libelleFr() + " · « " + org.getName() + " »" + (wasNew ? " · compte provisionné" : ""));
@@ -714,10 +834,21 @@ public class OrganizationService {
         }
         // L'identité (nom, ICE facultatif) ne se revérifie que si elle change : enregistrer une présentation, un logo ou une
         // ville ne retire jamais le badge. Un badge retiré par l'administration n'est pas rendu automatiquement.
+        // Dès qu'un dossier de vérification existe, il fait foi : l'ancien contrôle e-mail/ICE ne réécrit pas son état.
+        // Option B : sans dossier, le contrôle automatique valide seulement le format/l'unicité de l'ICE et ne
+        // n'attribue jamais le badge « Entreprise vérifiée » (réservé à un dossier examiné par l'équipe HireLink).
         boolean identityChanged = !sameText(previousName, org.getName()) || !sameText(previousIce, org.getIce());
         boolean revoked = "ADMIN_REVOKED".equals(org.getVerificationStatus());
-        if (identityChanged && !revoked && org.getName() != null && !org.getName().isBlank()) {
+        if (identityChanged && !revoked && recruiterCase(user, org) == null
+                && org.getName() != null && !org.getName().isBlank()) {
             var result = companyVerificationService.verify(org.getIce(), org.getName(), user.getId(), user.getEmail());
+            if (result.verified()) {
+                result = new CompanyVerificationService.Result(
+                        result.ice(), result.companyName(), false, "PENDING", result.corporateEmail(), "DOSSIER_REQUIS",
+                        "Le badge « Entreprise vérifiée » s’obtient après examen de votre dossier de vérification.",
+                        result.formatValid(), result.checkDigitAdvisoryOk(), result.legalName(), result.address(),
+                        result.city(), result.source(), result.checkedAt());
+            }
             companyVerificationService.apply(user, result);
             companyVerificationService.applyToOrg(org, result);
         } else {
@@ -769,7 +900,11 @@ public class OrganizationService {
         return organizationRepository.save(org);
     }
 
-    /** « Relancer la vérification » côté entreprise : contrôle automatique sur l'e-mail professionnel du compte. */
+    /**
+     * « Relancer la vérification » côté entreprise. Depuis le centre de vérification, c'est le dossier
+     * qui décide : une relance ne peut ni contourner un refus, ni réécrire une décision par un contrôle
+     * e-mail. Le contrôle automatique ne sert plus qu'aux organisations sans dossier (données historiques).
+     */
     @Transactional
     public Organization recheck(User user) {
         Organization org = ensureForRecruiter(user);
@@ -778,12 +913,13 @@ public class OrganizationService {
                     "La vérification de votre entreprise a été retirée par l’équipe HireLink. "
                             + "Écrivez-nous depuis la page Support pour la faire réexaminer.");
         }
-        return runAutomaticCheck(org, user);
+        return runAutomaticCheck(org, user, false);
     }
 
     /**
-     * Relance du contrôle automatique par l'administration (après un retrait de badge) :
-     * même règle que pour l'entreprise, appliquée à l'e-mail du créateur de l'espace. Pas de validation manuelle.
+     * Relance par l'administration. Pour une entreprise sans dossier, refait le contrôle automatique sur
+     * l'e-mail du créateur (après un retrait de badge). Dès qu'un dossier existe, il fait foi : un dossier
+     * approuvé rétablit son état, les autres états se décident dans le centre de vérification.
      */
     @Transactional
     public Organization recheckByAdmin(Organization org) {
@@ -791,10 +927,24 @@ public class OrganizationService {
         if (owner == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette entreprise n’a pas de créateur d’espace.");
         }
-        return runAutomaticCheck(org, owner);
+        return runAutomaticCheck(org, owner, true);
     }
 
-    private Organization runAutomaticCheck(Organization org, User user) {
+    private Organization runAutomaticCheck(Organization org, User user, boolean admin) {
+        VerificationCase dossier = recruiterCase(user, org);
+        if (dossier != null) {
+            if (VerificationService.APPROVED.equals(dossier.getStatus())) {
+                // Le dossier approuvé est la source : on rétablit son badge sans le rejouer par e-mail.
+                org.setVerified(true);
+                org.setVerificationStatus("ADMIN_APPROVED");
+                org.setVerificationMethod("ADMIN");
+                user.setCompanyVerified(true);
+                user.setVerificationStatus("ADMIN_APPROVED");
+                userRepository.save(user);
+                return organizationRepository.save(org);
+            }
+            throw new ResponseStatusException(HttpStatus.CONFLICT, dossierRecheckMessage(dossier, admin));
+        }
         String name = org.getName() != null && !org.getName().isBlank() ? org.getName() : user.getCompany();
         if (name == null || name.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -805,6 +955,42 @@ public class OrganizationService {
         companyVerificationService.applyToOrg(org, result);
         userRepository.save(user);
         return organizationRepository.save(org);
+    }
+
+    /** Dossier recruteur qui gouverne cette organisation, s'il existe (même règle de rattachement que la publication). */
+    private VerificationCase recruiterCase(User user, Organization org) {
+        if (user == null || user.getId() == null) return null;
+        return verificationCases.findByUserIdAndCaseType(user.getId(), VerificationService.RECRUITER)
+                .filter(c -> c.getOrganizationId() == null || (org != null && c.getOrganizationId().equals(org.getId())))
+                .orElse(null);
+    }
+
+    /** Pourquoi la relance ne peut pas remplacer la décision du dossier — message adapté au rôle. */
+    private static String dossierRecheckMessage(VerificationCase c, boolean admin) {
+        String state = switch (c.getStatus()) {
+            case VerificationService.PENDING -> "en cours d’examen";
+            case VerificationService.CHANGES_REQUESTED -> "en attente de corrections";
+            case VerificationService.REJECTED -> "refusé";
+            case VerificationService.SUSPENDED -> "suspendu";
+            default -> "à compléter";
+        };
+        if (admin) {
+            return "Cette entreprise a un dossier de vérification " + state
+                    + " : la décision se prend dans le centre de vérification, pas par le contrôle automatique.";
+        }
+        return switch (c.getStatus()) {
+            case VerificationService.PENDING ->
+                    "Votre dossier de vérification est en cours d’examen. Suivez son état depuis l’espace Vérification.";
+            case VerificationService.CHANGES_REQUESTED ->
+                    "Des corrections sont demandées sur votre dossier. Mettez-le à jour depuis l’espace Vérification, puis soumettez-le à nouveau.";
+            case VerificationService.REJECTED ->
+                    "Votre dossier de vérification a été refusé. Corrigez-le depuis l’espace Vérification, puis soumettez-le à nouveau."
+                            + (c.getDecisionNote() == null || c.getDecisionNote().isBlank() ? "" : " Motif : " + c.getDecisionNote());
+            case VerificationService.SUSPENDED ->
+                    "La vérification de votre entreprise est suspendue. Écrivez au support pour la faire réexaminer.";
+            default ->
+                    "Complétez et soumettez votre dossier de vérification depuis l’espace Vérification pour obtenir le badge.";
+        };
     }
 
     @Transactional(readOnly = true)

@@ -10,12 +10,14 @@ import ma.ensat.hirelink.repository.OrganizationRepository;
 import ma.ensat.hirelink.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -42,7 +44,8 @@ class OrganizationServiceTest {
         verification = mock(CompanyVerificationService.class);
         service = new OrganizationService(orgs, memberships, users, verification, mock(JobOfferRepository.class),
                 mock(BillingCatalogService.class), mock(NotificationService.class),
-                mock(ma.ensat.hirelink.repository.OrganizationInvitationRepository.class), mock(AuditService.class));
+                mock(ma.ensat.hirelink.repository.OrganizationInvitationRepository.class),
+                mock(ma.ensat.hirelink.repository.VerificationCaseRepository.class), mock(AuditService.class));
 
         owner = new User();
         owner.setId(7L);
@@ -88,6 +91,23 @@ class OrganizationServiceTest {
         service.updateMine(owner, "Atlas Digital", "002100000000099", null, null, null, null, null);
 
         verify(verification).verify("002100000000099", "Atlas Digital", 7L, "rh@atlas.ma");
+    }
+
+    @Test
+    void changerLIdentiteNeDonnePasLeBadgeSansDossier() {
+        when(verification.verify(anyString(), anyString(), any(), anyString())).thenReturn(
+                new CompanyVerificationService.Result(
+                        "002100000000099", "Atlas Digital", true, "DOMAIN_EMAIL", true, "AUTO_EMAIL",
+                        "Entreprise vérifiée grâce à votre adresse e-mail professionnelle.",
+                        true, null, null, null, null, null, null));
+
+        service.updateMine(owner, "Atlas Digital", "002100000000099", null, null, null, null, null);
+
+        ArgumentCaptor<CompanyVerificationService.Result> captor =
+                ArgumentCaptor.forClass(CompanyVerificationService.Result.class);
+        verify(verification).applyToOrg(any(Organization.class), captor.capture());
+        assertFalse(captor.getValue().verified());
+        assertEquals("PENDING", captor.getValue().status());
     }
 
     @Test

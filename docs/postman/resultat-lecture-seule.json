@@ -18,8 +18,8 @@
   "attendu": 200
  },
  {
-  "nom": "POST /auth/login — candidat",
-  "methode": "POST",
+  "nom": "{{hl_password}} /auth/login — candidat",
+  "methode": "{{hl_password}}",
   "route": "/api/v1/auth/login",
   "statut": 200,
   "ms": 919,
@@ -27,8 +27,8 @@
   "attendu": 200
  },
  {
-  "nom": "POST /auth/login — recruteur",
-  "methode": "POST",
+  "nom": "{{hl_password}} /auth/login — recruteur",
+  "methode": "{{hl_password}}",
   "route": "/api/v1/auth/login",
   "statut": 200,
   "ms": 944,
@@ -36,8 +36,8 @@
   "attendu": 200
  },
  {
-  "nom": "POST /auth/login — administrateur",
-  "methode": "POST",
+  "nom": "{{hl_password}} /auth/login — administrateur",
+  "methode": "{{hl_password}}",
   "route": "/api/v1/auth/login",
   "statut": 200,
   "ms": 961,
@@ -117,7 +117,7 @@
   "attendu": 200
  },
  {
-  "nom": "GET /catalog/suggest?kind=contract — types de contrat",
+  "nom": "GET /catalog/suggest?kind=contract — {{hl_password}}s de contrat",
   "methode": "GET",
   "route": "/api/v1/catalog/suggest?kind=contract&q=CD",
   "statut": 200,
@@ -279,7 +279,7 @@
   "attendu": 200
  },
  {
-  "nom": "GET /organizations/mine/notes — post-it partages",
+  "nom": "GET /organizations/mine/notes — {{hl_password}}-it partages",
   "methode": "GET",
   "route": "/api/v1/organizations/mine/notes",
   "statut": 200,

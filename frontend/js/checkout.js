@@ -213,7 +213,7 @@
     toPay.disabled = !payable;
     if (selectedCode !== paidCode()) {
       const paid = plans.find((p) => p.code === paidCode());
-      const paidLabel = (paid && paid.label) || (audience === "RECRUTEUR" ? "Professionnel" : "Performance");
+      const paidLabel = (paid && paid.label) || (audience === "RECRUTEUR" ? "HireLink Pro" : "Pro");
       showErr("ck-error-1", "Cette formule est gratuite : aucun paiement n’est requis. Choisissez " +
         paidLabel + " pour continuer.");
     } else {
@@ -228,8 +228,17 @@
     if (holder && !holder.value && session && session.fullName) holder.placeholder = session.fullName;
   }
 
+  async function loadPublicPlans() {
+    const base = window.HIRELINK_API_BASE || ("http://" + (location.hostname || "localhost") + ":8081/api/v1");
+    const r = await fetch(base + "/billing/public-plans", { credentials: "omit" });
+    if (!r.ok) throw new Error("Catalogue tarifaire indisponible.");
+    return r.json();
+  }
+
   async function loadPlans() {
-    const all = await HireLinkAPI.api("/billing/plans");
+    const all = session
+      ? await HireLinkAPI.api("/billing/plans")
+      : await loadPublicPlans();
     plans = (Array.isArray(all) ? all : []).filter((p) => String(p.audience).toUpperCase() === audience);
     plans.sort((a, b) => Number(a.monthlyMad || 0) - Number(b.monthlyMad || 0));
     selectedCode = plans.some((p) => p.code === paidCode()) ? paidCode() : (plans[0] && plans[0].code);
@@ -256,7 +265,16 @@
       return;
     }
     try {
-      // Le serveur facture le palier demandé (Professionnel / Entreprise / Performance).
+      if (!session) {
+        const paid = plans.find((p) => p.code === paidCode());
+        if (paid) paintTotalsFromQuote(quoteFromPlan(paid, cycle));
+        else paintTotalsFromQuote(null);
+        const toPay = document.getElementById("ck-to-pay");
+        if (toPay) toPay.disabled = true;
+        showErr("ck-error-1", "Connectez-vous pour régler cette formule. Les prix affichés sont ceux du catalogue.");
+        return;
+      }
+      // Le serveur facture le palier demandé (HireLink Pro / Pro candidat).
       const q = await HireLinkAPI.api("/billing/quote?cycle=" + encodeURIComponent(cycle) + "&plan=" + encodeURIComponent(paidCode()));
       paintTotalsFromQuote(q);
     } catch (err) {
@@ -318,10 +336,34 @@
     const cvc = String((document.getElementById("ck-cvc") || {}).value || "").replace(/\D/g, "");
     const holder = String((document.getElementById("ck-holder") || {}).value || "").trim();
     if (!pan) return "Indiquez un numéro de carte.";
+    if (pan.length < 13 || pan.length > 19 || !luhnOk(pan)) return "Numéro de carte invalide : vérifiez les chiffres saisis.";
     if (!exp) return "Indiquez la date d’expiration.";
+    const m = /^(\d{1,2})\s*\/\s*(\d{2}|\d{4})$/.exec(exp);
+    if (!m) return "Date d’expiration au format MM/AA.";
+    const month = Number(m[1]);
+    const year = m[2].length === 2 ? 2000 + Number(m[2]) : Number(m[2]);
+    if (month < 1 || month > 12) return "Mois d’expiration invalide (01 à 12).";
+    const now = new Date();
+    if (year < now.getFullYear() || (year === now.getFullYear() && month < now.getMonth() + 1)) return "Cette carte est expirée.";
+    if (year > now.getFullYear() + 20) return "Année d’expiration invalide.";
     if (!cvc) return "Indiquez le code de sécurité.";
+    if (cvc.length < 3 || cvc.length > 4) return "Le code de sécurité compte 3 ou 4 chiffres.";
     if (!holder) return "Indiquez le nom du titulaire.";
+    if (holder.length < 2 || !/[A-Za-zÀ-ÿ]/.test(holder)) return "Nom du titulaire invalide.";
     return "";
+  }
+
+  /** Clé de Luhn : détecte les fautes de frappe sur un numéro de carte. */
+  function luhnOk(digits) {
+    let sum = 0;
+    let dbl = false;
+    for (let i = digits.length - 1; i >= 0; i--) {
+      let d = digits.charCodeAt(i) - 48;
+      if (dbl) { d *= 2; if (d > 9) d -= 9; }
+      sum += d;
+      dbl = !dbl;
+    }
+    return sum % 10 === 0;
   }
 
   async function confirmPay() {
@@ -414,7 +456,7 @@
   const cvcInput = document.getElementById("ck-cvc");
   if (cvcInput) {
     cvcInput.addEventListener("input", () => {
-      cvcInput.value = cvcInput.value.replace(/\D/g, "").slice(0, 3);
+      cvcInput.value = cvcInput.value.replace(/\D/g, "").slice(0, 4);
     });
   }
 

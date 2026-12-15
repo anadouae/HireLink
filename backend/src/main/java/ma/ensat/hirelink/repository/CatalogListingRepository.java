@@ -97,6 +97,52 @@ public interface CatalogListingRepository extends JpaRepository<CatalogListing, 
             @Param("limit") int limit,
             @Param("offset") int offset);
 
+    /** L'index plein texte vient de la migration V041 ; sur un schéma reconstruit sans elle, la recherche s'en passe. */
+    @Query(value = "SELECT COUNT(*) FROM information_schema.statistics "
+            + "WHERE table_schema = DATABASE() AND table_name = 'catalog_listings' AND index_type = 'FULLTEXT'",
+            nativeQuery = true)
+    long countFullTextIndexes();
+
+    /**
+     * Préfiltre plein texte (index {@code ft_catalog_search}, V041) : identifiants des offres dont search_blob
+     * contient au moins un des termes (mode booléen, préfixes « terme* »), avec les mêmes filtres que
+     * {@link #findForYouCandidates}. Le classement fin (fautes, synonymes, pondération) reste fait en mémoire.
+     */
+    @Query(value = """
+            SELECT c.id FROM catalog_listings c
+            WHERE MATCH(c.search_blob) AGAINST (:ft IN BOOLEAN MODE)
+              AND (:country IS NULL OR c.country_code = :country)
+              AND (:city IS NULL OR c.city_fold = :city OR LOWER(c.city) = LOWER(:city))
+              AND (:contract IS NULL OR (:contract = 'NON-PRECISE' AND IFNULL(c.contract_label, '') = '') OR c.contract_label = :contract)
+              AND (:workMode IS NULL OR (:workMode = 'NON-PRECISE' AND IFNULL(c.work_mode, '') = '') OR c.work_mode = :workMode)
+              AND (:source IS NULL OR c.source_code = :source)
+              AND (:opportunityType IS NULL OR c.opportunity_type = :opportunityType)
+              AND (:origin IS NULL OR c.origin = :origin)
+              AND (:since IS NULL OR (c.published_trusted = 1 AND c.published_at IS NOT NULL AND c.published_at >= :since))
+              AND (:minSalary IS NULL OR IFNULL(c.salary_max, c.salary_min) >= :minSalary)
+              AND (:experience IS NULL OR (:experience = 'NON-PRECISE' AND IFNULL(c.experience_level, '') = '') OR UPPER(c.experience_level) = UPPER(:experience))
+              AND (:sector IS NULL OR (:sector = 'NON-PRECISE' AND IFNULL(c.sector, '') = '')
+                   OR (:sector <> 'NON-PRECISE' AND LOWER(IFNULL(c.sector, '')) LIKE CONCAT('%', LOWER(:sector), '%')))
+              AND (:company IS NULL OR LOWER(c.company_name) LIKE CONCAT('%', LOWER(:company), '%'))
+            ORDER BY c.sort_at DESC, c.id DESC
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<Number> findIdsByFullText(
+            @Param("ft") String ft,
+            @Param("country") String country,
+            @Param("city") String city,
+            @Param("contract") String contract,
+            @Param("workMode") String workMode,
+            @Param("source") String source,
+            @Param("opportunityType") String opportunityType,
+            @Param("origin") String origin,
+            @Param("since") java.time.Instant since,
+            @Param("minSalary") Integer minSalary,
+            @Param("experience") String experience,
+            @Param("sector") String sector,
+            @Param("company") String company,
+            @Param("limit") int limit);
+
     @Query(value = """
             SELECT c.id, c.origin, c.ref_id, c.skills_text FROM catalog_listings c
             WHERE (:q IS NULL OR LOWER(c.search_blob) LIKE CONCAT('%', LOWER(:q), '%'))

@@ -68,6 +68,7 @@ public class SecurityConfig {
                             "/api/v1/auth/config",
                             "/api/v1/auth/legal",
                             "/api/v1/auth/request-otp",
+                            "/api/v1/auth/register/verify",
                             "/api/v1/auth/verify-register-otp",
                             "/api/v1/auth/verify-login-otp",
                             "/api/v1/auth/login",
@@ -95,7 +96,10 @@ public class SecurityConfig {
                         auth.requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/api-docs/**", "/v3/api-docs/**").denyAll();
                     }
                     auth.requestMatchers("/error").permitAll()
-                            .requestMatchers(HttpMethod.GET, "/api/v1/offers/public").permitAll()
+                            .requestMatchers(HttpMethod.GET, "/api/v1/offers/public", "/api/v1/offers/public/page").permitAll()
+                            .requestMatchers(HttpMethod.GET, "/api/v1/billing/public-plans").permitAll()
+                            // Catalogue public des packs : l'aide affiche les prix réels sans session.
+                            .requestMatchers(HttpMethod.GET, "/api/v1/prep/packs").permitAll()
                             .requestMatchers(HttpMethod.GET, "/api/v1/external-offers", "/api/v1/external-offers/sources").permitAll()
                             .requestMatchers(HttpMethod.GET, "/api/v1/organizations/public").permitAll()
                             .requestMatchers(HttpMethod.GET, "/api/v1/organizations/public/company").permitAll()

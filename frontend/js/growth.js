@@ -7,43 +7,34 @@
   const DISMISS_MS = 7 * 24 * 60 * 60 * 1000;
   const NUDGE_SESSION = "hl_growth_nudge_shown";
 
+  /* Repli si le catalogue serveur est injoignable — valeurs de config.PlanSettings (30/11/2026). */
   const FALLBACK = {
     candidate: {
-      title: "Performance · 49 MAD / mois",
-      subtitle: "40 crédits IA par mois pour le CV et les entretiens",
+      title: "Pro · 49 MAD / mois",
+      subtitle: "Soyez alerté(e) le premier, voyez qui consulte vos candidatures",
       bullets: [
-        "40 crédits IA / mois (1 action = 1 crédit)",
-        "Réécriture de profil et préparation d’entretien",
-        "Sans plafond de candidatures",
+        "Alerte instantanée dès qu’une offre correspondant à votre profil est publiée",
+        "Score de compatibilité et offres qui vous correspondent",
+        "Badge « Pro » visible par les recruteurs sur vos candidatures",
+        "Qui a vu mes candidatures : les recruteurs qui ont ouvert votre dossier, et quand",
+        "500 crédits IA par mois",
       ],
-      cta: "Voir Performance",
-      priceNote: "Gratuit reste à 5 crédits IA / 30 jours · résiliable à tout moment",
+      cta: "Découvrir Pro",
+      priceNote: "Sans engagement · résiliable à tout moment",
       planCode: "PERFORMANCE",
     },
     recruiter: {
-      title: "Professionnel · 299 MAD / mois",
-      subtitle: "20 offres actives, 5 sièges, 100 crédits IA",
+      title: "HireLink Pro · 299 MAD / mois",
+      subtitle: "Score de compatibilité, offres mises en avant et offres illimitées",
       bullets: [
-        "20 offres actives (3 en Essentiel)",
-        "5 sièges d’équipe (1 en Essentiel)",
-        "100 crédits IA / mois",
+        "Offres publiées illimitées",
+        "Score de compatibilité sur chaque candidature, filtre ≥ 80 % par défaut",
+        "2000 vues sponsorisées par mois pour mettre vos offres en avant",
+        "5 crédits IA par semaine + 400 crédits bonus par mois",
       ],
-      cta: "Voir Professionnel",
-      priceNote: "Entreprise (699 MAD / mois) : offres illimitées, 25 sièges, 200 crédits IA",
+      cta: "Découvrir HireLink Pro",
+      priceNote: "Sans engagement · résiliable à tout moment",
       planCode: "PROFESSIONNEL",
-    },
-    recruiterEnterprise: {
-      title: "Entreprise · 699 MAD / mois",
-      subtitle: "Capacité élargie pour les équipes structurées",
-      bullets: [
-        "Offres actives illimitées",
-        "25 sièges",
-        "200 crédits IA / mois",
-        "Une facture à chaque paiement",
-      ],
-      cta: "Voir Entreprise",
-      priceNote: "Les membres déjà présents au-delà d’un plafond inférieur sont conservés",
-      planCode: "ENTREPRISE",
     },
   };
 
@@ -114,11 +105,10 @@
   }
 
   function confFromCatalog(role, planCode) {
-    const key = role === "recruiter"
-      ? (planCode === "ENTREPRISE" ? "recruiterEnterprise" : "recruiter")
-      : "candidate";
+    const key = role === "recruiter" ? "recruiter" : "candidate";
     const base = Object.assign({}, FALLBACK[key] || FALLBACK.candidate);
-    const code = planCode || base.planCode;
+    // L'ancienne formule Entreprise est désormais HireLink Pro.
+    const code = (planCode === "ENTREPRISE" ? "PROFESSIONNEL" : planCode) || base.planCode;
     const row = (catalog || []).find(function (p) {
       return String(p.code).toUpperCase() === String(code).toUpperCase();
     });
@@ -127,11 +117,8 @@
     if (!(mad > 0)) return null; // ne pas proposer une formule gratuite / expirée
     base.planCode = row.code;
     base.title = (row.label || row.code) + " · " + mad + " MAD / mois";
-    if (row.credits != null) {
-      base.subtitle = row.credits + " crédits IA / mois";
-    }
     if (row.features) {
-      const feats = String(row.features).split(/\n+/).filter(Boolean).slice(0, 4);
+      const feats = String(row.features).split(/\n+/).filter(Boolean).slice(0, 6);
       if (feats.length) base.bullets = feats;
     }
     base.cta = "Voir " + (row.label || row.code);
@@ -167,7 +154,7 @@
         return;
       }
       if (global.HireLinkAPI && HireLinkAPI.isPremium() && role === "candidate" && conf.planCode === "PERFORMANCE") {
-        if (global.HireLink) HireLink.toast("Formule", "Performance est déjà active.", "ok");
+        if (global.HireLink) HireLink.toast("Formule", "Votre abonnement Pro est déjà actif.", "ok");
         return;
       }
       ensureCss();
@@ -288,7 +275,7 @@
         role: ctx.role === "CANDIDAT" || ctx.role === "candidate" ? "candidate" : "recruiter",
         planCode: ctx.role === "CANDIDAT" || ctx.role === "candidate" ? "PERFORMANCE" : "PROFESSIONNEL",
         title: "Crédits IA épuisés ce mois",
-        body: "La formule suivante relève le plafond sans attendre le 1er du mois. Les candidatures et entretiens restent disponibles.",
+        body: "La formule Pro vous donne bien plus de crédits IA, sans attendre le rechargement. Les candidatures et entretiens restent disponibles.",
         cta: "Voir les formules",
       });
     }
@@ -298,20 +285,20 @@
         return showNudge({
           reason: "offers_near_limit",
           role: "recruiter",
-          planCode: ctx.tier === "PROFESSIONNEL" || ctx.tier === "PREMIUM" ? "ENTREPRISE" : "PROFESSIONNEL",
-          title: left === 0 ? "Plafond d’offres atteint" : "Plus qu’une offre active disponible",
-          body: "Passer à la formule supérieure augmente le nombre d’offres actives. Aucune urgence : publiez quand vous êtes prêt.",
+          planCode: "PROFESSIONNEL",
+          title: left === 0 ? "Quota d’offres du mois atteint" : "Plus qu’une offre à publier ce mois-ci",
+          body: "Avec HireLink Pro, vos offres publiées sont illimitées. Aucune urgence : votre quota gratuit repart le 1er du mois.",
           cta: "Voir les formules",
         });
       }
     }
-    if (ctx.seatsUsed != null && ctx.seatsMax != null && ctx.seatsMax > 0) {
+    if (ctx.seatsUsed != null && ctx.seatsMax != null && ctx.seatsMax > 0 && ctx.tier !== "PROFESSIONNEL" && ctx.tier !== "ENTREPRISE" && ctx.tier !== "PREMIUM") {
       const left = ctx.seatsMax - ctx.seatsUsed;
       if (left <= 1 && left >= 0) {
         return showNudge({
           reason: "seats_near_limit",
           role: "recruiter",
-          planCode: ctx.tier === "PROFESSIONNEL" || ctx.tier === "PREMIUM" ? "ENTREPRISE" : "PROFESSIONNEL",
+          planCode: "PROFESSIONNEL",
           title: left === 0 ? "Plus de place d’équipe" : "Dernière place d’équipe disponible",
           body: "Inviter davantage de recruteurs nécessite une capacité d’équipe plus large.",
           cta: "Voir les formules",

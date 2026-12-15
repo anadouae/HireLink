@@ -1,3 +1,5 @@
+> **État au 30/11/2026, certaines parties peuvent être dépassées.** Ce document est un instantané. Les formules, rôles et parcours en vigueur sont décrits dans `docs/FORMULES_GRATUIT_PRO_2026-11-30.md`, `docs/ACTEURS_FONCTIONNALITES_REGLES.md` et le README.
+
 # Checkout 3 étapes — rapport d’implémentation
 
 **Date :** 2026-11-12  
@@ -82,7 +84,7 @@ Les activations d’abonnement de test ont porté uniquement sur `hirelink_prof_rec
 
 ## Écarts volontaires vs maquette
 
-1. Textes d’avantages = catalogue HireLink (sièges / IA), pas les libellés marketing de l’image.  
+1. Textes d’avantages = catalogue HireLink (sièges / IAvoir le fichier d'identifiants local (non versionné, non servi par l'application) les libellés marketing de l’image.  
 2. Deuxième carte recruteur = **Accès** (pas « Performance », réservé candidat).  
 3. Libellé bouton = « Confirmer le paiement **simulé** » (clarté pédagogique).  
 4. Sélecteur « Scénario de test » (succès / refus) conservé pour la démo ENSA.

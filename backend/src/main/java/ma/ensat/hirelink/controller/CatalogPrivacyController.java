@@ -12,9 +12,12 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.*;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/v1")
+@Tag(name = "Catalogue — confidentialité", description = "Paramètres de confidentialité du catalogue.")
 public class CatalogPrivacyController {
 
     private final TimelineService timelineService;
@@ -39,6 +42,7 @@ public class CatalogPrivacyController {
 
     // GET /refusal-reasons → RefusalReasonController (évite mapping ambigu)
 
+    @Operation(summary = "Timeline")
     @GetMapping("/applications/{id}/timeline")
     @Transactional(readOnly = true)
     public List<Map<String, Object>> timeline(
@@ -69,6 +73,7 @@ public class CatalogPrivacyController {
         return out;
     }
 
+    @Operation(summary = "Export")
     @GetMapping("/me/export")
     public Map<String, Object> export(@AuthenticationPrincipal User user) {
         audit.ok("DATA_EXPORT", user, "USER", user.getId(), "export RGPD");

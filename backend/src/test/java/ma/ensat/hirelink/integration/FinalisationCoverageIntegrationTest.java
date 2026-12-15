@@ -10,6 +10,7 @@ import ma.ensat.hirelink.repository.AuditLogRepository;
 import ma.ensat.hirelink.repository.BillingInvoiceRepository;
 import ma.ensat.hirelink.repository.OrganizationRepository;
 import ma.ensat.hirelink.repository.UserRepository;
+import ma.ensat.hirelink.repository.VerificationCaseRepository;
 import ma.ensat.hirelink.security.ClientInfo;
 import ma.ensat.hirelink.security.JwtService;
 import ma.ensat.hirelink.service.OrganizationService;
@@ -66,6 +67,7 @@ class FinalisationCoverageIntegrationTest {
     @Autowired PasswordEncoder encoder;
     @Autowired AuditLogRepository auditLogs;
     @Autowired BillingInvoiceRepository invoices;
+    @Autowired VerificationCaseRepository verificationCases;
 
     @Test
     void profilPhotoEtMotDePasseSontPersistants() throws Exception {
@@ -224,6 +226,7 @@ class FinalisationCoverageIntegrationTest {
     void refusAvecMotifEtEmailJournalise() {
         User owner = compte(Role.RECRUTEUR, "Nadia Refus");
         Organization org = organizations.createOwned(owner, "Atlas Refus " + owner.getId(), "001122334455667");
+        ma.ensat.hirelink.support.VerificationFixtures.approveRecruiter(verificationCases, owner.getId(), org.getId());
         org.setVerified(true);
         org.setVerificationStatus("ADMIN_APPROVED");
         organisations.saveAndFlush(org);
@@ -269,6 +272,7 @@ class FinalisationCoverageIntegrationTest {
     void chaqueMotifCatalogueEstEnregistreNotifieEtHistorise() {
         User owner = compte(Role.RECRUTEUR, "Nadia Catalogue");
         Organization org = organizations.createOwned(owner, "Atlas Catalogue " + owner.getId(), "001122334455668");
+        ma.ensat.hirelink.support.VerificationFixtures.approveRecruiter(verificationCases, owner.getId(), org.getId());
         org.setVerified(true);
         org.setVerificationStatus("ADMIN_APPROVED");
         organisations.saveAndFlush(org);

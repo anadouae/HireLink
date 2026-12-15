@@ -3,7 +3,7 @@ package ma.ensat.hirelink.model;
 import jakarta.persistence.*;
 import java.time.Instant;
 
-/** Transaction de paiement simulée. Aucun numéro de carte ni cryptogramme n'est stocké. */
+/** Transaction de paiement. Aucun numéro de carte ni cryptogramme n'est stocké, seulement les 4 derniers chiffres et la marque. */
 @Entity
 @Table(name = "payment_transactions", uniqueConstraints = {
         @UniqueConstraint(name = "uk_payment_idempotency", columnNames = "idempotency_key"),
@@ -55,6 +55,12 @@ public class PaymentTransaction {
     @Column(name = "completed_at")
     private Instant completedAt;
 
+    @Column(name = "card_last4", length = 4)
+    private String cardLast4;
+
+    @Column(name = "card_brand", length = 32)
+    private String cardBrand;
+
     public Long getId() { return id; }
     public BillingInvoice getInvoice() { return invoice; }
     public void setInvoice(BillingInvoice invoice) { this.invoice = invoice; }
@@ -80,4 +86,8 @@ public class PaymentTransaction {
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
     public Instant getCompletedAt() { return completedAt; }
     public void setCompletedAt(Instant completedAt) { this.completedAt = completedAt; }
+    public String getCardLast4() { return cardLast4; }
+    public void setCardLast4(String cardLast4) { this.cardLast4 = cardLast4; }
+    public String getCardBrand() { return cardBrand; }
+    public void setCardBrand(String cardBrand) { this.cardBrand = cardBrand; }
 }

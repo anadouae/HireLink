@@ -67,19 +67,18 @@
 
   function dateFr(iso) {
     if (!iso) return "";
-    const d = new Date(String(iso).slice(0, 10) + "T12:00:00");
-    return isNaN(d) ? "" : d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+    return window.HireLinkDates.date(String(iso).slice(0, 10), "");
   }
 
   function isInternship(o) {
-    return /^(stage|pfe|pfa|stage d'été)$/i.test(String(o.contractType || "").trim());
+    return /^(stage|pfe|pfa|stage d['’]été)$/i.test(String(o.contractType || "").trim());
   }
 
   /** Rémunération prête à afficher : « 8 000 – 10 000 MAD / mois brut », « Gratification · 3 000 MAD / mois »… */
   function compensation(o) {
     const type = o.compensationType;
     if (!type) return "";
-    const kind = String(o.contractType || "Poste");
+    const kind = contractLabel(o.contractType) || "Poste";
     if (type === "NEGOTIABLE") return "Rémunération négociable";
     if (type === "UNSPECIFIED") return "Rémunération non précisée";
     if (type === "UNPAID") return kind + " non rémunéré";
@@ -259,6 +258,8 @@
     if (o.companyVerified) {
       company.insertAdjacentHTML("beforeend", '<svg class="oc-verified" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" ' +
         'stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Entreprise vérifiée"><title>Entreprise vérifiée</title>' + ICONS.shield + "</svg>");
+    } else if (o.companyVerified === false) {
+      company.insertAdjacentHTML("beforeend", '<span class="oc-unverified" title="L’entreprise n’a pas encore fait valider son dossier de vérification.">Entreprise non vérifiée</span>');
     }
     titles.append(company, el("h3", "offer-card__title", o.title));
     const logoBox = logo(o, opts);
@@ -282,7 +283,7 @@
     }
 
     const chips = el("ul", "offer-card__chips");
-    const type = o.durationMonths && o.contractType !== "CDI" ? o.contractType + " · " + o.durationMonths + " mois" : o.contractType;
+    const type = o.durationMonths && o.contractType !== "CDI" ? contractLabel(o.contractType) + " · " + o.durationMonths + " mois" : contractLabel(o.contractType);
     if (type) chips.appendChild(chip("briefcase", type, "oc-chip--type"));
     if (o.opportunityType === "PUBLIC_COMPETITION") {
       chips.appendChild(chip("flag", "Concours public", "oc-chip--type"));
@@ -311,6 +312,8 @@
     const pace = paceOf(o);
     if (pace.badge) chips.appendChild(chip("bolt", pace.badge, "oc-chip--pace", pace.title));
     if (opts.statusChip) chips.appendChild(chip("shield", opts.statusChip, "oc-chip--status"));
+    // Offre mise en avant (HireLink Pro) : toujours signalée comme telle au candidat.
+    if (o.sponsored) chips.appendChild(chip("bolt", o.sponsoredLabel || "Mis en avant", "oc-chip--sponsored", "Offre mise en avant par l’entreprise"));
 
     const reveal = el("div", "offer-card__reveal");
     reveal.appendChild(el("p", "offer-card__excerpt", excerpt(o.description, 170)));
@@ -458,5 +461,41 @@
     return Object.assign(body, overrides || {});
   }
 
-  global.HireLinkOffer = { toRequest: toRequest, card: card, companyCard: companyCard, mediaUrl: mediaUrl, facts: facts, compensation: compensation, icon: icon, placeOf: placeOf, placeWithCountry: placeWithCountry, paceOf: paceOf, workModeOf: workModeOf, dateFr: dateFr, externalLinkPolicy: externalLinkPolicy, LABELS: LABELS };
+
+  function contractLabel(type) {
+    if (!type) return "";
+    if (String(type) === "Stage d'été" || String(type) === "Stage d’été") return "Stage d’été";
+    return String(type);
+  }
+
+  function salaryUnit(o) {
+    const cur = (o && o.currency) || "MAD";
+    const per = o && o.salaryPeriod && LABELS.period[o.salaryPeriod] ? LABELS.period[o.salaryPeriod] : "mois";
+    const basis = o && o.salaryBasis && LABELS.basis[o.salaryBasis] ? LABELS.basis[o.salaryBasis] : "net";
+    return cur + " " + basis + " / " + per;
+  }
+
+  const EXPERIENCE_FROM_PROFILE = {
+    NONE: "NONE", JUNIOR: "JUNIOR", INTERMEDIATE: "INTERMEDIATE", SENIOR: "SENIOR", EXPERT: "EXPERT",
+    Stagiaire: "NONE", Junior: "JUNIOR", "Confirmé": "INTERMEDIATE", Senior: "SENIOR", Lead: "EXPERT", Manager: "EXPERT",
+    "Aucune expérience requise": "NONE",
+    "Débutant (moins de 2 ans)": "JUNIOR",
+    "Confirmé (2 à 5 ans)": "INTERMEDIATE",
+    "Senior (5 à 10 ans)": "SENIOR",
+    "Expert (plus de 10 ans)": "EXPERT",
+  };
+  function mapExperienceLevel(raw) {
+    const v = String(raw || "").trim();
+    if (!v) return "";
+    if (EXPERIENCE_FROM_PROFILE[v]) return EXPERIENCE_FROM_PROFILE[v];
+    const up = v.toUpperCase();
+    if (LABELS.experience[up]) return up;
+    return "";
+  }
+  function experienceLabel(raw) {
+    const code = mapExperienceLevel(raw);
+    return (code && LABELS.experience[code]) || String(raw || "");
+  }
+
+  global.HireLinkOffer = { toRequest: toRequest, card: card, companyCard: companyCard, mediaUrl: mediaUrl, facts: facts, compensation: compensation, icon: icon, placeOf: placeOf, placeWithCountry: placeWithCountry, paceOf: paceOf, workModeOf: workModeOf, dateFr: dateFr, externalLinkPolicy: externalLinkPolicy, LABELS: LABELS, contractLabel: contractLabel, salaryUnit: salaryUnit, mapExperienceLevel: mapExperienceLevel, experienceLabel: experienceLabel };
 })(window);

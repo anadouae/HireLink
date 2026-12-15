@@ -15,7 +15,36 @@ public class LocalLlmProvider implements LlmProvider {
         String in = (systemPrompt == null ? "" : systemPrompt) + "\n" + (userPrompt == null ? "" : userPrompt);
         String lower = in.toLowerCase();
         StringBuilder out = new StringBuilder();
-        if (lower.contains("redacteur rh") || lower.contains("mode=generate") || lower.contains("mode=correct")
+        if (lower.contains("mode=title")) {
+            // Intitulé : le titre fourni sert de base, à défaut la première ligne de la description.
+            String given = extractAfter(in, "Titre=");
+            if (given.isBlank()) given = firstLine(extractBlock(in, "Description actuelle="));
+            if (given.isBlank()) given = "Poste";
+            out.append("{\"title\":").append(jsonStr(atMostWords(given, 8))).append('}');
+        } else if (lower.contains("proposerpour=headline")) {
+            String role = firstItem(extractUntil(in, "métiers visés=", " ;", " ."));
+            if (role.isBlank()) role = firstItem(extractUntil(in, "compétences=", " ;", " ."));
+            out.append(role.isBlank() ? "Profil à compléter" : atMostWords(role, 8));
+        } else if (lower.contains("proposerpour=presentation")) {
+            String roles = extractUntil(in, "métiers visés=", " ;", " .");
+            String skills = extractUntil(in, "compétences=", " ;", " .");
+            String level = extractUntil(in, "niveau=", " .", ".\n");
+            if (roles.isBlank() && skills.isBlank()) {
+                out.append("Ajoutez vos compétences et vos métiers visés : la présentation se construit "
+                        + "uniquement à partir de ces informations.");
+            } else {
+                if (!roles.isBlank()) out.append("Je vise ").append(roles).append(". ");
+                if (!skills.isBlank()) out.append("Mes compétences indiquées : ").append(skills).append(". ");
+                if (!level.isBlank()) out.append("Niveau d'expérience : ").append(level).append('.');
+            }
+        } else if (lower.contains("proposerpour=experience")) {
+            out.append(plainMissions(extractBetween(in, "ce texte) :\n", "\n\nPropose")));
+        } else if (lower.contains("proposerpour=proof")) {
+            String kind = extractUntil(in, "Type de justificatif=");
+            String detail = extractUntil(in, "Précision du document=");
+            String text = detail.isBlank() ? kind : (kind.isBlank() ? detail : kind + " — " + detail);
+            out.append(text.isBlank() ? "Justificatif à préciser" : text);
+        } else if (lower.contains("redacteur rh") || lower.contains("mode=generate") || lower.contains("mode=correct")
                 || lower.contains("mode=reformulate") || lower.contains("mode=structure")
                 || lower.contains("description actuelle")) {
             String title = extractAfter(in, "Titre=");
@@ -68,6 +97,65 @@ public class LocalLlmProvider implements LlmProvider {
         return in.substring(start, end).trim();
     }
 
+    /** Valeur située sur une ligne, bornée par le premier terminateur rencontré. */
+    private static String extractUntil(String in, String marker, String... stops) {
+        int i = in.indexOf(marker);
+        if (i < 0) return "";
+        int start = i + marker.length();
+        int end = in.indexOf('\n', start);
+        if (end < 0) end = in.length();
+        for (String stop : stops) {
+            int s = in.indexOf(stop, start);
+            if (s >= 0 && s < end) end = s;
+        }
+        return in.substring(start, end).trim();
+    }
+
+    private static String extractBetween(String in, String from, String to) {
+        int i = in.indexOf(from);
+        if (i < 0) return "";
+        int start = i + from.length();
+        int end = in.indexOf(to, start);
+        return (end < 0 ? in.substring(start) : in.substring(start, end)).trim();
+    }
+
+    private static String firstLine(String block) {
+        for (String line : block.split("\\R")) {
+            String value = line.replace("#", "").replace("*", "").trim();
+            if (!value.isBlank()) return value;
+        }
+        return "";
+    }
+
+    private static String firstItem(String list) {
+        for (String item : list.split("[,;/]")) {
+            String value = item.trim();
+            if (!value.isBlank()) return value;
+        }
+        return "";
+    }
+
+    private static String atMostWords(String text, int max) {
+        String[] words = text.trim().split("\\s+");
+        if (words.length <= max) return text.trim();
+        return String.join(" ", List.of(words).subList(0, max));
+    }
+
+    /**
+     * Missions reformulées sans rien ajouter : puces retirées, lignes vides supprimées.
+     * Le texte du candidat reste la seule source, ses sauts de ligne sont conservés.
+     */
+    private static String plainMissions(String draft) {
+        StringBuilder sb = new StringBuilder();
+        for (String line : draft.split("\\R")) {
+            String value = line.replace("•", "-").replace("*", "").replaceAll("^\\s*-\\s*", "").trim();
+            if (value.isEmpty()) continue;
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(value);
+        }
+        return sb.toString();
+    }
+
     private static String extractBlock(String in, String marker) {
         int i = in.indexOf(marker);
         if (i < 0) return "";
@@ -75,7 +163,8 @@ public class LocalLlmProvider implements LlmProvider {
         int end = in.indexOf("\nMode=", start);
         if (end < 0) end = in.length();
         String block = in.substring(start, end).trim();
-        for (String stop : List.of("\nGenere ", "\nCorrige ", "\nStructure ", "\nReformule ")) {
+        for (String stop : List.of("\nGenere ", "\nCorrige ", "\nStructure ", "\nReformule ",
+                "\nPropose UN seul ")) {
             int s = block.indexOf(stop);
             if (s >= 0) block = block.substring(0, s).trim();
         }

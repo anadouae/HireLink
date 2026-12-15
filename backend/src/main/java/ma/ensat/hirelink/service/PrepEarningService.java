@@ -52,11 +52,24 @@ public class PrepEarningService {
     /** Crée le gain d'une réservation payée et terminée (idempotent : une seule ligne par réservation). */
     @Transactional
     public void recordFor(PrepReservation r) {
+        recordForGross(r, defaultGross(r));
+    }
+
+    /** Montant brut de référence du pack : montant payé par le candidat. */
+    public static BigDecimal defaultGross(PrepReservation r) {
+        return BigDecimal.valueOf(r.getAmountTtc()).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * Crée le gain d'une réservation à la fin du pack, sur le montant réellement conservé après remboursements.
+     * Idempotent : une seule ligne par réservation.
+     */
+    @Transactional
+    public void recordForGross(PrepReservation r, BigDecimal grossAmount) {
         if (r.getTrainer() == null || !"PAID".equals(r.getPaymentStatus())) return;
         if (earnings.findByReservationId(r.getId()).isPresent()) return;
-        // Pack inclus dans un abonnement : le candidat ne paie rien, l'expert est payé par la plateforme sur le prix du pack.
-        int base = r.getPlanCreditId() != null && r.getPack() != null ? r.getPack().getPriceTtcMad() : r.getAmountTtc();
-        BigDecimal gross = BigDecimal.valueOf(base).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal gross = (grossAmount == null ? BigDecimal.ZERO : grossAmount).setScale(2, RoundingMode.HALF_UP);
+        if (gross.compareTo(BigDecimal.ZERO) < 0) gross = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         int pct = r.getPack() == null ? EXPERT_SHARE_PCT : r.getPack().getExpertSharePct();
         BigDecimal expert = expertShare(gross, pct);
         PrepEarning e = new PrepEarning();
@@ -68,6 +81,26 @@ public class PrepEarningService {
         e.setExpertSharePct(pct);
         e.setCurrency(r.getCurrency());
         earnings.save(e);
+    }
+
+    /** Recalcule le gain déjà créé (remboursement exceptionnel après clôture du pack). */
+    @Transactional
+    public void recalculateIfExists(PrepReservation r, BigDecimal grossAmount) {
+        Optional<PrepEarning> found = earnings.findByReservationId(r.getId());
+        if (found.isEmpty()) return;
+        PrepEarning e = found.get();
+        BigDecimal gross = (grossAmount == null ? BigDecimal.ZERO : grossAmount).setScale(2, RoundingMode.HALF_UP);
+        if (gross.compareTo(BigDecimal.ZERO) < 0) gross = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        int pct = e.getExpertSharePct();
+        BigDecimal expert = expertShare(gross, pct);
+        e.setGrossAmount(gross);
+        e.setExpertAmount(expert);
+        e.setPlatformAmount(gross.subtract(expert));
+        earnings.save(e);
+    }
+
+    public Optional<PrepEarning> findByReservation(Long reservationId) {
+        return earnings.findByReservationId(reservationId);
     }
 
     @Transactional(readOnly = true)
@@ -88,11 +121,14 @@ public class PrepEarningService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listAdmin() {
-        Map<Long, String> names = new HashMap<>();
-        trainers.findAll().forEach(t -> names.put(t.getId(), t.getFullName()));
+        Map<Long, Trainer> byId = new HashMap<>();
+        trainers.findAll().forEach(t -> byId.put(t.getId(), t));
         return earnings.findAllByOrderByCreatedAtDesc().stream().map(e -> {
             Map<String, Object> m = map(e);
-            m.put("trainerName", names.get(e.getTrainerId()));
+            Trainer t = byId.get(e.getTrainerId());
+            m.put("trainerName", t == null ? null : t.getFullName());
+            m.put("trainerVerified", t != null && t.isVerified());
+            m.put("trainerVerificationStatus", t == null ? "" : t.getVerificationStatus());
             return m;
         }).toList();
     }
@@ -110,7 +146,7 @@ public class PrepEarningService {
         earnings.save(e);
         audit.ok("PREP_EARNING_PAID", admin, "PREP_EARNING", e.getId(), e.getExpertAmount() + " " + e.getCurrency());
         trainers.findById(e.getTrainerId()).map(Trainer::getUser).ifPresent(u ->
-                notifications.push("prep", u.getId(), "Paiement versé",
+                notifications.push("prep", u.getId(), "Paiement du pack envoyé",
                         "Votre gain de " + e.getExpertAmount().stripTrailingZeros().toPlainString() + " "
                                 + e.getCurrency() + " a été versé.", "INFO"));
         return map(e);
@@ -136,6 +172,7 @@ public class PrepEarningService {
             m.put("packLabel", r.getPack().getLabel());
             m.put("candidateName", r.getCandidate().getFullName());
             m.put("sessionAt", r.getScheduledAt());
+            m.put("finalizedAt", r.getFinalizedAt());
         });
         return m;
     }

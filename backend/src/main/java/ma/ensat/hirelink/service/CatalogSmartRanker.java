@@ -59,14 +59,18 @@ public class CatalogSmartRanker {
     }
 
     private double scoreAgainst(TextMatcher.FoldedText variant, PreparedListing row) {
-        double title = matcher.scorePrepared(variant, row.title) * 1.0;
-        double company = matcher.scorePrepared(variant, row.company) * 0.55;
-        double skills = matcher.scorePrepared(variant, row.skills) * 0.75;
-        double place = matcher.scorePrepared(variant, row.place) * 0.45;
-        double contract = matcher.scorePrepared(variant, row.contract) * 0.35;
-        double desc = matcher.scorePrepared(variant, row.description) * 0.25;
-        double blob = matcher.scorePrepared(variant, row.searchBlob) * 0.4;
-        return clamp(Math.max(title, Math.max(company, Math.max(skills, Math.max(place, Math.max(contract, Math.max(desc, blob)))))));
+        // Même résultat que le maximum des 7 champs pondérés : un score de champ vaut au plus 1, donc un champ
+        // dont le poids ne dépasse pas le meilleur score déjà obtenu ne peut pas l'améliorer. Les champs sont
+        // évalués par poids décroissant ; la description et search_blob (les plus longs) ne sont lus que si
+        // les champs courts n'ont rien donné de suffisant.
+        double best = matcher.scorePrepared(variant, row.title) * 1.0;
+        if (best < 0.75) best = Math.max(best, matcher.scorePrepared(variant, row.skills) * 0.75);
+        if (best < 0.55) best = Math.max(best, matcher.scorePrepared(variant, row.company) * 0.55);
+        if (best < 0.45) best = Math.max(best, matcher.scorePrepared(variant, row.place) * 0.45);
+        if (best < 0.4) best = Math.max(best, matcher.scorePrepared(variant, row.searchBlob) * 0.4);
+        if (best < 0.35) best = Math.max(best, matcher.scorePrepared(variant, row.contract) * 0.35);
+        if (best < 0.25) best = Math.max(best, matcher.scorePrepared(variant, row.description) * 0.25);
+        return clamp(best);
     }
 
     private double scorePrepared(PreparedQuery query, PreparedListing row) {
@@ -152,22 +156,30 @@ public class CatalogSmartRanker {
     /**
      * Déduplication titre+entreprise+lien : conserve le meilleur score
      * (origine indifférente — pas de priorité systématique INTERNAL).
+     * Les clés de comparaison (titre et entreprise repliés, lien normalisé) sont calculées une fois par annonce
+     * au lieu d'une fois par paire : même résultat, mais plus de repli de texte dans la double boucle.
      */
     public List<ScoredListing> dedupe(List<ScoredListing> ranked) {
         List<ScoredListing> out = new ArrayList<>();
+        List<DedupeKeys> outKeys = new ArrayList<>();
         for (ScoredListing cand : ranked) {
+            DedupeKeys ck = DedupeKeys.of(cand.listing());
             boolean dup = false;
             for (int i = 0; i < out.size(); i++) {
                 ScoredListing keep = out.get(i);
-                if (sameListing(keep.listing(), cand.listing())) {
+                if (sameListing(outKeys.get(i), ck)) {
                     dup = true;
                     if (cand.relevance() > keep.relevance()) {
                         out.set(i, cand);
+                        outKeys.set(i, ck);
                     }
                     break;
                 }
             }
-            if (!dup) out.add(cand);
+            if (!dup) {
+                out.add(cand);
+                outKeys.add(ck);
+            }
         }
         out.sort(Comparator
                 .comparingDouble(ScoredListing::relevance).reversed()
@@ -176,26 +188,35 @@ public class CatalogSmartRanker {
         return out;
     }
 
-    private boolean sameListing(CatalogListing a, CatalogListing b) {
-        if (a == null || b == null) return false;
-        String ka = a.getDedupeKey();
-        String kb = b.getDedupeKey();
+    /** Clés de dédoublonnage d'une annonce, repliées une seule fois. */
+    private record DedupeKeys(boolean present, String dedupeKey, String url, String title, String company) {
+        static DedupeKeys of(CatalogListing row) {
+            if (row == null) return new DedupeKeys(false, null, "", "", "");
+            return new DedupeKeys(true, row.getDedupeKey(), normalizeUrl(firstUrl(row)),
+                    TextMatcher.compact(row.getTitle()), TextMatcher.compact(row.getCompanyName()));
+        }
+    }
+
+    private boolean sameListing(DedupeKeys a, DedupeKeys b) {
+        if (!a.present() || !b.present()) return false;
+        String ka = a.dedupeKey();
+        String kb = b.dedupeKey();
         if (ka != null && !ka.isBlank() && ka.equals(kb)) return true;
 
-        String urlA = normalizeUrl(firstUrl(a));
-        String urlB = normalizeUrl(firstUrl(b));
+        String urlA = a.url();
+        String urlB = b.url();
         if (urlA.length() > 12 && urlA.equals(urlB)) return true;
 
-        if (lexicon.nearDuplicate(a.getTitle(), a.getCompanyName(), b.getTitle(), b.getCompanyName())) {
+        if (lexicon.nearDuplicateCompact(a.title(), a.company(), b.title(), b.company())) {
             // Même titre+entreprise : doublon même si URLs diffèrent (agrégateurs).
             return true;
         }
         // Clé composite title|company|link quand le lien est connu des deux côtés.
         if (urlA.length() > 8 && urlB.length() > 8) {
-            String ta = TextMatcher.compact(a.getTitle());
-            String tb = TextMatcher.compact(b.getTitle());
-            String ca = TextMatcher.compact(a.getCompanyName());
-            String cb = TextMatcher.compact(b.getCompanyName());
+            String ta = a.title();
+            String tb = b.title();
+            String ca = a.company();
+            String cb = b.company();
             if (!ta.isEmpty() && ta.equals(tb) && !ca.isEmpty() && ca.equals(cb)) return true;
         }
         return false;

@@ -22,6 +22,7 @@ public record AuthResponse(
         boolean mustSetPassword,
         boolean emailVerified,
         boolean profileComplete,
+        boolean demo,
         String planTier,
         boolean mfaEnabled,
         boolean mfaRequired,
@@ -32,18 +33,18 @@ public record AuthResponse(
 ) {
     public static AuthResponse of(String token, long expiresIn, ma.ensat.hirelink.model.User u, List<String> backupCodes) {
         return new AuthResponse(token, "Bearer", expiresIn, u.getId(), u.getEmail(), u.getFullName(), u.getRole(),
-                u.isMustSetPassword(), u.isEmailVerified(), u.isProfileComplete(),
+                u.isMustSetPassword(), u.isEmailVerified(), u.isProfileComplete(), u.isDemo(),
                 u.getPlanTier() == null ? null : u.getPlanTier().name(),
                 u.isMfaEnabled(), false, false, null, null, backupCodes);
     }
 
     public static AuthResponse mfaChallenge(String mfaToken) {
-        return new AuthResponse(null, null, null, null, null, null, null, false, false, false, null,
+        return new AuthResponse(null, null, null, null, null, null, null, false, false, false, false, null,
                 true, true, false, mfaToken, null, null);
     }
 
     public static AuthResponse mfaEnroll(String enrollToken) {
-        return new AuthResponse(null, null, null, null, null, null, null, false, false, false, null,
+        return new AuthResponse(null, null, null, null, null, null, null, false, false, false, false, null,
                 false, false, true, null, enrollToken, null);
     }
 }

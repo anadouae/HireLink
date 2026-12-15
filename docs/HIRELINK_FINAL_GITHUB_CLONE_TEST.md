@@ -132,7 +132,7 @@ Sur une installation professeur **stricte** (`8081` + `5500` selon le guide), ce
 
 | Contrôle | Résultat |
 |---|---|
-| Besoin d’un `.env` / `application-local.properties` de l’auteur | **Non** |
+| Besoin d’un `.env` / voir le fichier d'identifiants local (non versionné, non servi par l'application) de l’auteur | **Non** |
 | Clés Gemini / Groq / Mistral / Google OAuth | **Non requises** pour la démo |
 | JWT | Généré localement au boot |
 | Import dump SQL personnel | **Non** |

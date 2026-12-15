@@ -31,7 +31,8 @@ class AiAssistOfferAssistCreditTest {
     void setUp() {
         credits = mock(AiCreditService.class);
         llm = mock(HttpLlmProvider.class);
-        controller = new AiAssistController(credits, mock(LanguageCheckService.class), llm, new OfferAssistService());
+        controller = new AiAssistController(credits, mock(LanguageCheckService.class), llm,
+                new OfferAssistService(), mock(ma.ensat.hirelink.service.ApplicationService.class));
         reservation = new AiUsageLog();
         reservation.setCreditsSpent(1);
         when(credits.reserve(any(), eq("offer-assist"))).thenReturn(reservation);

@@ -176,6 +176,26 @@ public class JobOffer {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
+    /** Première publication : base du quota « offres publiées par mois » (une republication ne recompte pas). */
+    @Column(name = "first_published_at")
+    private Instant firstPublishedAt;
+
+    /** Interrupteur « mis en avant » posé par le recruteur Pro. Effectif tant qu'il reste des vues sponsorisées. */
+    @Column(name = "is_boosted", nullable = false)
+    private boolean boosted = false;
+
+    /** Nombre de consultations de l'offre par des candidats (fiche ouverte). */
+    @Column(name = "view_count", nullable = false)
+    private long viewCount = 0;
+
+    /** Impressions « mis en avant » déjà décomptées pour cette offre (statistique recruteur). */
+    @Column(name = "sponsored_impressions", nullable = false)
+    private long sponsoredImpressions = 0;
+
+    /** Si vrai, le formulaire de candidature propose le champ des prétentions (MAD net / mois). */
+    @Column(name = "ask_salary_expectation", nullable = false)
+    private boolean askSalaryExpectation = true;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -203,7 +223,18 @@ public class JobOffer {
     public void setContractType(String contractType) { this.contractType = contractType; }
 
     public boolean isPublished() { return published; }
-    public void setPublished(boolean published) { this.published = published; }
+    public void setPublished(boolean published) {
+        this.published = published;
+        if (published && firstPublishedAt == null) firstPublishedAt = Instant.now();
+    }
+    public Instant getFirstPublishedAt() { return firstPublishedAt; }
+    public void setFirstPublishedAt(Instant firstPublishedAt) { this.firstPublishedAt = firstPublishedAt; }
+    public boolean isBoosted() { return boosted; }
+    public void setBoosted(boolean boosted) { this.boosted = boosted; }
+    public long getViewCount() { return viewCount; }
+    public void setViewCount(long viewCount) { this.viewCount = viewCount; }
+    public long getSponsoredImpressions() { return sponsoredImpressions; }
+    public void setSponsoredImpressions(long sponsoredImpressions) { this.sponsoredImpressions = sponsoredImpressions; }
 
     public boolean isSuspended() { return suspended; }
     public void setSuspended(boolean suspended) { this.suspended = suspended; }
@@ -288,4 +319,7 @@ public class JobOffer {
 
     public String getNiceToHaveSkills() { return niceToHaveSkills; }
     public void setNiceToHaveSkills(String niceToHaveSkills) { this.niceToHaveSkills = niceToHaveSkills; }
+
+    public boolean isAskSalaryExpectation() { return askSalaryExpectation; }
+    public void setAskSalaryExpectation(boolean askSalaryExpectation) { this.askSalaryExpectation = askSalaryExpectation; }
 }

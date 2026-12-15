@@ -12,16 +12,16 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/tokens.css?v=20261103a" />
   <link rel="stylesheet" href="../css/design-system.css?v=20261106b" />
-  <link rel="stylesheet" href="../css/app.css?v=20261105l" />
+  <link rel="stylesheet" href="../css/app.css?v=20261130pro" />
   <link rel="stylesheet" href="../css/components.css?v=20261104h" />
   <link rel="stylesheet" href="../css/search.css?v=20261103d" />
   <link rel="stylesheet" href="../css/skills.css?v=20261103a" />
-  <link rel="stylesheet" href="../css/offer-card.css?v=20261105a" />
-  <link rel="stylesheet" href="../css/offer-form.css?v=20261110b" />
-  <link rel="stylesheet" href="../css/shell.css?v=20261105c" />
+  <link rel="stylesheet" href="../css/offer-card.css?v=20261214b" />
+  <link rel="stylesheet" href="../css/offer-form.css?v=20261130q" />
+  <link rel="stylesheet" href="../css/shell.css?v=20261214b" />
   <link rel="stylesheet" href="../css/mascotte.css?v=20261105i" />
   <link rel="stylesheet" href="../css/premium.css?v=20261107b" />
-  <script data-role="RECRUTEUR" src="../js/app-guard.js?v=20261101r"></script>
+  <script data-role="RECRUTEUR" src="../js/app-guard.js?v=20261214b"></script>
   <script src="../js/theme.js?v=20261101r"></script>
 </head>
 <body class="rc" data-role="RECRUTEUR">
@@ -34,16 +34,18 @@
           <div>
             <p class="rc-eyebrow">Publication</p>
             <h1>Mes offres</h1>
-            <p>Offres de votre organisation. La publication exige une entreprise vérifiée.</p>
+            <p>Offres de votre organisation. Publiez dès que votre profil professionnel est complet ; le badge « Entreprise vérifiée » s’obtient ensuite avec le dossier de vérification.</p>
           </div>
           <div class="rc-head-actions"><button type="button" class="btn btn-primary" id="btn-new-offer">Nouvelle offre</button></div>
         </div>
+        <div id="dept-boxes" class="dept-boxes" hidden></div>
         <div class="rc-toolbar">
 <div class="rc-chips" id="offer-filter" role="tablist"><button type="button" class="rc-chip is-on" data-ov="all">Toutes</button><button type="button" class="rc-chip" data-ov="published">En ligne</button><button type="button" class="rc-chip" data-ov="draft">Hors ligne</button><button type="button" class="rc-chip" data-ov="closed">Clôturées</button><button type="button" class="rc-chip" data-ov="archived">Archivées</button><button type="button" class="rc-chip" data-ov="with">Avec candidatures</button></div>
           <select id="offer-dept" class="rc-select" aria-label="Filtrer par département"><option value="all">Tous les départements</option><option value="none">Sans département</option></select>
           <span class="rc-spacer"></span><span class="rc-pill" id="offers-summary">—</span>
         </div>
         <p class="rc-pace" id="rc-pace" hidden></p>
+        <p class="hl-upsell-note" id="rc-sponsored" hidden></p>
         <div class="offer-card-grid offer-card-grid--managed" id="offers-grid" aria-live="polite"></div>
       </main>
     </div>
@@ -52,15 +54,16 @@
   <script defer src="../js/mascotte.js?v=20261105i"></script>
   <script defer src="../js/premium.js?v=20261106g"></script>
   <script defer src="../js/ui.js?v=20261106g"></script>
-  <script defer src="../js/api.js?v=20261130c"></script>
+  <script defer src="../js/api.js?v=20261214b"></script>
   <script defer src="../js/search.js?v=20261101r"></script>
   <script defer src="../js/places.js?v=20261103h"></script>
-  <script defer src="../js/credits.js?v=20261124t08"></script>
-  <script defer src="../js/app-shell.js?v=20261130c"></script>
+  <script defer src="../js/credits.js?v=20261215b4"></script>
+  <script defer src="../js/dates.js?v=20261209t4"></script>
+  <script defer src="../js/app-shell.js?v=20261215b"></script>
   <script defer src="../js/skills.js?v=20261101r"></script>
-  <script defer src="../js/offer-card.js?v=20261105o"></script>
+  <script defer src="../js/offer-card.js?v=20261214b"></script>
   <script defer src="../js/suggest.js?v=20261122a"></script>
-  <script defer src="../js/offer-wizard.js?v=20261124t08"></script>
-  <script defer src="../js/recruiter-offers.js?v=20261124t07"></script>
+  <script defer src="../js/offer-wizard.js?v=20261214b"></script>
+  <script defer src="../js/recruiter-offers.js?v=20261214b"></script>
 </body>
 </html>

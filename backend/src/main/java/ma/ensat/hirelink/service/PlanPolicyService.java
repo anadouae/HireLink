@@ -68,13 +68,31 @@ public class PlanPolicyService {
                 ? offers.countActiveByOrganizationId(org.getId())
                 : offers.countActiveByOrganizationIdExcluding(org.getId(), excludeOfferId);
         if (active >= max) {
-            String hint = tier.unlimitedOffers()
-                    ? "Garde-fou technique atteint (" + max + " offres actives)."
-                    : "Quota d’offres actives atteint (" + active + "/" + max + " sur " + tier.displayLabel() + ").";
             throw new ResponseStatusException(HttpStatus.PAYMENT_REQUIRED,
-                    hint + " Dépubliez une offre ou passez à une formule supérieure. "
+                    "Garde-fou technique atteint (" + max + " offres actives). Dépubliez une offre pour en publier une autre. "
                             + "Les candidatures déjà reçues ne sont pas limitées.");
         }
+        int monthly = tier.monthlyPublishLimit();
+        if (monthly < 0) return;
+        // Une offre déjà publiée une fois (republication, réouverture) ne recompte pas dans le mois.
+        if (excludeOfferId != null && offers.findById(excludeOfferId)
+                .map(o -> o.getFirstPublishedAt() != null).orElse(false)) {
+            return;
+        }
+        long published = offers.countFirstPublishedSince(org.getId(), startOfMonth());
+        if (published >= monthly) {
+            throw new ResponseStatusException(HttpStatus.PAYMENT_REQUIRED,
+                    "Vous avez publié " + published + " offres ce mois-ci, le maximum de la formule "
+                            + tier.displayLabel() + ". Le compteur repart le 1er du mois ; avec "
+                            + ma.ensat.hirelink.config.PlanSettings.RECRUITER_PRO_LABEL
+                            + ", vos publications sont illimitées. Les candidatures reçues ne sont jamais limitées.");
+        }
+    }
+
+    /** Début du mois civil à Casablanca (le quota mensuel suit le calendrier de l'utilisateur). */
+    static java.time.Instant startOfMonth() {
+        java.time.ZoneId zone = java.time.ZoneId.of("Africa/Casablanca");
+        return java.time.YearMonth.now(zone).atDay(1).atStartOfDay(zone).toInstant();
     }
 
     public Map<String, Object> quotaSnapshot(Organization org) {
@@ -91,6 +109,8 @@ public class PlanPolicyService {
         row.put("activeOffers", active);
         row.put("activeOfferLimit", tier.activeOfferLimit());
         row.put("offersUnlimited", tier.unlimitedOffers());
+        row.put("monthlyPublishLimit", tier.monthlyPublishLimit());
+        row.put("offersPublishedThisMonth", offers.countFirstPublishedSince(org.getId(), startOfMonth()));
         row.put("receivedApplicationsUnlimited", true);
         return row;
     }

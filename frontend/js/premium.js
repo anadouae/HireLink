@@ -383,7 +383,7 @@
     var active = 0, rows = [];
     openPopover(b, function (pop) {
       pop.classList.add("hl-pop-select");
-      pop.innerHTML = '<div class="hl-pop-search">' + svg("search") + '<input type="text" placeholder="Rechercher ou saisir une option…" aria-label="Rechercher dans la liste" autocomplete="off" spellcheck="false" /></div>' +
+      pop.innerHTML = '<div class="hl-pop-search">' + svg("search") + '<input type="text" placeholder="' + (custom ? "Rechercher ou saisir une option…" : "Rechercher une option…") + '" aria-label="Rechercher dans la liste" autocomplete="off" spellcheck="false" /></div>' +
         '<div class="hl-pop-list" role="listbox"></div><div class="hl-pop-foot"></div>';
       var input = pop.querySelector("input");
       var list = pop.querySelector(".hl-pop-list");
@@ -470,8 +470,8 @@
     if (type === "time") return v.slice(0, 5).replace(":", " h ");
     var d = parseDate(v);
     if (!d) return v;
-    var t = d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "long", year: "numeric" });
-    if (type === "datetime-local" && v.length >= 16) t += " · " + v.slice(11, 16).replace(":", " h ");
+    var t = window.HireLinkDates.dateWithWeekday(v);
+    if (type === "datetime-local" && v.length >= 16) t += " " + v.slice(11, 16);
     return t.charAt(0).toUpperCase() + t.slice(1);
   }
   var nativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
@@ -548,7 +548,7 @@
           var off = (min && dt < min) || (max && dt > max);
           var we = dt.getDay() === 0 || dt.getDay() === 6;
           h += '<button type="button" class="hl-cal-day' + (k === today ? " is-today" : "") + (sel && k === iso(sel) ? " is-selected" : "") + (we ? " is-weekend" : "") +
-            '" data-day="' + k + '"' + (off ? " disabled" : "") + ' tabindex="' + (k === iso(focusDay) ? 0 : -1) + '" aria-label="' + dt.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + '">' + d + "</button>";
+            '" data-day="' + k + '"' + (off ? " disabled" : "") + ' tabindex="' + (k === iso(focusDay) ? 0 : -1) + '" aria-label="' + window.HireLinkDates.dateWithWeekday(dt) + '">' + d + "</button>";
         }
         return h + "</div></div>";
       }

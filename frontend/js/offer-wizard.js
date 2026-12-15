@@ -1,10 +1,29 @@
 /**
- * Assistant de création / modification d'offre : 4 étapes (Poste, Conditions, Profil, Publication).
+ * Assistant d'offre : 5 étapes à la création (Poste, Conditions, Profil recherché, Pipeline, Publication),
+ * 4 à la modification (Poste, Conditions, Profil recherché, Publication — le pipeline se gère ensuite depuis le Kanban).
  * Les champs de l'étape « Conditions » s'adaptent au type de contrat ; chaque champ est validé en ligne.
  */
 (function (global) {
   const O = global.HireLinkOffer;
   const STEPS = ["Poste", "Conditions", "Profil recherché", "Publication"];
+  const STEPS_CREATE = ["Poste", "Conditions", "Profil recherché", "Pipeline", "Publication"];
+
+  /** Charge l'éditeur d'étapes à la demande (pas de balise à ajouter dans les pages qui ouvrent l'assistant). */
+  function ensureStageEditor() {
+    if (global.HireLinkStageEditor) return Promise.resolve(global.HireLinkStageEditor);
+    if (!document.querySelector('link[data-pst]')) {
+      const l = document.createElement("link");
+      l.rel = "stylesheet"; l.href = "../css/pipeline-stages.css?v=20261130p1"; l.setAttribute("data-pst", "");
+      document.head.appendChild(l);
+    }
+    return new Promise((resolve, reject) => {
+      const sc = document.createElement("script");
+      sc.src = "../js/pipeline-stage-editor.js?v=20261130p1";
+      sc.onload = () => resolve(global.HireLinkStageEditor);
+      sc.onerror = reject;
+      document.head.appendChild(sc);
+    });
+  }
 
   const CONTRACTS = [
     { value: "CDI", hint: "Durée indéterminée" },
@@ -79,6 +98,13 @@
       positions: o && o.positions ? String(o.positions) : "1",
       published: o ? !!o.published : true,
       departmentId: o && o.departmentId != null ? String(o.departmentId) : "",
+      questions: (o && Array.isArray(o.applicationQuestions))
+        ? o.applicationQuestions.map((q) => ({
+            question: q.question || "",
+            choices: Array.isArray(q.choices) && q.choices.length ? q.choices.slice() : ["", ""],
+          }))
+        : [],
+      askSalaryExpectation: o && o.askSalaryExpectation != null ? !!o.askSalaryExpectation : true,
     };
   }
 
@@ -117,6 +143,8 @@
       if (!s.requiredSkills.trim()) e.requiredSkills = "Ajoutez au moins une compétence.";
       const p = n(s.positions);
       if (isNaN(p) || p < 1 || p > 500) e.positions = "Indiquez un nombre de postes entre 1 et 500.";
+      const qErr = validateQuestions(s);
+      Object.keys(qErr).forEach((k) => { e[k] = qErr[k]; });
     }
     return e;
   }
@@ -125,6 +153,35 @@
     if (s.contractType === "Alternance") return s.rhythm.trim();
     if (s.contractType === "Temps partiel") return s.weeklyHours + " h / semaine";
     return null;
+  }
+
+  function defaultAskSalary(s) {
+    if (s.compensationType === "NEGOTIABLE" || s.compensationType === "UNSPECIFIED" || s.compensationType === "UNPAID") return true;
+    if (s.compensationType === "PAID" && (Number(s.salaryMin) > 0 || Number(s.salaryMax) > 0)) return false;
+    return true;
+  }
+
+  function validateQuestions(s) {
+    const e = {};
+    const list = s.questions || [];
+    const seenQ = [];
+    list.forEach((q, i) => {
+      const label = (q.question || "").trim();
+      if (!label) { e["q" + i] = "Donnez un libellé à cette question."; return; }
+      const key = label.toLowerCase();
+      if (seenQ.indexOf(key) >= 0) e["q" + i] = "Une question « " + label + " » existe déjà.";
+      seenQ.push(key);
+      const choices = (q.choices || []).map((c) => (c || "").trim());
+      if (choices.some((c) => !c)) { e["q" + i + "c"] = "Chaque choix doit avoir un libellé."; return; }
+      if (choices.filter(Boolean).length < 2) { e["q" + i + "c"] = "Indiquez au moins deux choix."; return; }
+      const seenC = [];
+      choices.forEach((c) => {
+        const ck = c.toLowerCase();
+        if (seenC.indexOf(ck) >= 0) e["q" + i + "c"] = "Le choix « " + c + " » est en double.";
+        seenC.push(ck);
+      });
+    });
+    return e;
   }
 
   function toRequest(s) {
@@ -158,14 +215,37 @@
       positions: num(s.positions),
       benefits: s.benefits.join(", ") || null,
       niceToHaveSkills: (s.niceToHaveSkills || "").trim() || null,
-      departmentId: s.departmentId === "" || s.departmentId == null ? 0 : Number(s.departmentId),
+      // Création : pipeline préparé à l'étape « Pipeline » (ordre = ordre réel). Modification : géré depuis le Kanban.
+      pipelineStages: Array.isArray(s.pipeline)
+        ? s.pipeline.map((x) => ({ label: x.label, candidateLabel: x.candidateLabel || null, systemCode: x.systemCode || null }))
+        : null,
+      departmentId: (function () {
+        const orgNow = (window.HireLinkApp && HireLinkApp.getOrg && HireLinkApp.getOrg()) || {};
+        if (orgNow.myRole && orgNow.myRole !== "OWNER" && orgNow.myDepartmentId) return Number(orgNow.myDepartmentId);
+        return s.departmentId === "" || s.departmentId == null ? 0 : Number(s.departmentId);
+      })(),
+      applicationQuestions: (s.questions || []).map((q) => ({
+        question: (q.question || "").trim(),
+        choices: (q.choices || []).map((c) => (c || "").trim()),
+      })),
+      askSalaryExpectation: !!s.askSalaryExpectation,
     };
   }
 
   function start(onDone, existing) {
     const state = initialState(existing);
+    const org = (window.HireLinkApp && HireLinkApp.getOrg && HireLinkApp.getOrg()) || {};
+    const lockedDeptId = org.myRole && org.myRole !== "OWNER" && org.myDepartmentId ? String(org.myDepartmentId) : "";
+    const lockedDeptName = org.myDepartmentName || "";
+    if (lockedDeptId) state.departmentId = lockedDeptId;
     const editId = existing && existing.id;
-    const ui = { step: 0, touched: new Set(), submitting: false, error: "", skills: null, departments: [] };
+    const STEPS_NOW = editId ? STEPS : STEPS_CREATE;
+    state.pipeline = null;
+    ensureStageEditor().then((ed) => {
+      if (!editId && !state.pipeline) state.pipeline = ed.defaults();
+      if (STEPS_NOW[ui.step] === "Pipeline") render();
+    }).catch(() => {});
+    const ui = { step: 0, touched: new Set(), submitting: false, error: "", skills: null, departments: [], askSalaryTouched: !!editId };
     HireLinkAPI.api("/organizations/mine/departments").then((rows) => {
       ui.departments = Array.isArray(rows) ? rows : [];
       if (ui.step === 0) render();
@@ -284,8 +364,18 @@
 
     // ----- étapes ---------------------------------------------------------------
 
+    // Marqueur interne : « Régénérer » referme la fenêtre avec cette valeur et relance l'appel.
+    const AI_REGENERATE = "__ow_regenerate__";
+
     async function runOfferAssist(mode) {
-      if (window.HireLinkCredits && !HireLinkCredits.preflight()) return;
+      for (;;) {
+        const outcome = await offerAssistStep(mode);
+        if (outcome !== AI_REGENERATE) return;
+      }
+    }
+
+    async function offerAssistStep(mode) {
+      if (window.HireLinkCredits && !HireLinkCredits.preflight()) return false;
       const payload = {
         mode: mode,
         title: state.title,
@@ -304,7 +394,7 @@
           : await HireLinkAPI.api("/ai/offer-assist", { method: "POST", body: payload, timeoutMs: 60000 });
       } catch (err) {
         if (!(err && err.handled)) HireLink.toast("Assistant offre", (err && err.message) || "Échec", "danger");
-        return;
+        return false;
       }
       const sug = (data && data.suggestion) || {};
       const captured = {
@@ -329,6 +419,7 @@
         confirmLabel: "Accepter",
         cancelLabel: "Refuser",
         large: true,
+        zIndex: 9400,
         beforeConfirm: () => {
           const panel = document.querySelector("#hl-overlay .modal");
           if (!panel) return true;
@@ -353,11 +444,21 @@
           if (b) b.value = captured.benefits;
           const q = api.root.querySelector("#ow-ai-qual");
           if (q) q.textContent = captured.qualifications;
+          if (window.HireLinkCredits && api.getConfirmButton) {
+            const actions = api.root.querySelector(".modal-actions");
+            if (actions) {
+              const regen = h("button", { type: "button", class: "btn btn-ghost btn-sm", text: "Régénérer" });
+              regen.appendChild(HireLinkCredits.costNote());
+              regen.addEventListener("click", () => HireLink.closeModal(AI_REGENERATE));
+              actions.insertBefore(regen, api.getConfirmButton());
+            }
+          }
         },
       });
+      if (ok === AI_REGENERATE) return AI_REGENERATE;
       if (!ok) {
         HireLink.toast("Assistant offre", "Proposition refusée", "info");
-        return;
+        return false;
       }
       state.description = (captured.description || "").trim();
       if ((captured.requiredSkills || "").trim()) state.requiredSkills = captured.requiredSkills.trim();
@@ -367,10 +468,47 @@
       }
       HireLink.toast("Assistant offre", "Proposition appliquée — vous pouvez encore la modifier", "ok");
       render();
+      return true;
+    }
+
+    /** T3 : l'intitulé est lui aussi proposé, jamais écrit d'office — Accepter, Refuser ou Régénérer. */
+    async function runTitleAssist(btn) {
+      if (!state.title.trim() && !state.description.trim()) {
+        HireLink.toast("Assistant offre", "Renseignez un intitulé ou une description à traiter.", "info");
+        return;
+      }
+      btn.disabled = true;
+      try {
+        await HireLinkCredits.review({
+          title: "Intitulé proposé",
+          description: "Accepter remplace l’intitulé du poste · Refuser garde le vôtre.",
+          fetch: () => HireLinkCredits.run("/ai/offer-assist",
+            { mode: "TITLE", title: state.title, description: state.description },
+            { timeoutMs: 60000 }).then((data) => {
+              const s = (data && data.suggestion) || {};
+              return [{ label: "Intitulé du poste", value: s.title || "", rows: 1, maxlength: 160 }];
+            }),
+          onAccept: (values) => {
+            const next = String(values[0] || "").trim();
+            if (!next) return;
+            state.title = next;
+            render();
+            HireLink.toast("Assistant offre", "Intitulé appliqué — vous pouvez encore le modifier", "ok");
+          },
+        });
+      } catch (err) {
+        if (!(err && err.handled)) HireLink.toast("Assistant offre", (err && err.message) || "Échec", "danger");
+      } finally {
+        btn.disabled = false;
+      }
     }
 
     function stepPoste() {
       const jobs = text("title", { maxlength: 160, placeholder: "Ex. Développeur Full-Stack Java", "data-suggest": "job", autocomplete: "off" });
+      const titleAi = h("div", { class: "field-ai" });
+      const titleAiBtn = h("button", { type: "button", class: "btn btn-ghost btn-sm", "data-ai-cost": "", text: "Proposer un intitulé" });
+      titleAiBtn.addEventListener("click", () => runTitleAssist(titleAiBtn));
+      titleAi.appendChild(titleAiBtn);
       const desc = bind(h("textarea", { rows: 6, maxlength: 10000, placeholder: "Missions, contexte de l’équipe, environnement technique, ce que vous offrez…" }), "description");
       const aiBar = h("div", { class: "ow-ai-bar rc-row", style: "flex-wrap:wrap;gap:.35rem;margin:.35rem 0 .15rem" });
       [
@@ -390,6 +528,7 @@
       return [
         section("Le poste", null, [
           field("title", "Intitulé du poste", jobs, { required: true, wide: true }),
+          titleAi,
           field("description", "Description", h("div", { class: "ow-desc-ai" }, [aiBar, desc]), { required: true, wide: true, hint: "Assistant IA : prévisualisez puis acceptez ou refusez. Aucune invention de salaire ou d’entreprise." }),
         ]),
         h("section", { class: "ow-section" }, [
@@ -400,7 +539,11 @@
         section("Lieu et organisation", null, [
           field("location", "Ville du poste", place, { required: state.workMode !== "REMOTE", hint: "Une ville, jamais un pays : le drapeau et le pays sont déduits de cette ville. En télétravail, indiquez la ville de rattachement de l’équipe.", info: "La ville sert à comparer le poste aux lieux que le candidat a indiqués. Ce n’est pas un pays." }),
           field("workMode", "Mode de travail", mode, { info: "Sur site, à distance ou hybride. Ce choix entre dans le score de correspondance avec les préférences du candidat." }),
-          field("departmentId", "Département", select("departmentId",
+          lockedDeptId
+            ? field("departmentId", "Département",
+                h("p", { class: "ow-locked-dept", text: "Rattaché automatiquement à « " + (lockedDeptName || "votre département") + " ». Vous ne pouvez pas choisir un autre département." }),
+                { hint: "Ce rattachement suit le département qui vous a été assigné à l’invitation." })
+            : field("departmentId", "Département", select("departmentId",
             [["", "Sans département"]].concat((ui.departments || []).map((d) => [String(d.id), d.name])),
             refreshErrors), { hint: "Gérez les départements depuis Entreprise & équipe." }),
         ]),
@@ -441,10 +584,18 @@
           children.push(field("salaryBasis", "Montant", select("salaryBasis", [["GROSS", "Brut"], ["NET", "Net"]])));
         }
       }
+      if (!ui.askSalaryTouched) state.askSalaryExpectation = defaultAskSalary(state);
+      const ask = h("input", { type: "checkbox", id: "ow-askSalaryExpectation" });
+      ask.checked = !!state.askSalaryExpectation;
+      ask.addEventListener("change", () => { ui.askSalaryTouched = true; state.askSalaryExpectation = ask.checked; });
       return h("section", { class: "ow-section ow-money" }, [
         h("h3", { text: "Rémunération" }),
         h("p", { class: "ow-intro", text: isInternship(state) ? "Pour un stage, indiquez la gratification mensuelle." : "Une fourchette aide les candidats à se projeter." }),
         h("div", { class: "ow-grid" }, children),
+        h("div", { class: "ow-field is-wide" }, [
+          h("label", { for: "ow-askSalaryExpectation", class: "ow-switch" }, [ask, h("span", { text: "Demander ses prétentions au candidat" })]),
+          h("p", { class: "ow-hint", text: "Le candidat pourra indiquer un montant indicatif, dans la même unité que l’offre (devise, brut ou net, période). Vous le verrez dans son dossier. Ça n’entre pas dans le score." }),
+        ]),
       ]);
     }
 
@@ -560,7 +711,92 @@
           field("educationLevel", "Niveau d’études", edu),
           field("positions", "Nombre de postes", number("positions", { min: 1, max: 500 })),
         ]),
+        questionsSection(),
       ];
+    }
+
+    function questionsSection() {
+      const locked = !!(editId && existing && existing.published);
+      const box = h("div", { class: "ow-q-list", id: "ow-q-list" });
+      function paint() {
+        box.replaceChildren();
+        (state.questions || []).forEach((q, i) => {
+          const card = h("div", { class: "ow-q-card", "data-field": "q" + i });
+          const title = h("input", { type: "text", class: "input", maxlength: "200", id: "ow-q-" + i, placeholder: "Ex. Avez-vous le permis ?", "aria-label": "Libellé de la question " + (i + 1) });
+          title.value = q.question || "";
+          title.disabled = locked;
+          title.addEventListener("input", () => { q.question = title.value; ui.touched.add("q" + i); refreshErrors(); });
+          const choices = h("div", { class: "ow-q-choices" });
+          (q.choices || []).forEach((c, j) => {
+            const row = h("div", { class: "ow-q-choice" });
+            const inp = h("input", { type: "text", class: "input", maxlength: "120", placeholder: j === 0 ? "Ex. Oui" : "Ex. Non", "aria-label": "Choix " + (j + 1) + " de la question " + (i + 1) });
+            inp.value = c || "";
+            inp.disabled = locked;
+            inp.addEventListener("input", () => { q.choices[j] = inp.value; ui.touched.add("q" + i + "c"); refreshErrors(); });
+            row.append(inp);
+            if (!locked) {
+              const rm = h("button", { type: "button", class: "btn btn-ghost", text: "Retirer" });
+              rm.addEventListener("click", () => { q.choices.splice(j, 1); paint(); refreshErrors(); });
+              row.append(rm);
+            }
+            choices.append(row);
+          });
+          const err = h("p", { class: "ow-error", role: "alert" });
+          const actions = h("div", { class: "ow-q-actions" });
+          if (!locked) {
+            const addC = h("button", { type: "button", class: "btn btn-soft", text: "Ajouter un choix" });
+            addC.addEventListener("click", () => {
+              if ((q.choices || []).length >= 10) return;
+              q.choices = (q.choices || []).concat([""]);
+              paint();
+            });
+            const up = h("button", { type: "button", class: "btn btn-ghost", text: "↑", "aria-label": "Monter la question" });
+            up.disabled = i === 0;
+            up.addEventListener("click", () => {
+              const arr = state.questions;
+              if (i === 0) return;
+              const tmp = arr[i - 1]; arr[i - 1] = arr[i]; arr[i] = tmp;
+              paint();
+            });
+            const down = h("button", { type: "button", class: "btn btn-ghost", text: "↓", "aria-label": "Descendre la question" });
+            down.disabled = i === state.questions.length - 1;
+            down.addEventListener("click", () => {
+              const arr = state.questions;
+              if (i === arr.length - 1) return;
+              const tmp = arr[i + 1]; arr[i + 1] = arr[i]; arr[i] = tmp;
+              paint();
+            });
+            const del = h("button", { type: "button", class: "btn btn-ghost", text: "Supprimer la question" });
+            del.addEventListener("click", () => { state.questions.splice(i, 1); paint(); refreshErrors(); });
+            actions.append(addC, up, down, del);
+          }
+          card.append(
+            h("p", { class: "ow-q-n", text: "Question " + (i + 1) }),
+            h("div", { class: "ow-field is-wide" }, [h("label", { for: "ow-q-" + i, text: "Question" }), title]),
+            h("div", { class: "ow-field is-wide", "data-field": "q" + i + "c" }, [h("span", { class: "ow-label", text: "Choix" }), choices, err]),
+            actions
+          );
+          box.append(card);
+        });
+      }
+      paint();
+      const add = locked ? null : h("button", { type: "button", class: "btn btn-soft", id: "ow-add-question", text: "Ajouter une question" });
+      if (add) add.addEventListener("click", () => {
+        if ((state.questions || []).length >= 15) return;
+        state.questions = (state.questions || []).concat([{ question: "", choices: ["", ""] }]);
+        paint();
+        const last = box.querySelector(".ow-q-card:last-child input");
+        if (last) last.focus();
+      });
+      const intro = locked
+        ? "Ces questions ne peuvent plus être modifiées une fois l’offre publiée. Les candidats les voient uniquement pour cette offre."
+        : "Questions posées au candidat lorsqu’il postule à cette offre seulement. Chaque question propose des choix que vous saisissez. Le candidat doit y répondre pour envoyer sa candidature.";
+      return h("section", { class: "ow-section", id: "ow-questions" }, [
+        h("h3", { text: "Questions au candidat" }),
+        h("p", { class: "ow-intro", text: intro }),
+        box,
+        add,
+      ]);
     }
 
     function previewOffer() {
@@ -570,6 +806,28 @@
         ? existing.companyVerified
         : !org || org.verified !== false;
       return Object.assign({ id: editId || 0, companyName: existing && existing.companyName || "Votre entreprise", companyLogo: existing && existing.companyLogo, companyVerified: verified }, toRequest(state));
+    }
+
+    function stepPipeline() {
+      const host = h("div", { class: "ow-pipeline", id: "ow-pipeline" });
+      if (global.HireLinkStageEditor && state.pipeline) {
+        const ed = global.HireLinkStageEditor;
+        ed.mount(host, {
+          stages: state.pipeline,
+          ops: ed.localOps(() => state.pipeline),
+          onChange: (next) => { state.pipeline = next; },
+        });
+      } else {
+        host.append(h("p", { class: "ow-hint", text: "Chargement des étapes…" }));
+      }
+      return [
+        h("section", { class: "ow-section" }, [
+          h("h3", { text: "Pipeline de candidature" }),
+          h("p", { class: "ow-intro", text: "Les étapes que suivront les candidatures de cette offre, dans l’ordre. Ajoutez celles propres au poste (test technique, étude de cas…) : chacune devient une colonne de votre Kanban et une étape du suivi du candidat." }),
+          host,
+          h("p", { class: "ow-hint", text: "Rien n’est enregistré avant « Créer l’offre ». Vous pourrez encore modifier ces étapes ensuite, depuis Pipeline → Étapes." }),
+        ]),
+      ];
     }
 
     function stepPublication() {
@@ -587,8 +845,8 @@
         section("Publication", null, [
           h("div", { class: "ow-field is-wide" }, [
             h("label", { for: "ow-published", class: "ow-switch" }, [pub, h("span", { text: "Publier immédiatement" })]),
-            h("p", { class: "ow-hint", text: "Seules les entreprises vérifiées publient : la raison sociale et le ICE doivent être validés. Cette vérification se termine dans Équipe → Paramètres." }),
-            h("p", { class: "ow-hint", text: "Sans vérification, l’enregistrement avec publication est refusé : décochez « Publier immédiatement » pour garder un brouillon." }),
+            h("p", { class: "ow-hint", text: "Vous pouvez publier dès maintenant si votre profil professionnel est complet. Tant que l’entreprise n’est pas vérifiée, l’offre porte la mention « Entreprise non vérifiée » ; le badge « Entreprise vérifiée » s’obtient après validation du dossier de vérification." }),
+            h("p", { class: "ow-hint", text: "Sans profil professionnel complet, l’enregistrement avec publication est refusé : complétez-le dans Mon parcours, ou décochez « Publier immédiatement » pour garder un brouillon." }),
           ]),
           h("p", { class: "ow-hint", text: "Publier ne promet aucun délai de réponse au candidat. HireLink observe vos premières réponses réelles et affiche un badge lorsqu’elles sont rapides." }),
         ]),
@@ -598,9 +856,9 @@
     // ----- cadre ----------------------------------------------------------------
 
     function render(focusSelector) {
-      const build = [stepPoste, stepConditions, stepProfil, stepPublication][ui.step];
+      const build = (editId ? [stepPoste, stepConditions, stepProfil, stepPublication] : [stepPoste, stepConditions, stepProfil, stepPipeline, stepPublication])[ui.step];
       const body = h("div", { class: "ow-body" }, h("div", { class: "ow-panel" }, build()));
-      const last = ui.step === STEPS.length - 1;
+      const last = ui.step === STEPS_NOW.length - 1;
       const next = h("button", { type: "button", class: "btn btn-primary", id: "ow-next", text: ui.submitting ? "Enregistrement…" : last ? (editId ? "Enregistrer les modifications" : "Créer l’offre") : "Continuer" });
       if (ui.submitting) next.disabled = true;
       next.addEventListener("click", () => (last ? submit() : go(ui.step + 1)));
@@ -609,7 +867,7 @@
       const cancel = h("button", { type: "button", class: "btn btn-ghost", text: "Annuler" });
       cancel.addEventListener("click", close);
 
-      const steps = h("ol", { class: "ow-steps" }, STEPS.map((label, i) => {
+      const steps = h("ol", { class: "ow-steps" }, STEPS_NOW.map((label, i) => {
         const li = h("li", { class: i < ui.step ? "is-done" : i === ui.step ? "is-current" : "", "aria-current": i === ui.step ? "step" : null }, [h("span", { class: "ow-step-n", text: i < ui.step ? "✓" : String(i + 1) }), h("span", { text: label })]);
         return li;
       }));
@@ -646,7 +904,7 @@
     }
 
     async function submit() {
-      for (let i = 0; i < STEPS.length - 1; i++) {
+      for (let i = 0; i < STEPS_NOW.length - 1; i++) {
         if (Object.keys(validate(i, state)).length) { ui.step = i; go(i); return; }
       }
       ui.submitting = true;
@@ -659,7 +917,9 @@
           const cont = await HireLink.openModal({ title: "Formulation à revoir", description: lang.summary, bodyHtml: list.outerHTML, confirmLabel: "Publier quand même", cancelLabel: "Corriger", large: true });
           if (!cont) { ui.submitting = false; ui.step = 0; render(); return; }
         }
-        await HireLinkAPI.api(editId ? "/offers/" + editId : "/offers", { method: editId ? "PUT" : "POST", body: toRequest(state) });
+        const reqBody = toRequest(state);
+        if (editId) delete reqBody.pipelineStages;
+        await HireLinkAPI.api(editId ? "/offers/" + editId : "/offers", { method: editId ? "PUT" : "POST", body: reqBody });
         close();
         const celebrated = state.published && !editId && Mascotte.celebrate({ cle: "premiere-offre", title: "Votre première offre est en ligne !", description: "Les candidats peuvent désormais postuler." });
         if (!celebrated) {

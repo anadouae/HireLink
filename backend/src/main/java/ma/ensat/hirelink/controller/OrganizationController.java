@@ -17,9 +17,12 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.*;
 import java.time.Instant;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/v1/organizations")
+@Tag(name = "Organisations", description = "Entreprise du recruteur, vérification et équipe.")
 public class OrganizationController {
 
     private final OrganizationService organizationService;
@@ -57,7 +60,7 @@ public class OrganizationController {
         this.departmentService = departmentService;
     }
 
-    public record InviteRequest(@jakarta.validation.constraints.Size(max = 254) String email, @jakarta.validation.constraints.Size(max = 30) String orgRole) {}
+    public record InviteRequest(@jakarta.validation.constraints.Size(max = 254) String email, @jakarta.validation.constraints.Size(max = 30) String orgRole, Long departmentId) {}
 
     public record EventRequest(
             @jakarta.validation.constraints.Size(max = 180) String title,
@@ -80,6 +83,7 @@ public class OrganizationController {
             @jakarta.validation.constraints.Size(max = 300) String logoUrl
     ) {}
 
+    @Operation(summary = "List public")
     @GetMapping("/public")
     public List<Map<String, Object>> listPublic() {
         return organizationService.listPublic();
@@ -90,6 +94,7 @@ public class OrganizationController {
      * Elle réunit en un appel les repères de l'organisation et les offres réellement en ligne, au lieu de
      * faire télécharger toute la vitrine au navigateur.
      */
+    @Operation(summary = "Public company sheet")
     @GetMapping("/public/company")
     public Map<String, Object> publicCompanySheet(@RequestParam(required = false) String name) {
         String wanted = name == null ? "" : name.trim();
@@ -116,6 +121,7 @@ public class OrganizationController {
     }
 
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @Operation(summary = "Mine")
     @GetMapping("/mine")
     public Map<String, Object> mine(@AuthenticationPrincipal User user) {
         Organization org = organizationService.ensureForRecruiter(user);
@@ -124,6 +130,7 @@ public class OrganizationController {
     }
 
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @Operation(summary = "Members")
     @GetMapping("/mine/members")
     public List<Map<String, Object>> members(@AuthenticationPrincipal User user) {
         List<Map<String, Object>> out = new ArrayList<>();
@@ -134,7 +141,7 @@ public class OrganizationController {
             row.put("email", m.getUser().getEmail());
             row.put("fullName", m.getUser().getFullName());
             row.put("orgRole", m.getOrgRole().name());
-            row.put("roleLabel", m.getOrgRole().libelleFr());
+            row.put("roleLabel", OrganizationService.roleDisplayLabel(m));
             row.put("status", m.isActive() ? "ACTIF" : (waiting ? "ATTENTE" : "PAUSE"));
             row.put("pending", waiting);
             row.put("suspended", !m.isActive() && !waiting);
@@ -149,6 +156,7 @@ public class OrganizationController {
     public record MemberDepartmentRequest(Long departmentId) {}
 
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @Operation(summary = "Assign member department")
     @PatchMapping("/mine/members/{userId}/department")
     public Map<String, Object> assignMemberDepartment(@AuthenticationPrincipal User user,
                                                       @PathVariable Long userId,
@@ -165,12 +173,14 @@ public class OrganizationController {
     public record DepartmentRequest(@jakarta.validation.constraints.Size(max = 80) String name) {}
 
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @Operation(summary = "Departments")
     @GetMapping("/mine/departments")
     public List<Map<String, Object>> departments(@AuthenticationPrincipal User user) {
         return departmentService.listMine(user);
     }
 
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @Operation(summary = "Create department")
     @PostMapping("/mine/departments")
     public Map<String, Object> createDepartment(@AuthenticationPrincipal User user,
                                                 @RequestBody DepartmentRequest body) {
@@ -178,6 +188,7 @@ public class OrganizationController {
     }
 
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @Operation(summary = "Rename department")
     @PutMapping("/mine/departments/{id}")
     public Map<String, Object> renameDepartment(@AuthenticationPrincipal User user,
                                                 @PathVariable Long id,
@@ -186,18 +197,21 @@ public class OrganizationController {
     }
 
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @Operation(summary = "Delete department")
     @DeleteMapping("/mine/departments/{id}")
     public Map<String, Object> deleteDepartment(@AuthenticationPrincipal User user, @PathVariable Long id) {
         return departmentService.deactivate(user, id);
     }
 
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @Operation(summary = "Events")
     @GetMapping("/mine/events")
     public List<Map<String, Object>> events(@AuthenticationPrincipal User user) {
         return organizationEventService.list(user).stream().map(this::eventBody).toList();
     }
 
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @Operation(summary = "Create event")
     @PostMapping("/mine/events")
     public Map<String, Object> createEvent(@AuthenticationPrincipal User user,
                                             @jakarta.validation.Valid @RequestBody EventRequest body) {
@@ -206,6 +220,7 @@ public class OrganizationController {
     }
 
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @Operation(summary = "Update event")
     @PutMapping("/mine/events/{id}")
     public Map<String, Object> updateEvent(@AuthenticationPrincipal User user, @PathVariable Long id,
                                             @jakarta.validation.Valid @RequestBody EventRequest body) {
@@ -214,6 +229,7 @@ public class OrganizationController {
     }
 
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @Operation(summary = "Delete event")
     @DeleteMapping("/mine/events/{id}")
     public Map<String, Object> deleteEvent(@AuthenticationPrincipal User user, @PathVariable Long id) {
         organizationEventService.delete(user, id);
@@ -227,12 +243,14 @@ public class OrganizationController {
                               Integer positionX, Integer positionY) {}
 
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @Operation(summary = "Notes")
     @GetMapping("/mine/notes")
     public List<Map<String, Object>> notes(@AuthenticationPrincipal User user) {
         return organizationNoteService.list(user).stream().map(this::noteBody).toList();
     }
 
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @Operation(summary = "Save note")
     @PostMapping("/mine/notes")
     public Map<String, Object> saveNote(@AuthenticationPrincipal User user,
                                          @jakarta.validation.Valid @RequestBody NoteRequest body) {
@@ -241,6 +259,7 @@ public class OrganizationController {
     }
 
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @Operation(summary = "Delete note")
     @DeleteMapping("/mine/notes/{id}")
     public Map<String, Object> deleteNote(@AuthenticationPrincipal User user, @PathVariable Long id) {
         organizationNoteService.delete(user, id);
@@ -248,15 +267,17 @@ public class OrganizationController {
     }
 
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @Operation(summary = "Invite")
     @PostMapping("/mine/invite")
     public Map<String, Object> invite(@AuthenticationPrincipal User user, @jakarta.validation.Valid @RequestBody InviteRequest body) {
         OrgRole role = OrgRole.RECRUTEUR;
         if (body.orgRole() != null && body.orgRole().equalsIgnoreCase("HIRING_MANAGER")) {
             role = OrgRole.HIRING_MANAGER;
         }
-        return organizationInvitationService.create(user, body.email(), role);
+        return organizationInvitationService.create(user, body.email(), role, body.departmentId());
     }
 
+    @Operation(summary = "Invitation details")
     @GetMapping("/invitations/{token}")
     public Map<String, Object> invitationDetails(@PathVariable String token) {
         return organizationInvitationService.details(token);
@@ -265,6 +286,7 @@ public class OrganizationController {
     public record AcceptInvitationRequest(
             @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 200) String password) {}
 
+    @Operation(summary = "Accept invitation")
     @PostMapping("/invitations/{token}/accept")
     public Map<String, Object> acceptInvitation(@PathVariable String token,
                                                  @jakarta.validation.Valid @RequestBody AcceptInvitationRequest body) {
@@ -273,6 +295,7 @@ public class OrganizationController {
     }
 
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @Operation(summary = "Update mine")
     @PutMapping("/mine")
     public Map<String, Object> updateMine(@AuthenticationPrincipal User user, @jakarta.validation.Valid @RequestBody OrgUpdate body) {
         Organization org = organizationService.updateMine(
@@ -291,6 +314,7 @@ public class OrganizationController {
     }
 
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @Operation(summary = "Upload logo")
     @PostMapping(value = "/mine/logo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public Map<String, Object> uploadLogo(
             @AuthenticationPrincipal User user,
@@ -319,6 +343,7 @@ public class OrganizationController {
 
     /** Verification 1 (format) + tentative d'identite — sans pretendere a une API OMPIC gratuite. */
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @Operation(summary = "Check ice")
     @PostMapping("/mine/ice/check")
     public Map<String, Object> checkIce(
             @AuthenticationPrincipal User user,
@@ -334,21 +359,22 @@ public class OrganizationController {
     }
 
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @Operation(summary = "Recheck")
     @PostMapping("/mine/verify")
     public Map<String, Object> recheck(@AuthenticationPrincipal User user) {
         Organization org = organizationService.recheck(user);
         Membership me = organizationService.requireMembership(user);
         Map<String, Object> body = toBody(org, me);
-        body.put("message", companyVerificationService.publishBlockReason(
-                org.isVerified() ? "REGISTRY_MATCH" : org.getVerificationStatus()
-        ));
         if (org.isVerified()) {
-            body.put("message", "Entreprise vérifiée. Vous pouvez publier des offres.");
+            body.put("message", "Entreprise vérifiée : le badge « Entreprise vérifiée » apparaît sur vos offres et votre fiche.");
+        } else {
+            body.put("message", "Votre entreprise n’est pas encore vérifiée. Vous pouvez publier vos offres avec la mention « Entreprise non vérifiée » ; le badge s’obtient en faisant valider votre dossier de vérification.");
         }
         return body;
     }
 
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @Operation(summary = "Remove")
     @DeleteMapping("/mine/members/{userId}")
     public Map<String, Object> remove(@AuthenticationPrincipal User user, @PathVariable Long userId) {
         organizationService.removeMember(user, userId);
@@ -358,6 +384,7 @@ public class OrganizationController {
     public record MemberRoleRequest(@jakarta.validation.constraints.Size(max = 30) String orgRole) {}
 
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @Operation(summary = "Change member role")
     @PatchMapping("/mine/members/{userId}/role")
     public Map<String, Object> changeMemberRole(@AuthenticationPrincipal User user, @PathVariable Long userId,
                                                 @jakarta.validation.Valid @RequestBody MemberRoleRequest body) {
@@ -366,6 +393,7 @@ public class OrganizationController {
     }
 
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @Operation(summary = "Suspend member")
     @PatchMapping("/mine/members/{userId}/suspend")
     public Map<String, Object> suspendMember(@AuthenticationPrincipal User user, @PathVariable Long userId) {
         organizationService.suspendMember(user, userId);
@@ -373,6 +401,7 @@ public class OrganizationController {
     }
 
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @Operation(summary = "Reinstate member")
     @PatchMapping("/mine/members/{userId}/reinstate")
     public Map<String, Object> reinstateMember(@AuthenticationPrincipal User user, @PathVariable Long userId) {
         organizationService.reinstateMember(user, userId);
@@ -380,6 +409,7 @@ public class OrganizationController {
     }
 
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('RECRUTEUR')")
+    @Operation(summary = "Transfer ownership")
     @PatchMapping("/mine/members/{userId}/ownership")
     public Map<String, Object> transferOwnership(@AuthenticationPrincipal User user, @PathVariable Long userId) {
         Membership m = organizationService.transferOwnership(user, userId);
@@ -407,7 +437,7 @@ public class OrganizationController {
         m.put("verificationStatus", org.getVerificationStatus() == null ? "" : org.getVerificationStatus());
         m.put("verificationMethod", org.getVerificationMethod() == null ? "" : org.getVerificationMethod());
         m.put("statusLabel", companyVerificationService.statusLabel(org.getVerificationStatus(), org.isVerified()));
-        m.put("planTier", org.getPlanTier().name());
+        m.put("planTier", ma.ensat.hirelink.model.PlanTier.normalize(org.getPlanTier(), ma.ensat.hirelink.model.Role.RECRUTEUR).name());
         ma.ensat.hirelink.model.PlanTier tier = org.getPlanTier() != null ? org.getPlanTier() : ma.ensat.hirelink.model.PlanTier.ACCES;
         int maxMembers = tier.seatLimit();
         int memberCount = organizationService.seatCount(org);
@@ -418,19 +448,28 @@ public class OrganizationController {
         m.put("activeOffers", quota.get("activeOffers"));
         m.put("activeOfferLimit", quota.get("activeOfferLimit"));
         m.put("offersUnlimited", quota.get("offersUnlimited"));
+        m.put("monthlyPublishLimit", quota.get("monthlyPublishLimit"));
+        m.put("offersPublishedThisMonth", quota.get("offersPublishedThisMonth"));
         m.put("planLabel", quota.get("planLabel"));
         // Un total, jamais des identités : les abonnés d'une entreprise restent anonymes.
         m.put("followerCount", companyFollowService.count(org.getId()));
         m.put("myRole", me.getOrgRole().name());
+        m.put("roleLabel", OrganizationService.roleDisplayLabel(me));
         m.put("myDepartmentId", me.getDepartment() == null ? null : me.getDepartment().getId());
         m.put("myDepartmentName", me.getDepartment() == null ? null : me.getDepartment().getName());
+        m.put("canTreatAllDepartments", me.getOrgRole() == OrgRole.OWNER
+                || (me.getOrgRole() == OrgRole.RECRUTEUR && me.getDepartment() == null));
         m.put("website", org.getWebsite() == null ? "" : org.getWebsite());
         m.put("logoUrl", org.getLogoUrl() == null ? "" : org.getLogoUrl());
         m.put("sector", org.getSector() == null ? "" : org.getSector());
         m.put("city", org.getCity() == null ? "" : org.getCity());
         m.put("employees", org.getEmployeeRange() == null ? "" : org.getEmployeeRange());
         m.put("presentation", org.getPresentation() == null ? "" : org.getPresentation());
-        m.put("canPublish", org.isVerified());
+        boolean profileComplete = organizationService.recruiterProfileMissing(me.getUser(), org).isEmpty();
+        boolean suspended = "SUSPENDED".equals(org.getVerificationStatus());
+        m.put("profileComplete", profileComplete);
+        m.put("suspended", suspended);
+        m.put("canPublish", profileComplete && !suspended);
         m.put("iceFormatValid", org.getIceFormatValid());
         m.put("iceLegalName", org.getIceLegalName() == null ? "" : org.getIceLegalName());
         m.put("iceAddress", org.getIceAddress() == null ? "" : org.getIceAddress());

@@ -49,28 +49,31 @@
       <button type="button" class="is-on" role="tab" aria-selected="true" data-help-aud="all">Tout</button>
       <button type="button" role="tab" aria-selected="false" data-help-aud="candidat">Candidat</button>
       <button type="button" role="tab" aria-selected="false" data-help-aud="recruteur">Entreprise</button>
+      <button type="button" role="tab" aria-selected="false" data-help-aud="expert">Expert</button>
     </div>
 
     <ul class="hp-nav" aria-label="Sections de l’aide">
-      <li data-help-for="all candidat recruteur"><a href="#hirelink">HireLink en bref</a></li>
-      <li data-help-for="all candidat recruteur"><a href="#compte">Compte et connexion</a></li>
+      <li data-help-for="all candidat recruteur expert"><a href="#hirelink">HireLink en bref</a></li>
+      <li data-help-for="all candidat recruteur expert"><a href="#compte">Compte et connexion</a></li>
       <li data-help-for="all candidat"><a href="#candidat">Candidat</a></li>
       <li data-help-for="all recruteur"><a href="#recruteur">Entreprise</a></li>
-      <li data-help-for="all candidat recruteur"><a href="#formules">Formules</a></li>
-      <li data-help-for="all candidat recruteur"><a href="#donnees">Données et sécurité</a></li>
+      <li data-help-for="all expert"><a href="#expert">Expert</a></li>
+      <li data-help-for="all candidat recruteur expert"><a href="#formules">Formules</a></li>
+      <li data-help-for="all candidat recruteur expert"><a href="#donnees">Données et sécurité</a></li>
     </ul>
 
-    <section class="hp-section" id="hirelink" data-help-for="all candidat recruteur">
+    <section class="hp-section" id="hirelink" data-help-for="all candidat recruteur expert">
       <h2><span class="hp-num">1</span>HireLink en bref</h2>
-      <p class="hp-kicker">Un même service pour chercher un poste et pour recruter, avec un suivi clair de chaque candidature.</p>
+      <p class="hp-kicker">Un même service pour chercher un poste, pour recruter et pour accompagner, avec un suivi clair de chaque étape.</p>
       <ul class="hp-facts">
         <li><strong>Candidats</strong><span>ajoutez votre CV, vérifiez votre profil, cherchez parmi les offres HireLink et celles des sites d’emploi, postulez et suivez chaque étape.</span></li>
         <li><strong>Entreprises</strong><span>publiez vos offres, recevez les dossiers, avancez chaque candidature jusqu’à votre choix, organisez les entretiens en équipe.</span></li>
-        <li><strong>Assistant IA</strong><span>il lit un CV, prépare un entretien ou aide à rédiger. Il ne postule jamais et ne décide jamais à votre place.</span></li>
+        <li data-help-for="all expert"><strong>Experts</strong><span>faites vérifier votre expérience, proposez vos packs, acceptez les demandes et suivez vos séances et vos gains.</span></li>
+        <li><strong>Assistant IA</strong><span>il lit un CV, résume un dossier ou aide à rédiger. Il ne postule jamais et ne décide jamais à votre place.</span></li>
       </ul>
     </section>
 
-    <section class="hp-section" id="compte" data-help-for="all candidat recruteur">
+    <section class="hp-section" id="compte" data-help-for="all candidat recruteur expert">
       <h2><span class="hp-num">2</span>Compte et connexion</h2>
       <div class="faq">
         <details open>
@@ -102,7 +105,7 @@
         </details>
         <details>
           <summary>Comment les offres sont-elles classées ?</summary>
-          <p>Selon votre profil : compétences, métiers visés, lieux et contrats. La formule choisie ne change pas ce classement.</p>
+          <p>Selon votre recherche et votre profil : compétences, métiers visés, lieux et contrats. Votre formule ne change pas ce classement. Une entreprise HireLink Pro peut mettre en avant quelques offres parmi les résultats pertinents : elles portent le badge « Mis en avant » et passent en tête tant que l’entreprise a du stock de vues, et leur score de compatibilité n’est jamais modifié.</p>
         </details>
         <details>
           <summary>Comment postuler et suivre mes candidatures ?</summary>
@@ -129,7 +132,7 @@
       <div class="faq">
         <details>
           <summary>Comment mon entreprise est-elle vérifiée ?</summary>
-          <p>Le badge « Entreprise vérifiée » s’affiche automatiquement quand votre compte utilise une adresse e-mail professionnelle au nom de l’entreprise (pas une messagerie personnelle). L’ICE est facultatif : il complète la fiche de l’entreprise s’il est renseigné.</p>
+          <p>Par un <strong>dossier de vérification</strong>, pas seulement par l’e-mail. Il réunit le nom de l’entreprise, un identifiant légal (ICE) ou un site officiel, une preuve d’existence de l’organisation et une preuve que vous êtes autorisé à la représenter. L’équipe HireLink examine chaque pièce et motive sa décision. Le badge « Entreprise vérifiée » s’obtient après approbation du dossier. La publication ne l’attend pas : un recruteur dont le profil professionnel est complet peut publier ses offres, qui portent alors la mention « Entreprise non vérifiée ». Une adresse professionnelle reste recommandée, mais elle ne suffit pas à elle seule.</p>
         </details>
         <details>
           <summary>Puis-je préparer une offre sans la publier ?</summary>
@@ -141,7 +144,7 @@
         </details>
         <details>
           <summary>Combien de personnes peuvent rejoindre l’espace ?</summary>
-          <p>Essentiel : 1 siège. Professionnel : 5. Entreprise : 25. Une invitation en attente occupe un siège jusqu’à la réponse de la personne.</p>
+          <p>Gratuit : 1 siège. HireLink Pro : 5. Les espaces déjà au-delà gardent leurs membres. Une invitation en attente occupe un siège jusqu’à la réponse de la personne.</p>
         </details>
         <details>
           <summary>Comment avancer une candidature ?</summary>
@@ -150,36 +153,76 @@
       </div>
     </section>
 
-    <section class="hp-section" id="formules" data-help-for="all candidat recruteur">
-      <h2><span class="hp-num">5</span>Formules</h2>
-      <p class="hp-kicker">Les formules changent le nombre d’aides IA, d’offres et de sièges. Elles ne changent ni le classement des offres ni la vérification d’une entreprise.</p>
-      <table class="hp-plans">
-        <caption>Prix mensuels, sans engagement.</caption>
-        <thead>
-          <tr><th scope="col">Formule</th><th scope="col">Prix</th><th scope="col">Aides IA / mois</th><th scope="col">Offres actives</th><th scope="col">Sièges</th></tr>
-        </thead>
-        <tbody>
-          <tr data-help-for="all candidat"><th scope="row">Candidat · Gratuit</th><td>Gratuit</td><td><b>5</b></td><td>—</td><td>—</td></tr>
-          <tr data-help-for="all candidat"><th scope="row">Candidat · Performance</th><td>49 MAD / mois</td><td><b>40</b></td><td>—</td><td>—</td></tr>
-          <tr data-help-for="all recruteur"><th scope="row">Entreprise · Essentiel</th><td>Gratuit</td><td>—</td><td><b>3</b></td><td><b>1</b></td></tr>
-          <tr data-help-for="all recruteur"><th scope="row">Entreprise · Professionnel</th><td>299 MAD / mois</td><td><b>100</b></td><td><b>20</b></td><td><b>5</b></td></tr>
-          <tr data-help-for="all recruteur"><th scope="row">Entreprise · Entreprise</th><td>699 MAD / mois</td><td><b>200</b></td><td>Illimitées</td><td><b>25</b></td></tr>
-        </tbody>
-      </table>
-      <p class="hp-note">Vous changez de formule depuis <strong>Paramètres → Formule</strong> de votre espace. Côté entreprise, seul le Créateur peut le faire. Une facture est disponible dans votre espace après chaque paiement.</p>
+    <section class="hp-section" id="expert" data-help-for="all expert">
+      <h2><span class="hp-num">5</span>Côté expert</h2>
+      <p class="hp-kicker">Vous accédez à votre espace expert dès l’inscription ; votre profil et vos packs ne sont visibles aux candidats qu’après validation du dossier et d’au moins une spécialité.</p>
+      <div class="faq">
+        <details>
+          <summary>Comment mon dossier expert est-il vérifié ?</summary>
+          <p>Dans <strong>Mon dossier</strong>, déposez une preuve d’identité et une preuve de compétence, puis demandez les spécialités que vous proposez (CV, LinkedIn, entretiens, accompagnement au premier emploi). Chaque preuve est examinée et chaque spécialité approuvée séparément ; votre profil et vos packs ne deviennent visibles qu’après approbation du dossier et d’au moins une spécialité. Un diplôme n’est jamais imposé : la preuve attendue dépend de la spécialité.</p>
+        </details>
+        <details>
+          <summary>Comment se déroule une réservation ?</summary>
+          <p>Le candidat choisit un pack, puis un expert publié pour ce pack — ou laisse HireLink attribuer l’expert le plus adapté au paiement. Il retient sa première séance avec l’expert : au paiement, le montant est débité immédiatement, la séance est confirmée et la facture émise. Le créneau choisi reste retenu 10 minutes le temps de payer ; un créneau de votre calendrier vaut engagement, il ne peut plus être refusé. Vous accompagnez ensuite le candidat sur les séances suivantes, qu’il réserve dans votre planning. Une séance ne peut être terminée qu’une fois son horaire passé.</p>
+        </details>
+        <details>
+          <summary>Quand suis-je payé ?</summary>
+          <p>Chaque pack affiche la part de l’expert (<span data-expert-share>85</span> % du montant). Elle est enregistrée dès le paiement accepté, puis versée par l’équipe HireLink ; le suivi figure dans <strong>Revenus</strong>. Un candidat ne peut laisser un avis qu’après une séance terminée.</p>
+        </details>
+        <details>
+          <summary>Combien coûtent les packs ?</summary>
+          <p>Chaque pack est un paiement ponctuel, hors abonnement. Les prix ci-dessous viennent du catalogue en vigueur ; le montant exact est rappelé au paiement.</p>
+          <table class="hp-plans">
+            <caption>Packs de préparation, prix TTC.</caption>
+            <thead>
+              <tr><th scope="col">Pack</th><th scope="col">Prix</th></tr>
+            </thead>
+            <tbody data-pack-prices>
+              <tr><td colspan="2">Chargement des prix…</td></tr>
+            </tbody>
+          </table>
+        </details>
+        <details>
+          <summary>Que se passe-t-il si j’annule ou si le paiement échoue ?</summary>
+          <p>Le paiement est <strong>débité immédiatement</strong> : votre séance est confirmée et une facture est émise. Avant de payer, vous pouvez annuler à tout moment : aucun débit n’a lieu, et le créneau retenu 10 minutes est simplement libéré. Un paiement refusé ou interrompu ne débite rien. Une fois le montant débité, l’annulation en ligne n’est plus possible : contactez le support pour une demande de remboursement.</p>
+        </details>
+        <details>
+          <summary>Puis-je écrire aux candidats ?</summary>
+          <p>L’espace expert ne contient pas de messagerie. Les échanges utiles passent par la réservation, les notifications et le calendrier de la séance.</p>
+        </details>
+      </div>
     </section>
 
-    <section class="hp-section" id="donnees" data-help-for="all candidat recruteur">
-      <h2><span class="hp-num">6</span>Données et sécurité</h2>
+    <section class="hp-section" id="formules" data-help-for="all candidat recruteur expert">
+      <h2><span class="hp-num">6</span>Formules</h2>
+      <p class="hp-kicker">Deux formules par espace : Gratuit, déjà très complet, et Pro pour aller plus vite. Les entretiens (date, type, horaire) sont inclus pour tous. Les experts n’ont pas d’abonnement : ils reçoivent la part indiquée pour chaque pack (<span data-expert-share>85</span> % du montant).</p>
+      <table class="hp-plans">
+        <caption>Prix mensuels, sans engagement. Prix en vigueur affiché au paiement.</caption>
+        <thead>
+          <tr><th scope="col">Formule</th><th scope="col">Prix</th><th scope="col">Ce qui est inclus</th></tr>
+        </thead>
+        <tbody>
+          <tr data-help-for="all candidat"><th scope="row">Candidat · Gratuit</th><td>Gratuit</td><td>Toutes les offres, candidatures illimitées et suivi étape par étape, CV qui remplit votre profil, <b>5</b> crédits IA tous les 30 jours.</td></tr>
+          <tr data-help-for="all candidat"><th scope="row">Candidat · Pro</th><td>49 MAD / mois</td><td>Alerte instantanée sur les offres qui vous correspondent, score de compatibilité, badge « Pro » sur vos candidatures, « Qui a vu mes candidatures », <b>500</b> crédits IA / mois.</td></tr>
+          <tr data-help-for="all recruteur"><th scope="row">Entreprise · Gratuit</th><td>Gratuit</td><td><b>20</b> offres publiées par mois, candidatures de tous les profils, vues et nombre de candidats, logo sur vos offres, <b>5</b> crédits IA / mois, 1 siège.</td></tr>
+          <tr data-help-for="all recruteur"><th scope="row">Entreprise · HireLink Pro</th><td>299 MAD / mois</td><td>Offres illimitées, score de compatibilité avec filtre ≥ 80 % par défaut, <b>2000</b> vues sponsorisées / mois, <b>5</b> crédits IA / semaine + <b>400</b> crédits bonus / mois, 5 sièges.</td></tr>
+          <tr data-help-for="all expert"><th scope="row">Expert · Sans abonnement</th><td>—</td><td>Dossier et spécialités approuvés pour être visible ; <b><span data-expert-share>85</span> %</b> de chaque séance payée, versés par l’équipe HireLink.</td></tr>
+        </tbody>
+      </table>
+      <p class="hp-note">Vous changez de formule depuis <strong>Paramètres → Formule</strong> de votre espace. Côté entreprise, seul le Créateur peut le faire. Une facture est disponible dans votre espace après chaque paiement. Un expert n’a pas de formule : chaque réservation enregistre sa part.</p>
+    </section>
+
+    <section class="hp-section" id="donnees" data-help-for="all candidat recruteur expert">
+      <h2><span class="hp-num">7</span>Données et sécurité</h2>
       <ul class="hp-facts">
         <li><strong>Connexion</strong><span>mots de passe protégés, double authentification et clés d’accès disponibles depuis la page Sécurité.</span></li>
         <li><strong>CV et documents</strong><span>accessibles uniquement aux personnes concernées, supprimés avec votre compte.</span></li>
         <li><strong>Vos choix</strong><span>export de vos données, désactivation ou suppression du compte, à tout moment.</span></li>
       </ul>
-      <p class="hp-kicker hp-gap">Le détail de ce qui est conservé, et pourquoi, est sur la page <a href="security.html">Sécurité</a> et dans la <a href="legal/confidentialite.html">politique de confidentialité</a>.</p>
+      <p class="hp-kicker hp-gap">Le détail de ce qui est conservé, et pourquoi, est sur la page <a href="security.html">Sécurité</a> et dans la <a href="legal/conditions.html#confidentialite">politique de confidentialité</a>.</p>
     </section>
 
-    <section class="hp-section hp-support" data-help-for="all candidat recruteur">
+    <section class="hp-section hp-support" data-help-for="all candidat recruteur expert">
       <h2>Une question sans réponse ?</h2>
       <p class="hp-kicker">Décrivez ce que vous voyez à l’écran : nous vous répondons par e-mail, à <a href="mailto:support@hirelink.ma">support@hirelink.ma</a>.</p>
       <p class="hp-cta">
@@ -219,8 +262,8 @@
         </div>
         <div class="footer-col">
           <span class="footer-label">Légal</span>
-          <a href="legal/cgu.html">CGU</a>
-          <a href="legal/confidentialite.html">Confidentialité</a>
+          <a href="legal/conditions.html#conditions">CGU</a>
+          <a href="legal/conditions.html#confidentialite">Confidentialité</a>
         </div>
       </nav>
     </div>
@@ -231,6 +274,7 @@
   <script defer src="js/footer-year.js?v=20261101r"></script>
   <script defer src="js/nav.js?v=20261101r"></script>
   <script defer src="js/public-nav.js?v=20261106a"></script>
-  <script defer src="js/help-page.js?v=20261118v8"></script>
+  <script defer src="js/config.js?v=20261209a"></script>
+  <script defer src="js/help-page.js?v=20261215b"></script>
 </body>
 </html>

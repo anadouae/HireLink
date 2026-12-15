@@ -29,4 +29,12 @@ public final class TestDocuments {
             throw new IllegalStateException("Could not create test PDF", e);
         }
     }
+
+    /**
+     * Justificatif de vérification professionnelle : un vrai document, jamais un lien. Le centre refuse
+     * toute preuve sans fichier sauf LinkedIn et portfolio, qui sont des pages publiques.
+     */
+    public static org.springframework.mock.web.MockMultipartFile evidence(String name) {
+        return new org.springframework.mock.web.MockMultipartFile("file", name + ".pdf", "application/pdf", textPdf());
+    }
 }

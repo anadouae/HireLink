@@ -17,7 +17,7 @@
       location.replace(base + (session.role === "ADMINISTRATEUR" ? "app/admin.html" : session.role === "RECRUTEUR" ? "app/recruiter.html" : session.role === "FORMATEUR" ? "app/trainer.html" : "app/candidate-dashboard.html"));
       return;
     }
-    if (session.mustSetPassword && localStorage.getItem("hirelink.pw.skip") !== "1") {
+    if (session.mustSetPassword) {
       location.replace(base + "set-password.html");
       return;
     }

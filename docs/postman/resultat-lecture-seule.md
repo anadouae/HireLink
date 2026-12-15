@@ -19,9 +19,9 @@ Backend : Spring Boot sur `http://localhost:8081/api/v1`, base MariaDB `hirelink
 |---|---|---|---|---|---|---|
 | 1 | `/api/v1/health` | GET | 200 | 200 | 143 ms | 0.1 Ko |
 | 2 | `/api/v1/auth/config` | GET | 200 | 200 | 12 ms | 0.2 Ko |
-| 3 | `/api/v1/auth/login` | POST | 200 | 200 | 919 ms | 0.7 Ko |
-| 4 | `/api/v1/auth/login` | POST | 200 | 200 | 944 ms | 0.7 Ko |
-| 5 | `/api/v1/auth/login` | POST | 200 | 200 | 961 ms | 0.7 Ko |
+| 3 | `/api/v1/authvoir le fichier d'identifiants local (non versionné, non servi par l'application)` | voir le fichier d'identifiants local (non versionné, non servi par l'application) | 200 | 200 | 919 ms | 0.7 Ko |
+| 4 | `/api/v1/authvoir le fichier d'identifiants local (non versionné, non servi par l'application)` | voir le fichier d'identifiants local (non versionné, non servi par l'application) | 200 | 200 | 944 ms | 0.7 Ko |
+| 5 | `/api/v1/authvoir le fichier d'identifiants local (non versionné, non servi par l'application)` | voir le fichier d'identifiants local (non versionné, non servi par l'application) | 200 | 200 | 961 ms | 0.7 Ko |
 | 6 | `/api/v1/me` | GET | 200 | 200 | 26 ms | 1.8 Ko |
 | 7 | `/api/v1/me/export` | GET | 200 | 200 | 52 ms | 2.1 Ko |
 | 8 | `/api/v1/auth/me` | GET | 404 | 404 | 19 ms | 0.1 Ko |

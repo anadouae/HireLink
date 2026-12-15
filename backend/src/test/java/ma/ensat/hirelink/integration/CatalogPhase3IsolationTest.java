@@ -308,8 +308,22 @@ class CatalogPhase3IsolationTest {
         assertEquals(HttpStatus.OK, barePage.getStatusCode());
         assertTrue(((Number) barePage.getBody().get("totalElements")).intValue() >= 0);
 
+        // 30/11/2026 : « Pour toi » et le score sont réservés au Pro candidat. Un Gratuit reçoit matchLocked.
+        User freeSkilled = compte(Role.CANDIDAT);
+        freeSkilled.setSkills("Java, Spring Boot");
+        users.save(freeSkilled);
+        ResponseEntity<Map> locked = http.exchange(catalogUrl(Map.of(
+                        "country", "ALL", "forYou", "true", "minMatch", "50", "size", "20")),
+                HttpMethod.GET, auth(token(freeSkilled)), Map.class);
+        assertEquals(HttpStatus.OK, locked.getStatusCode());
+        assertEquals(Boolean.TRUE, locked.getBody().get("matchLocked"));
+        for (Object it : (List<?>) locked.getBody().get("items")) {
+            assertNull(((Map<?, ?>) it).get("matchScore"), "score envoyé à un candidat Gratuit");
+        }
+
         User skilled = compte(Role.CANDIDAT);
         skilled.setSkills("Java, Spring Boot");
+        skilled.setPlanTier(PlanTier.PERFORMANCE);
         users.save(skilled);
         // Filtre explicite minMatch=50 (forYou seul ne masque plus les scores faibles).
         ResponseEntity<Map> hit = http.exchange(catalogUrl(Map.of(

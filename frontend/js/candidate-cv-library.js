@@ -1,5 +1,5 @@
 /**
- * Bibliothèque multi-CV (T01) — liste, principal, renommer, télécharger, supprimer.
+ * BibliothÃ¨que multi-CV (T01) â€” liste, principal, renommer, tÃ©lÃ©charger, supprimer.
  * S'affiche sous la zone CV du profil sans remplacer l'import cascade existant.
  */
 (function (global) {
@@ -13,12 +13,12 @@
   async function load() {
     const host = $("cv-library");
     if (!host || !global.HireLinkAPI) return;
-    host.innerHTML = '<p class="muted">Chargement de la bibliothèque…</p>';
+    host.innerHTML = '<p class="muted">Chargement de la bibliothÃ¨queâ€¦</p>';
     try {
       const rows = await HireLinkAPI.api("/me/cvs", { noDedupe: true });
       paint(host, Array.isArray(rows) ? rows : []);
     } catch (err) {
-      host.innerHTML = '<p class="muted">Impossible de charger la bibliothèque : ' + esc(err.message) + "</p>";
+      host.innerHTML = '<p class="muted">Impossible de charger la bibliothÃ¨que : ' + esc(err.message) + "</p>";
     }
   }
 
@@ -32,14 +32,14 @@
           '<div class="cv-lib-acts">' +
           '<button type="button" class="btn btn-ghost btn-sm" data-act="open">Ouvrir</button>' +
           '<button type="button" class="btn btn-ghost btn-sm" data-act="rename">Renommer</button>' +
-          (r.primary ? "" : '<button type="button" class="btn btn-soft btn-sm" data-act="primary">Définir principal</button>') +
+          (r.primary ? "" : '<button type="button" class="btn btn-soft btn-sm" data-act="primary">DÃ©finir principal</button>') +
           '<button type="button" class="btn btn-ghost btn-sm btn-danger-ghost" data-act="delete">Supprimer</button>' +
           "</div></li>").join("") + "</ul>"
-      : '<p class="muted">Aucun CV dans la bibliothèque. Déposez-en un ci-dessus ou lors d’une candidature.</p>';
+      : '<p class="muted">Aucun CV dans la bibliothÃ¨que. DÃ©posez-en un ci-dessus ou lors dâ€™une candidature.</p>';
 
     host.innerHTML =
-      '<div class="cv-lib-head"><h3>Bibliothèque de CV</h3>' +
-      '<p class="muted">Plusieurs CV, un principal pour postuler rapidement. Les candidatures déjà envoyées gardent leur propre copie.</p></div>' +
+      '<div class="cv-lib-head"><h3>Ma bibliothÃ¨que de CV</h3>' +
+      '<p class="muted">Plusieurs CV, un principal pour postuler rapidement. Les candidatures dÃ©jÃ  envoyÃ©es gardent leur propre copie.</p></div>' +
       list +
       '<div class="cv-lib-upload"><label class="btn btn-soft btn-sm">Ajouter un CV' +
       '<input type="file" id="cv-lib-file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden /></label>' +
@@ -70,16 +70,24 @@
     if ($("cv-lib-as-primary") && $("cv-lib-as-primary").checked) fd.append("primary", "true");
     try {
       await HireLinkAPI.api("/me/cvs", { method: "POST", formData: fd });
-      HireLink.toast("Bibliothèque", "CV ajouté", "ok");
+      HireLink.toast("BibliothÃ¨que", "CV ajoutÃ©", "ok");
       load();
     } catch (err) {
-      HireLink.toast("Bibliothèque", err.message, "danger");
+      HireLink.toast("BibliothÃ¨que", err.message, "danger");
     }
+  }
+
+  /** La ligne a disparu cÃ´tÃ© serveur (liste chargÃ©e avant un changement de donnÃ©es) :
+   *  on rafraÃ®chit la bibliothÃ¨que au lieu d'afficher Â« CV introuvable Â». */
+  function gone() {
+    HireLink.toast("BibliothÃ¨que", "Ce CV nâ€™existe plus. La liste a Ã©tÃ© actualisÃ©e.", "ok");
+    load();
   }
 
   async function openFile(id) {
     try {
       const res = await HireLinkAPI.authFetch("/me/cvs/" + id + "/file");
+      if (res.status === 404) return gone();
       if (!res.ok) throw new Error("Ouverture impossible");
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
@@ -93,30 +101,32 @@
   async function rename(id, current) {
     const ok = await HireLink.openModal({
       title: "Renommer le CV",
-      description: "Ce libellé n’apparaît que dans votre bibliothèque.",
+      description: "Ce libellÃ© nâ€™apparaÃ®t que dans votre bibliothÃ¨que.",
       confirmLabel: "Enregistrer",
       bodyHtml: "<div class='rc-form'><div class='rc-field is-full'><label for='cv-lib-label'>Nom</label>" +
         "<input id='cv-lib-label' maxlength='120' value='" + esc(current || "") + "' /></div></div>"
     });
     if (!ok) return;
     const next = (document.getElementById("cv-lib-label").value || "").trim();
-    if (!next) return HireLink.toast("Bibliothèque", "Nom requis.", "danger");
+    if (!next) return HireLink.toast("BibliothÃ¨que", "Nom requis.", "danger");
     try {
       await HireLinkAPI.api("/me/cvs/" + id, { method: "PATCH", body: { label: next } });
-      HireLink.toast("Bibliothèque", "CV renommé", "ok");
+      HireLink.toast("BibliothÃ¨que", "CV renommÃ©", "ok");
       load();
     } catch (err) {
-      HireLink.toast("Bibliothèque", err.message, "danger");
+      if (err.status === 404) return gone();
+      HireLink.toast("BibliothÃ¨que", err.message, "danger");
     }
   }
 
   async function setPrimary(id) {
     try {
       await HireLinkAPI.api("/me/cvs/" + id, { method: "PATCH", body: { primary: true } });
-      HireLink.toast("Bibliothèque", "CV principal mis à jour", "ok");
+      HireLink.toast("BibliothÃ¨que", "CV principal mis Ã  jour", "ok");
       load();
     } catch (err) {
-      HireLink.toast("Bibliothèque", err.message, "danger");
+      if (err.status === 404) return gone();
+      HireLink.toast("BibliothÃ¨que", err.message, "danger");
     }
   }
 
@@ -124,26 +134,32 @@
     const ok = window.Mascotte && Mascotte.confirm
       ? await Mascotte.confirm({
           title: "Supprimer ce CV ?",
-          description: "Les candidatures déjà envoyées conservent leur pièce jointe.",
+          description: "Les candidatures dÃ©jÃ  envoyÃ©es conservent leur piÃ¨ce jointe.",
           confirmLabel: "Supprimer",
           cancelLabel: "Annuler",
           danger: true
         })
       : await HireLink.openModal({
           title: "Supprimer ce CV ?",
-          description: "Les candidatures déjà envoyées conservent leur pièce jointe.",
+          description: "Les candidatures dÃ©jÃ  envoyÃ©es conservent leur piÃ¨ce jointe.",
           confirmLabel: "Supprimer"
         });
     if (!ok) return;
     try {
       await HireLinkAPI.api("/me/cvs/" + id, { method: "DELETE" });
-      HireLink.toast("Bibliothèque", "CV supprimé", "ok");
+      HireLink.toast("BibliothÃ¨que", "CV supprimÃ©", "ok");
       load();
     } catch (err) {
-      HireLink.toast("Bibliothèque", err.message, "danger");
+      if (err.status === 404) return gone();
+      HireLink.toast("BibliothÃ¨que", err.message, "danger");
     }
   }
 
   global.HireLinkCvLibrary = { load: load };
   document.addEventListener("DOMContentLoaded", load);
+  // Un onglet laissÃ© ouvert peut garder une liste pÃ©rimÃ©e (CV supprimÃ© entre-temps, donnÃ©es rechargÃ©es) :
+  // au retour sur l'onglet, la bibliothÃ¨que se rÃ©aligne sur le serveur.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && document.getElementById("cv-library")) load();
+  });
 })(window);

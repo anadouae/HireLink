@@ -54,6 +54,11 @@ public class OrganizationInvitationService {
 
     @Transactional
     public Map<String, Object> create(User owner, String emailRaw, OrgRole role) {
+        return create(owner, emailRaw, role, null);
+    }
+
+    @Transactional
+    public Map<String, Object> create(User owner, String emailRaw, OrgRole role, Long departmentId) {
         Membership ownerMembership = organizations.requireMembership(owner);
         if (ownerMembership.getOrgRole() != OrgRole.OWNER) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Seul le créateur de l'espace peut inviter des membres");
@@ -128,6 +133,7 @@ public class OrganizationInvitationService {
         membership.setActive(false);
         membership.setAcceptedAt(null);
         memberships.save(membership);
+        organizations.applyMembershipDepartment(membership, org, departmentId);
 
         invitations.revokePending(org.getId(), email, Instant.now());
         byte[] raw = new byte[32];
@@ -149,8 +155,16 @@ public class OrganizationInvitationService {
                         + TTL_HOURS + " heures) :\n" + link, true);
         audit.ok("INVITATION_SENT", owner, "MEMBERSHIP", membership.getId(),
                 email + " → " + role.libelleFr() + " · « " + org.getName() + " »");
-        return Map.of("email", email, "orgRole", role.name(), "roleLabel", role.libelleFr(),
-                "status", "INVITATION_SENT", "expiresAt", invitation.getExpiresAt());
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("email", email);
+        body.put("orgRole", role.name());
+        body.put("roleLabel", OrganizationService.roleDisplayLabel(membership));
+        body.put("status", "INVITATION_SENT");
+        body.put("expiresAt", invitation.getExpiresAt());
+        body.put("departmentId", membership.getDepartment() == null ? null : membership.getDepartment().getId());
+        body.put("departmentName", membership.getDepartment() == null ? null : membership.getDepartment().getName());
+        body.put("userId", user.getId());
+        return body;
     }
 
     @Transactional(readOnly = true)

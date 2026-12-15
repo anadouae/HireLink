@@ -12,15 +12,17 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/tokens.css?v=20261103a" />
   <link rel="stylesheet" href="../css/design-system.css?v=20261106b" />
-  <link rel="stylesheet" href="../css/app.css?v=20261105l" />
+  <link rel="stylesheet" href="../css/app.css?v=20261130pro" />
   <link rel="stylesheet" href="../css/components.css?v=20261104h" />
-  <link rel="stylesheet" href="../css/shell.css?v=20261105c" />
+  <link rel="stylesheet" href="../css/shell.css?v=20261214b" />
   <link rel="stylesheet" href="../css/premium.css?v=20261107b" />
-  <link rel="stylesheet" href="../css/trainer.css?v=20261130c" />
-  <script data-role="FORMATEUR" src="../js/app-guard.js?v=20261129f"></script>
+  <link rel="stylesheet" href="../css/mascotte.css?v=20261105i" />
+  <link rel="stylesheet" href="../css/search.css?v=20261103d" />
+  <link rel="stylesheet" href="../css/trainer.css?v=20261215a" />
+  <script data-role="FORMATEUR" src="../js/app-guard.js?v=20261214b"></script>
   <script src="../js/theme.js?v=20261101r"></script>
 </head>
-<body class="rc" data-role="FORMATEUR" data-active="requests">
+<body class="rc" data-role="FORMATEUR" data-active="dashboard">
   <div class="rc-app">
     <aside class="rc-sidebar" id="rc-sidebar" aria-label="Menu principal"></aside>
     <div class="rc-main">
@@ -29,8 +31,8 @@
         <section class="tr-hero" aria-labelledby="tr-title">
           <div>
             <p class="rc-eyebrow">Espace expert</p>
-            <h1 id="tr-title">Demandes</h1>
-            <p class="tr-lead" id="tr-lead">Les candidats qui vous sont confiés. Acceptez une demande pour ouvrir la messagerie et le planning.</p>
+            <h1 id="tr-title">Tableau de bord</h1>
+            <p class="tr-lead" id="tr-lead">Vos clients, leurs packs payés et leurs séances. Chaque pack payé par un candidat est prêt à être planifié : le créneau réservé par le candidat vaut engagement, vous n’avez plus à l’accepter.</p>
           </div>
           <div class="tr-tools">
             <label class="tr-pack">Pack <select id="tr-pack"><option value="">Tous mes packs</option></select></label>
@@ -38,40 +40,60 @@
           </div>
         </section>
 
-        <div class="tr-verify" id="tr-verify" role="status" hidden></div>
+        <div id="tr-commit" hidden></div>
 
-        <section class="tr-view" id="view-demandes" aria-label="Demandes">
-          <div class="tr-filters" role="tablist" aria-label="Filtrer les demandes">
-            <button type="button" class="is-on" data-st="all">Toutes</button>
-            <button type="button" data-st="NEW">À accepter</button>
-            <button type="button" data-st="CONFIRMED">À planifier</button>
-            <button type="button" data-st="SCHEDULED">Réservées</button>
-            <button type="button" data-st="COMPLETED">Terminées</button>
+        <section class="tr-view" id="view-tableau" aria-label="Tableau de bord">
+          <div id="tr-dash" aria-live="polite"><div class="tr-empty">Chargement…</div></div>
+        </section>
+
+        <section class="tr-view" id="view-historique" aria-label="Historique" hidden>
+          <div id="tr-history" aria-live="polite"></div>
+        </section>
+
+        <section class="tr-view" id="view-clients" aria-label="Clients & packs" hidden>
+          <div class="tr-filters" id="tr-client-filters" role="tablist" aria-label="Filtrer par état du pack">
+            <button type="button" class="is-on" data-pst="all">Tous</button>
+            <button type="button" data-pst="EN_COURS">En cours</button>
+            <button type="button" data-pst="TERMINE_PAIEMENT_EN_ATTENTE">Terminé — versement à venir</button>
+            <button type="button" data-pst="PAYE">Payé</button>
           </div>
-          <div id="tr-list" class="tr-list" aria-live="polite"></div>
+          <div class="tr-packsbar">
+            <label>Mois de versement <input type="month" id="tr-packs-month" /></label>
+            <button type="button" class="btn btn-soft btn-sm" id="tr-packs-clear">Tous les mois</button>
+          </div>
+          <div id="tr-packs" aria-live="polite"></div>
         </section>
 
         <section class="tr-view" id="view-planning" aria-label="Planning" hidden>
+          <div id="tr-plan-overview" aria-live="polite"></div>
+          <section class="tr-card tr-plan-block">
+            <div class="tr-cardhead">
+              <h2>Séances réservées à venir</h2>
+              <span class="tr-tag" id="tr-plan-booked-count"></span>
+            </div>
+            <p class="tr-hint">Les séances choisies par vos clients sur leurs packs payés. Retrouvez le détail et les actions dans « Clients &amp; packs ».</p>
+            <div id="tr-plan-booked" aria-live="polite"></div>
+          </section>
+          <div id="tr-cal" class="tr-plan-blocks" aria-live="polite"></div>
           <form class="tr-card tr-slotform" id="tr-slot-form">
-            <h2>Ajouter un créneau</h2>
-            <p class="tr-hint">Heure du Maroc. Les candidats indiquent leurs disponibilités, puis réservent un de vos créneaux libres.</p>
-            <div class="tr-form">
+            <h2>Ajouter un créneau ponctuel</h2>
+            <p class="tr-hint">Heure du Maroc. Réservez-le à un pack précis ou ouvrez-le à tous vos packs ; les candidats le voient dans « Choix du créneau ».</p>
+            <div class="tr-form tr-form--slot">
+              <label>Pack <select name="slotPack" id="tr-slot-pack"><option value="">Tous mes packs</option></select></label>
               <label>Date <input type="date" name="day" required /></label>
               <label>Début <input type="time" name="start" required step="900" /></label>
               <label>Fin <input type="time" name="end" required step="900" /></label>
               <button type="submit" class="btn btn-primary">Ajouter</button>
             </div>
           </form>
-          <div id="tr-slots" class="tr-list" aria-live="polite"></div>
-        </section>
-
-        <section class="tr-view" id="view-messages" aria-label="Messagerie" hidden>
-          <div class="tr-chat">
-            <nav class="tr-threads" id="tr-threads" aria-label="Conversations"></nav>
-            <div class="tr-thread" id="tr-thread">
-              <div class="tr-empty">Choisissez une conversation.</div>
+          <section class="tr-card tr-plan-block">
+            <div class="tr-cardhead">
+              <h2>Créneaux ponctuels à venir</h2>
+              <span class="tr-tag" id="tr-slots-count"></span>
             </div>
-          </div>
+            <p class="tr-hint">Créneaux datés que vous ouvrez aux candidats. Un créneau libre peut être supprimé ; un créneau réservé est verrouillé.</p>
+            <div id="tr-slots" class="tr-list" aria-live="polite"></div>
+          </section>
         </section>
 
         <section class="tr-view" id="view-paiements" aria-label="Paiements" hidden>
@@ -79,19 +101,41 @@
           <div id="tr-earnings" class="tr-list" aria-live="polite"></div>
         </section>
 
-        <section class="tr-view" id="view-avis" aria-label="Avis" hidden>
-          <div id="tr-ratings" aria-live="polite"></div>
-        </section>
-
         <section class="tr-view" id="view-profil" aria-label="Profil" hidden>
+          <div class="tr-card tr-veriflink" style="margin-bottom:1rem">
+            <h2>Vérification professionnelle</h2>
+            <p class="tr-muted">Votre compte expert existe, mais vos compétences ne deviennent visibles qu’après validation de ce dossier par l’équipe HireLink. Aucune approbation automatique.</p>
+            <a class="btn btn-soft btn-sm" href="verification.html">Ouvrir mon dossier de vérification</a>
+          </div>
           <div id="tr-profile" aria-live="polite"></div>
+          <section class="tr-card tr-proofs" id="tr-proofs" aria-labelledby="tr-proofs-t">
+            <h2 id="tr-proofs-t">Mes justificatifs</h2>
+            <p class="tr-muted">L’équipe HireLink vérifie votre identité, vos qualifications et votre expérience avant de publier votre profil. Ces documents restent privés : les candidats ne les voient jamais.</p>
+            <div class="tr-dossier" id="tr-dossier" aria-live="polite"></div>
+            <h3>Documents déjà envoyés</h3>
+            <ul class="tr-proof-list" id="tr-proof-list"></ul>
+            <form id="tr-proof-form" class="tr-proof-form">
+              <label>Type<select name="kind" id="tr-proof-kind"></select></label>
+              <label>Description<input name="label" id="tr-proof-label" maxlength="160" required placeholder="Ex. Master GRH, Université Hassan II, 2015" />
+                <span class="field-ai"><button type="button" class="btn btn-ghost btn-sm" id="tr-proof-label-ai" data-ai-cost>Proposer une description</button></span>
+              </label>
+              <label id="tr-proof-url-row">Lien du profil ou du portfolio<input name="url" id="tr-proof-url" type="url" maxlength="500" placeholder="https://" /></label>
+              <label id="tr-proof-file-row">Fichier PDF, JPG ou PNG (5 Mo maximum)<input name="file" id="tr-proof-file" type="file" accept=".pdf,.jpg,.jpeg,.png" /><small class="tr-hint" id="tr-proof-file-note"></small></label>
+              <button type="submit" class="btn btn-primary btn-sm">Ajouter le justificatif</button>
+            </form>
+            <p class="tr-hint">Un document est obligatoire : seul un profil LinkedIn ou un portfolio en ligne peut être donné par lien. Pour une version plus récente, déposez le nouveau fichier dans votre dossier de vérification.</p>
+          </section>
         </section>
       </main>
     </div>
   </div>
-  <script src="../js/api.js?v=20261130c"></script>
+  <script src="../js/mascotte.js?v=20261105i"></script>
+  <script src="../js/api.js?v=20261214b"></script>
   <script src="../js/ui.js?v=20261105i"></script>
-  <script src="../js/app-shell.js?v=20261130c"></script>
-  <script src="../js/trainer.js?v=20261130c"></script>
+  <script src="../js/credits.js?v=20261215b4"></script>
+  <script src="../js/dates.js?v=20261209t4"></script>
+  <script src="../js/app-shell.js?v=20261215b"></script>
+  <script src="../js/rich-text.js?v=20261130ex"></script>
+  <script src="../js/trainer.js?v=20261215b"></script>
 </body>
 </html>

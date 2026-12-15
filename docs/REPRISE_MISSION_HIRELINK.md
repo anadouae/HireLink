@@ -52,7 +52,7 @@ HIRELINK_SERPER_API_KEY=
 - Le paiement est simulé (`MockPaymentProvider`). Aucun essai gratuit. Les formules gratuites permanentes Accès et Essentiel restent. Une formule payante n’est activée qu’après une transaction réussie.
 - La résiliation coupe l’accès à la fin de la période déjà réglée. Si aucune date de fin n’est enregistrée, l’accès reste.
 - Motifs de refus figés : REF01 à REF06. Le catalogue administrateur n’est plus modifiable.
-- Les e-mails sans SMTP sont `LOGGED` (en attente), pas envoyés.
+- Les e-mails sans SMTP sont `LOGGED` (en attentevoir le fichier d'identifiants local (non versionné, non servi par l'application) envoyés.
 - Le cahier des charges v6.1 est toujours absent. Les listes administrateur d’entreprises et d’utilisateurs restent filtrées côté navigateur. Le journal d’audit est paginé.
 - Les sections plus bas décrivent des états antérieurs. En cas de contradiction, cette section prévaut.
 
@@ -154,7 +154,7 @@ Introuvable dans le dépôt et sur le Bureau (les fichiers « v6 » trouvés sont un 
 
 Commit de sauvegarde, branche `finalisation/livraison`, sans push : `8dc3eb203054af4fc3d7a445119ac014637b401e`.
 
-Installation faite depuis un clone de ce commit, dossier `HireLink-install-8dc3eb2`, base `hirelink_install`, port **8092**, frontend statique **5502**. Le script `LANCER-HIRELINK.bat` n'a pas été exécuté : il viserait le port 8081 et la base `hirelink`. Le clone ne contenait ni `application-local.properties` ni `jwt.key`. SMTP absent. Après le démarrage, `hirelink.job_offers` valait toujours 118 et `hirelink_install.job_offers` 53.
+Installation faite depuis un clone de ce commit, dossier `HireLink-install-8dc3eb2`, base `hirelink_install`, port **8092**, frontend statique **5502**. Le script `LANCER-HIRELINK.bat` n'a pas été exécuté : il viserait le port 8081 et la base `hirelink`. Le clone ne contenait ni voir le fichier d'identifiants local (non versionné, non servi par l'application) ni `jwt.key`. SMTP absent. Après le démarrage, `hirelink.job_offers` valait toujours 118 et `hirelink_install.job_offers` 53.
 
 Preuves HTTP sur 8092 :
 

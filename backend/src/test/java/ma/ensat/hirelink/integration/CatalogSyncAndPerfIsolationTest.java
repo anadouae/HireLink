@@ -154,6 +154,7 @@ class CatalogSyncAndPerfIsolationTest {
         candidate.setSkills("Java, Spring Boot");
         candidate.setPreferredContracts("CDI");
         candidate.setPreferredLocations("Casablanca");
+        candidate.setPlanTier(PlanTier.PERFORMANCE); // « Pour toi » réservé au Pro candidat (30/11/2026)
         users.save(candidate);
 
         ResponseEntity<Map> res = http.exchange(

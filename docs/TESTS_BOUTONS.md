@@ -33,9 +33,9 @@ Méthode : chaque élément cliquable visible (liens, boutons, onglets, menus, f
 
 | page | rôle | variante | élément | action attendue | résultat |
 |---|---|---|---|---|---|
-| set-password.html | public | light | button#btn-passkey « Se connecter avec une passkey » | réagit au clic | LIMITE (aucun authentificateur WebAuthn en navigateur automatisé) |
-| set-password.html | public | dark | button#btn-passkey « Se connecter avec une passkey » | réagit au clic | LIMITE (aucun authentificateur WebAuthn en navigateur automatisé) |
-| set-password.html | public | mobile | button#btn-passkey « Se connecter avec une passkey » | réagit au clic | LIMITE (aucun authentificateur WebAuthn en navigateur automatisé) |
+| voir le fichier d'identifiants local (non versionné, non servi par l'application) | public | light | button#btn-passkey « Se connecter avec une passkey » | réagit au clic | LIMITE (aucun authentificateur WebAuthn en navigateur automatisé) |
+| voir le fichier d'identifiants local (non versionné, non servi par l'application) | public | dark | button#btn-passkey « Se connecter avec une passkey » | réagit au clic | LIMITE (aucun authentificateur WebAuthn en navigateur automatisé) |
+| voir le fichier d'identifiants local (non versionné, non servi par l'application) | public | mobile | button#btn-passkey « Se connecter avec une passkey » | réagit au clic | LIMITE (aucun authentificateur WebAuthn en navigateur automatisé) |
 | app/candidate-profile.html | candidat | light | button#btn-confirm-cv « Confirmer ces sections » | dans un volet replié | CORRIGÉ (désactivé tant qu’aucun CV n’est déposé, voir scénario) |
 | app/candidate-profile.html | candidat | light | button#coach-analyze « Faire la synthèse » | réagit au clic | OK (réponse métier 402 : crédits épuisés, message affiché) |
 | app/candidate-profile.html | candidat | dark | button#btn-confirm-cv « Confirmer ces sections » | dans un volet replié | CORRIGÉ (désactivé tant qu’aucun CV n’est déposé, voir scénario) |

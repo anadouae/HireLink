@@ -6,7 +6,7 @@
 |---|---|---|---|
 | 1 | Notification orpheline offre #158 | **PASS** | Clic / URL `candidate.html?offer=158` ? « Offre indisponible… » (toast + détail). Notif `1519` **conservée** (`link=offer:158`). Pas de suppression. |
 | 2 | Checkout `vatConfigured=false` | **PASS** | Libellés « Montant catalogue », « TVA non configurée », « Total affiché (simulation) » + note : pas un TTC fiscal définitif, aucun paiement réel. Badge Simulation. |
-| 3 | Migrations V000–V002 + runner | **PASS** | Fresh `hirelink_mig_fresh` ? 31 tables. Historique (drop legal/external puis upgrade) ? tables recréées. Fichiers **dans le dépôt** (`database/migrations/*`, `apply-migrations.ps1`). Client MySQL = outil local (`-Mysql`), pas un artefact manquant du repo. |
+| 3 | Migrations V000–V002 + runner | **PASS** | Fresh `hirelink_mig_fresh` ? 31 tables. Historique (drop legal/external puis upgrade) ? tables recréées. Fichiers **dans le dépôt** (`database/migrations/*`, `apply-migrations.ps1`). Client MySQL = outil local (`-Mysql`voir le fichier d'identifiants local (non versionné, non servi par l'application) un artefact manquant du repo. |
 | 4 | Git / secrets / captures | **PASS*** | Voir recommandations ci-dessous (*conditions pour publication). |
 | 5 | Régression | **PASS** | `BillingQuoteTest`+`LegalConsentServiceTest` OK ; prepub UI 3/3 ; démo `8081` UP + front `5500` 200. |
 
@@ -29,7 +29,7 @@
 |---|---|
 | `backend/target-*/` | Build locaux (désormais ignorés via `.gitignore`) |
 | `docs/security-control-*/shots/**` | Captures avec **données démo / PII** (noms, e-mails, dossiers) — ignorées |
-| Secrets | `application.properties` : seulement versions légales (OK). Pas de mot de passe ajouté. Conserver `application-local.properties` hors git. |
+| Secrets | `application.properties` : seulement versions légales (OK). Pas de mot de passe ajouté. Conserver voir le fichier d'identifiants local (non versionné, non servi par l'application) hors git. |
 
 ### Ordre de commits suggéré (quand autorisé)
 1. `database/` migrations + docs MIGRATIONS  

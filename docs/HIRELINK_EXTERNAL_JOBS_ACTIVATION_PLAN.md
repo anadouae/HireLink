@@ -89,7 +89,7 @@ Note : source de démonstration retirée. Les mentions historiques ci-dessous d�
 
 - [ ] Clé API obtenue sur **https://ma.jooble.org/api/about**.  
 - [ ] Validation ToS API / autorisation écrite si exigée.  
-- [ ] Clé stockée hors git (`application-local.properties` / env), jamais commitée.
+- [ ] Clé stockée hors git (POST / env), jamais commitée.
 
 ### Étapes
 

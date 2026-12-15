@@ -59,7 +59,7 @@ Ces observations sont des **clics et pages réellement rendues**, pas une analyse
 ## 4. Pages découvertes
 
 ### Public
-`index.html`, `auth.html`, `about.html`, `help.html`, `company.html`, `checkout.html`, `security.html`, `invitation.html`, `set-password.html`
+`index.html`, `auth.html`, `about.html`, `help.html`, `company.html`, `checkout.html`, `security.html`, `invitation.html`, voir le fichier d'identifiants local (non versionné, non servi par l'application)
 
 ### Candidat
 `candidate-dashboard`, `candidate`, `candidate-applications`, `candidate-profile`, `candidate-companies`, `candidate-settings`, `notifications`, `security`, `account`

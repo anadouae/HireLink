@@ -17,6 +17,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
     java.util.List<User> findAllByCompanyIce(String companyIce);
     long countByRole(Role role);
     List<User> findByRole(Role role);
+    /** Abonnement candidat : destinataires des alertes « offre qui vous correspond ». */
+    List<User> findByRoleAndPlanTier(Role role, ma.ensat.hirelink.model.PlanTier planTier);
     boolean existsByRole(Role role);
 
     List<User> findTop10ByFullNameContainingIgnoreCaseOrEmailContainingIgnoreCase(String name, String email);

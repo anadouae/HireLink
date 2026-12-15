@@ -1,6 +1,7 @@
 /**
  * Avant la candidature : complète formation + disponibilité si le profil est incomplet.
- * Le type de contrat vient de l'offre (déjà clair) : on l'enregistre dans le profil sans le redemander.
+ * Le type de contrat vient de l'offre (déjà clair) : affiché en lecture, jamais demandé.
+ * La disponibilité collectée ici n'est pas redemandée dans le parcours de candidature.
  * Enchaîne ensuite sur HireLinkApply.start.
  */
 (function (global) {
@@ -27,6 +28,28 @@
 
   function needsGate(p) {
     return !formationOk(p) || !availabilityOk(p);
+  }
+
+  /** Même échelle que l'offre (SkillMatchingService.candidateRank). */
+  var EXPERIENCE_OPTIONS = [
+    { code: "NONE", label: "Aucune expérience requise" },
+    { code: "JUNIOR", label: "Débutant (moins de 2 ans)" },
+    { code: "INTERMEDIATE", label: "Confirmé (2 à 5 ans)" },
+    { code: "SENIOR", label: "Senior (5 à 10 ans)" },
+    { code: "EXPERT", label: "Expert (plus de 10 ans)" },
+  ];
+  function mapExperienceLevel(raw) {
+    var v = String(raw || "").trim();
+    if (!v) return "";
+    var up = v.toUpperCase();
+    if (["NONE", "JUNIOR", "INTERMEDIATE", "SENIOR", "EXPERT"].indexOf(up) >= 0) return up;
+    var key = v.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    if (key === "stagiaire" || key.indexOf("aucune experience") === 0 || key === "sans experience") return "NONE";
+    if (key === "junior" || key.indexOf("debutant (moins") === 0) return "JUNIOR";
+    if (key === "confirme" || key.indexOf("confirme (2") === 0) return "INTERMEDIATE";
+    if (key === "senior" || key.indexOf("senior (5") === 0) return "SENIOR";
+    if (key === "lead" || key === "manager" || key.indexOf("expert") === 0) return "EXPERT";
+    return "";
   }
 
   function svg(name) {
@@ -186,9 +209,9 @@
         })
         .join("");
 
-      var title = "Complétez votre profil";
+      var title = "Complétez votre profil (facultatif)";
       var sub =
-        "Pour postuler à cette offre, nous avons besoin de quelques informations supplémentaires sur votre profil.";
+        "Ces précisions améliorent votre compatibilité avec l'offre. Vous pouvez aussi postuler tout de suite : rien n'est obligatoire pour envoyer une candidature.";
       var body = "";
       var primary = "Continuer";
       var showPrev = false;
@@ -211,19 +234,19 @@
           '"><div class="ic">' +
           svg("book") +
           '</div><div><strong>Formation et expérience</strong><span>École, domaine, année et niveau d\'expérience</span></div><div class="mark">' +
-          (fOk ? "?" : "") +
+          (fOk ? "✓" : "") +
           "</div></div>" +
           '<div class="hl-pgate-item' +
           (aOk ? " is-ok" : "") +
           '"><div class="ic">' +
           svg("cal") +
           '</div><div><strong>Votre disponibilité</strong><span>Date de démarrage souhaitée</span></div><div class="mark">' +
-          (aOk ? "?" : "") +
+          (aOk ? "✓" : "") +
           "</div></div>" +
           "</div>" +
           '<p class="hl-pgate-tip">' +
           svg("bolt") +
-          " Cela ne vous prendra que quelques minutes !</p>";
+          " Facultatif : votre candidature part sans ces informations. Elles servent seulement au score de compatibilité.</p>";
       } else if (state.step === "formation") {
         title = "Votre formation et votre expérience";
         sub =
@@ -231,37 +254,32 @@
         primary = "Valider";
         showPrev = true;
         var y = state.profile.graduationYear != null ? String(state.profile.graduationYear) : "";
-        var lvlNow = state.profile.experienceLevel || "";
-        var LVL = ["Stagiaire", "Junior", "Confirmé", "Senior", "Lead", "Manager"];
+        var lvlNow = mapExperienceLevel(state.profile.experienceLevel || "");
+        var LVL = EXPERIENCE_OPTIONS;
         var lvlOpts = ['<option value="">—</option>'];
         LVL.forEach(function (v) {
-          lvlOpts.push("<option" + (v === lvlNow ? " selected" : "") + ">" + v + "</option>");
+          lvlOpts.push('<option value="' + v.code + '"' + (v.code === lvlNow ? " selected" : "") + ">" + v.label + "</option>");
         });
-        if (lvlNow && LVL.indexOf(lvlNow) < 0) {
-          lvlOpts.push('<option value="' + esc(lvlNow) + '" selected>' + esc(lvlNow) + "</option>");
-        }
         body =
           offerHint +
           '<div class="hl-pgate-form" id="hl-pgate-form-edu">' +
-          '<label>1. Nom de l\'école<input class="form-control" id="pg-school" data-suggest="school" placeholder="Recherchez votre école" value="' +
+          '<label for="pg-school">École ou université principale<input class="form-control" id="pg-school" data-suggest="school" placeholder="Rechercher une école" value="' +
           esc(state.profile.school || "") +
           '" autocomplete="off" /></label>' +
-          '<label>2. Votre niveau d\'expérience<select class="form-control" id="pg-level">' +
-          lvlOpts.join("") +
-          "</select></label>" +
-          '<label>3. Votre domaine de formation<input class="form-control" id="pg-domain" data-suggest="domain" placeholder="Choisissez un domaine de formation" value="' +
+          '<label for="pg-domain">Domaine de formation<input class="form-control" id="pg-domain" data-suggest="domain" placeholder="Informatique, Finance…" value="' +
           esc(state.profile.educationDomain || "") +
           '" autocomplete="off" /></label>' +
-          '<label>4. Année d\'obtention (ou prévue)<input class="form-control" id="pg-year" type="number" min="1950" max="2100" step="1" placeholder="Ex. 2026" value="' +
+          '<label for="pg-year">Année d’obtention (ou prévue)<input class="form-control" id="pg-year" type="number" min="1950" max="2100" step="1" placeholder="2026" value="' +
           esc(y) +
           '" /></label>' +
+          '<label for="pg-level">Niveau d\'expérience<select class="form-control" id="pg-level">' +
+          lvlOpts.join("") +
+          "</select></label>" +
           "</div>";
       } else if (state.step === "availability") {
         title = "Votre disponibilité";
         sub =
-          "Indiquez à partir de quand vous pouvez commencer" +
-          (state.contract ? " pour ce " + state.contract : "") +
-          ".";
+          "Indiquez à partir de quand vous pouvez commencer. Cette information sera enregistrée sur votre profil et servira à toutes vos candidatures.";
         primary = "Continuer";
         showPrev = true;
         body =
@@ -304,15 +322,20 @@
         "</div>" +
         '<div class="hl-pgate-foot">' +
         '<button type="button" class="btn btn-ghost" id="pg-cancel">Annuler</button>' +
+        (state.step === "overview"
+          ? '<button type="button" class="btn btn-ghost" id="pg-skip">Postuler sans compléter</button>'
+          : "") +
         '<div style="display:flex;gap:.5rem;margin-left:auto">' +
         (showPrev ? '<button type="button" class="btn btn-ghost" id="pg-prev">Précédent</button>' : "") +
         '<button type="button" class="btn btn-primary" id="pg-next">' +
         esc(primary) +
-        " ?</button>" +
+        "</button>" +
         "</div></div>";
 
       card.querySelector("#pg-x").onclick = close;
       card.querySelector("#pg-cancel").onclick = close;
+      var skip = card.querySelector("#pg-skip");
+      if (skip) skip.onclick = finish;
       var prev = card.querySelector("#pg-prev");
       if (prev) {
         prev.onclick = function () {

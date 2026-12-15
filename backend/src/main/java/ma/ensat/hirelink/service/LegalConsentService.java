@@ -20,10 +20,10 @@ public class LegalConsentService {
     private final LegalAcceptanceRepository repository;
     private final AuditService audit;
 
-    @Value("${hirelink.legal.terms-version:cgu:2026-11-18}")
+    @Value("${hirelink.legal.terms-version:cgu:2026-12-14}")
     private String termsVersion;
 
-    @Value("${hirelink.legal.privacy-version:privacy:2026-11-18}")
+    @Value("${hirelink.legal.privacy-version:privacy:2026-12-14}")
     private String privacyVersion;
 
     public LegalConsentService(LegalAcceptanceRepository repository, AuditService audit) {

@@ -28,16 +28,16 @@ HireLink — CRUD Séance 4 + Pipeline
 
 □ Auth
 └ Login recruteur (owner)
-  POST http://127.0.0.1:8081/api/v1/auth/login [200 OK, 930B, 226ms]
+  voir le fichier d'identifiants local (non versionné, non servi par l'application) http://127.0.0.1:8081/api/v1/authvoir le fichier d'identifiants local (non versionné, non servi par l'application) [200 OK, 930B, 226ms]
   √  Login recruteur 200
   √  JWT présent
 
 └ Login candidat
-  POST http://127.0.0.1:8081/api/v1/auth/login [200 OK, 940B, 220ms]
+  voir le fichier d'identifiants local (non versionné, non servi par l'application) http://127.0.0.1:8081/api/v1/authvoir le fichier d'identifiants local (non versionné, non servi par l'application) [200 OK, 940B, 220ms]
   √  Login candidat 200
 
 └ Login admin
-  POST http://127.0.0.1:8081/api/v1/auth/login [200 OK, 933B, 228ms]
+  voir le fichier d'identifiants local (non versionné, non servi par l'application) http://127.0.0.1:8081/api/v1/authvoir le fichier d'identifiants local (non versionné, non servi par l'application) [200 OK, 933B, 228ms]
   √  Login admin 200
 
 □ CRUD Offres

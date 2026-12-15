@@ -39,6 +39,10 @@ public class User {
     @Column(nullable = false)
     private boolean active = true;
 
+    /** Compte de démonstration / test : signalé dans l'interface par un badge « DÉMO ». */
+    @Column(name = "is_demo", nullable = false)
+    private boolean demo = false;
+
     @Column(name = "must_set_password", nullable = false)
     private boolean mustSetPassword = false;
 
@@ -234,6 +238,8 @@ public class User {
 
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
+    public boolean isDemo() { return demo; }
+    public void setDemo(boolean demo) { this.demo = demo; }
 
     public boolean isMustSetPassword() { return mustSetPassword; }
     public void setMustSetPassword(boolean mustSetPassword) { this.mustSetPassword = mustSetPassword; }

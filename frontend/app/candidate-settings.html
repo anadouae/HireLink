@@ -12,16 +12,16 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/tokens.css?v=20261103a" />
   <link rel="stylesheet" href="../css/design-system.css?v=20261106b" />
-  <link rel="stylesheet" href="../css/app.css?v=20261105l" />
+  <link rel="stylesheet" href="../css/app.css?v=20261130pro" />
   <link rel="stylesheet" href="../css/components.css?v=20261104h" />
   <link rel="stylesheet" href="../css/search.css?v=20261103d" />
-  <link rel="stylesheet" href="../css/shell.css?v=20261105c" />
-  <link rel="stylesheet" href="../css/settings-page.css?v=20261118v8" />
+  <link rel="stylesheet" href="../css/shell.css?v=20261214b" />
+  <link rel="stylesheet" href="../css/settings-page.css?v=20261209r1" />
   <link rel="stylesheet" href="../css/candidate-guide.css?v=20261121a" />
   <link rel="stylesheet" href="../css/mascotte.css?v=20261105i" />
   <link rel="stylesheet" href="../css/premium.css?v=20261107b" />
   <link rel="stylesheet" href="../css/pay-sim.css?v=20261109a" />
-  <script data-role="CANDIDAT" src="../js/app-guard.js?v=20261101r"></script>
+  <script data-role="CANDIDAT" src="../js/app-guard.js?v=20261214b"></script>
   <script src="../js/theme.js?v=20261101r"></script>
 </head>
 <body class="rc" data-role="CANDIDAT" data-active="settings">
@@ -40,12 +40,12 @@
         <div class="rc-tabs" role="tablist" aria-label="Sections des paramètres">
           <button type="button" class="rc-tab is-on" role="tab" data-t="alertes">Alertes</button>
           <button type="button" class="rc-tab" role="tab" data-t="apparence">Apparence</button>
-          <button type="button" class="rc-tab" role="tab" data-t="plans">Formule</button>
+          <button type="button" class="rc-tab" role="tab" data-t="plans">Packs et abonnements</button>
           <button type="button" class="rc-tab" role="tab" data-t="donnees">Données et sécurité</button>
         </div>
 
         <div class="rc-panel" id="tab-alertes" role="tabpanel">
-          <section class="rc-card"><div class="rc-card-head"><div><h2>Alertes</h2><p>La cloche signale vos candidatures, entretiens et nouvelles offres correspondantes. Les alertes d’offres sont dans HireLink; aucun e-mail d’offre n’est envoyé.</p></div></div>
+          <section class="rc-card"><div class="rc-card-head"><div><h2>Alertes</h2><p>La cloche signale vos candidatures, vos entretiens et les nouvelles offres des entreprises suivies. Avec Pro, chaque nouvelle offre qui correspond à votre profil vous est signalée aussitôt, dans HireLink et par e-mail si l’interrupteur ci-dessous est activé.</p></div></div>
             <div class="rc-card-body">
               <div class="rc-setting"><div>Recevoir aussi par e-mail<small>Candidatures et entretiens</small></div><label class="switch"><input type="checkbox" id="set-mail" checked /><span class="slider"></span></label></div>
               <div class="rc-form" style="grid-template-columns: 1fr 1fr; margin-top: 1rem">
@@ -65,28 +65,45 @@
         </div>
 
         <div class="rc-panel" id="tab-plans" role="tabpanel" hidden>
+          <section class="rc-card">
+            <div class="rc-card-head"><div><h2>Mes packs et abonnements</h2><p>Votre formule en cours, la date où elle s’arrête, les packs que vous avez réservés et toutes vos factures — au même endroit. Aucun prélèvement automatique : l’accès reste ouvert jusqu’à la date indiquée.</p></div></div>
+            <div class="rc-card-body">
+              <div class="rc-bill-grid">
+                <div><span class="rc-bill-k">Formule</span><strong id="my-plan-label">Chargement…</strong></div>
+                <div><span class="rc-bill-k">Abonnement</span><strong id="my-plan-status">—</strong></div>
+                <div><span class="rc-bill-k">Fin de la période</span><strong id="my-plan-renews">—</strong></div>
+                <div><span class="rc-bill-k">Packs réservés</span><strong id="my-plan-count">—</strong></div>
+              </div>
+              <div class="rc-bill-actions"><button type="button" class="btn btn-ghost btn-sm" id="btn-billing-cancel" hidden>Résilier mon abonnement</button></div>
+              <h3 class="rc-bill-h">Mes packs réservés</h3>
+              <div id="my-packs"><p class="rc-muted">Chargement…</p></div>
+              <h3 class="rc-bill-h">Mes factures</h3>
+              <div id="my-invoices"></div>
+            </div>
+          </section>
           <div class="rc-grid rc-plan-grid">
             <section class="rc-card rc-plan" id="plan-gratuit"><div class="rc-card-head"><div><h2>Gratuit</h2><p data-plan-mark="gratuit">Formule en cours</p></div></div>
               <div class="rc-card-body"><ul class="rc-checks">
-                <li>Postuler et suivre chaque étape de vos candidatures</li>
-                <li>Offres classées selon vos compétences</li>
-                <li>5 aides IA tous les 30 jours</li>
+                <li>Vous cherchez parmi toutes les offres HireLink et du Web</li>
+                <li>Vous postulez gratuitement, sans limite de candidatures</li>
+                <li>Vous suivez chaque candidature étape par étape, entretiens compris</li>
+                <li>Votre CV remplit votre profil en un clic</li>
+                <li>On vous offre 5 crédits IA tous les 30 jours</li>
               </ul></div></section>
-            <section class="rc-card rc-plan" id="plan-performance"><div class="rc-card-head"><div><h2>Performance · 49 MAD / mois</h2><p data-plan-mark="performance">À activer</p></div></div>
+            <section class="rc-card rc-plan" id="plan-performance"><div class="rc-card-head"><div><h2>Pro · <span data-plan-price="PERFORMANCE">49</span> MAD / mois</h2><p data-plan-mark="performance">À activer</p></div></div>
               <div class="rc-card-body"><ul class="rc-checks">
-                <li>40 aides IA par mois</li>
-                <li>Synthèse du CV et amélioration du profil</li>
-                <li>Préparation d’entretien à partir du poste et de votre CV</li>
+                <li>Alerte instantanée (notification et e-mail) dès qu’une offre correspondant à votre profil est publiée</li>
+                <li>Score de compatibilité et offres qui vous correspondent</li>
+                <li>Badge « Pro » visible par les recruteurs sur vos candidatures</li>
+                <li>Qui a vu mes candidatures : les recruteurs qui ont ouvert votre dossier, et quand</li>
+                <li>500 crédits IA par mois</li>
               </ul>
-              <p class="rc-muted rc-plan-note">Votre profil n’est pas mis en avant artificiellement : le classement suit vos compétences. Vous pouvez revenir à Gratuit à tout moment.</p></div>
+              <p class="rc-muted rc-plan-note">Le badge Pro ne change pas l’ordre des candidatures chez le recruteur. Vous pouvez revenir à Gratuit à tout moment.</p></div>
               <div class="rc-card-foot">
-                <button type="button" class="btn btn-ghost" id="btn-billing-cancel" hidden>Résilier mon abonnement</button>
-                <button type="button" class="btn btn-primary" id="btn-billing-premium">Passer en Performance</button>
+                <button type="button" class="btn btn-primary" id="btn-billing-premium">Passer à Pro</button>
               </div></section>
           </div>
           <section class="rc-card rc-plan-usage"><div class="rc-card-head"><div><h2>Aides IA</h2><p id="credits-line">Chargement…</p></div></div></section>
-          <section class="rc-card"><div class="rc-card-head"><div><h2>Mes factures</h2><p>Les factures de vos abonnements.</p></div></div>
-            <div class="rc-card-body" id="my-invoices"></div></section>
         </div>
 
         <div class="rc-panel" id="tab-donnees" role="tabpanel" hidden>
@@ -100,15 +117,16 @@
   </div>
   <div class="rc-scrim" id="rc-scrim"></div>
   <script defer src="../js/mascotte.js?v=20261105i"></script>
-  <script defer src="../js/premium.js?v=20261106g"></script>
+  <script defer src="../js/premium.js?v=20261210a"></script>
   <script defer src="../js/ui.js?v=20261106g"></script>
-  <script defer src="../js/api.js?v=20261130c"></script>
+  <script defer src="../js/api.js?v=20261214b"></script>
   <script defer src="../js/search.js?v=20261101r"></script>
-  <script defer src="../js/credits.js?v=20261118d"></script>
-  <script defer src="../js/app-shell.js?v=20261130c"></script>
+  <script defer src="../js/credits.js?v=20261215b4"></script>
+  <script defer src="../js/dates.js?v=20261209t4"></script>
+  <script defer src="../js/app-shell.js?v=20261215b"></script>
   <script defer src="../js/candidate-guide.js?v=20261121a"></script>
-  <script defer src="../js/growth.js?v=20261118c"></script>
-  <script defer src="../js/invoices.js?v=20261109a"></script>
-  <script defer src="../js/candidate-settings.js?v=20261118v8"></script>
+  <script defer src="../js/growth.js?v=20261214b"></script>
+  <script defer src="../js/invoices.js?v=20261210c"></script>
+  <script defer src="../js/candidate-settings.js?v=20261214b"></script>
 </body>
 </html>

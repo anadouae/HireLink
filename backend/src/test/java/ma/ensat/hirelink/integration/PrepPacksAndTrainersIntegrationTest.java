@@ -1,15 +1,25 @@
 package ma.ensat.hirelink.integration;
 
+import ma.ensat.hirelink.model.ExpertSlot;
 import ma.ensat.hirelink.model.PlanTier;
 import ma.ensat.hirelink.model.Role;
+import ma.ensat.hirelink.model.Trainer;
 import ma.ensat.hirelink.model.User;
+import ma.ensat.hirelink.model.VerificationCase;
+import ma.ensat.hirelink.model.VerificationEvidence;
+import ma.ensat.hirelink.model.VerificationSpecialty;
+import ma.ensat.hirelink.repository.ExpertSlotRepository;
 import ma.ensat.hirelink.repository.PrepPackRepository;
 import ma.ensat.hirelink.repository.PrepReservationRepository;
 import ma.ensat.hirelink.repository.TrainerRepository;
 import ma.ensat.hirelink.repository.UserRepository;
+import ma.ensat.hirelink.repository.VerificationCaseRepository;
+import ma.ensat.hirelink.repository.VerificationEvidenceRepository;
+import ma.ensat.hirelink.repository.VerificationSpecialtyRepository;
 import ma.ensat.hirelink.security.ClientInfo;
 import ma.ensat.hirelink.security.JwtService;
 import ma.ensat.hirelink.service.SessionService;
+import ma.ensat.hirelink.service.VerificationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,9 +45,14 @@ class PrepPacksAndTrainersIntegrationTest {
     @Autowired UserRepository users;
     @Autowired TrainerRepository trainers;
     @Autowired PrepPackRepository packs;
+    @Autowired ExpertSlotRepository expertSlots;
     @Autowired PrepReservationRepository reservations;
     @Autowired SessionService sessions;
     @Autowired JwtService jwt;
+    @Autowired VerificationService verification;
+    @Autowired VerificationCaseRepository cases;
+    @Autowired VerificationEvidenceRepository evidence;
+    @Autowired VerificationSpecialtyRepository specialties;
     @Autowired JdbcTemplate jdbc;
 
     User admin;
@@ -54,9 +69,19 @@ class PrepPacksAndTrainersIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        wipe("verification_decisions");
+        wipe("verification_evidence");
+        wipe("verification_specialties");
+        wipe("verification_cases");
         wipe("prep_messages");
         wipe("prep_availabilities");
+        wipe("prep_target_offers");
+        wipe("expert_ratings");
+        wipe("expert_proofs");
         wipe("expert_slots");
+        wipe("prep_sessions");
+        wipe("prep_refunds");
+        wipe("prep_waitlist");
         wipe("expert_skills");
         wipe("expert_weekly_hours");
         wipe("expert_blocked_days");
@@ -69,6 +94,10 @@ class PrepPacksAndTrainersIntegrationTest {
         wipe("trainers");
         wipe("application_status_history");
         wipe("applications");
+        wipe("scorecard_entries");
+        wipe("scorecard_criteria");
+        wipe("offer_application_questions");
+        wipe("job_offer_tags");
         wipe("offer_pipeline_stages");
         wipe("job_offers");
         wipe("organization_departments");
@@ -124,10 +153,13 @@ class PrepPacksAndTrainersIntegrationTest {
 
     @Test
     void formateurPackReservationPaiementAffectationStatutAuthEtPersistance() {
-        // 1. Creer et modifier un formateur
+        // 1. Creer et modifier un formateur, lie a un compte expert
+        User expertAccount = save(Role.FORMATEUR, "Sara Mentor");
+        String expertTok = token(expertAccount);
         ResponseEntity<Map> tCreate = http.exchange("/api/v1/admin/prep/trainers", HttpMethod.POST,
                 json(adminTok, Map.of("fullName", "Sara Formatrice", "specialties", "CV, entretiens",
-                        "availabilityNote", "Lun-Ven", "status", "ACTIVE", "domains", List.of("CV"))), Map.class);
+                        "availabilityNote", "Lun-Ven", "status", "ACTIVE", "domains", List.of("CV"),
+                        "userId", expertAccount.getId())), Map.class);
         assertEquals(HttpStatus.OK, tCreate.getStatusCode(), () -> String.valueOf(tCreate.getBody()));
         Number trainerId = (Number) tCreate.getBody().get("id");
         assertEquals("Sara Formatrice", tCreate.getBody().get("fullName"));
@@ -137,6 +169,31 @@ class PrepPacksAndTrainersIntegrationTest {
         assertEquals(HttpStatus.OK, tPatch.getStatusCode());
         assertEquals("Sara Mentor", tPatch.getBody().get("fullName"));
         assertEquals("BUSY", tPatch.getBody().get("status"));
+        // Etat reel : dossier de verification complet, preuves validees et specialite CV approuvee.
+        Trainer reviewed = trainers.findById(trainerId.longValue()).orElseThrow();
+        reviewed.setBio("Recruteuse pendant dix ans, elle prepare les candidats au CV et aux entretiens.");
+        trainers.save(reviewed);
+        verification.ensureCase(expertAccount);
+        verification.requestSpecialty(expertAccount, "CV", null);
+        verification.addEvidence(expertAccount, "IDENTITY", "CIN", "Piece d'identite", "CASE", null,
+                null, ma.ensat.hirelink.support.TestDocuments.evidence("cin-" + trainerId));
+        verification.addEvidence(expertAccount, "DIPLOMA", "Diplome", "Diplome", "CASE", null,
+                null, ma.ensat.hirelink.support.TestDocuments.evidence("diplome-" + trainerId));
+        verification.submit(expertAccount);
+        VerificationCase dossier = cases.findByUserIdAndCaseType(expertAccount.getId(), "EXPERT").orElseThrow();
+        for (VerificationEvidence e : evidence.findByCaseIdOrderByCreatedAtAsc(dossier.getId())) {
+            verification.decideEvidence(admin, e.getId(), "VALIDATE", null);
+        }
+        VerificationSpecialty cvSpecialty = specialties
+                .findByTrainerIdAndSpecialtyCode(trainerId.longValue(), "CV").orElseThrow();
+        verification.decideSpecialty(admin, cvSpecialty.getId(), "APPROVE", null);
+        verification.decideCase(admin, dossier.getId(), "APPROVE", null,
+                Map.of("identity", true, "qualification", true, "experience", true));
+        assertEquals("APPROVED", trainers.findById(trainerId.longValue()).orElseThrow().getVerificationStatus());
+        Trainer approvedTrainer = trainers.findById(trainerId.longValue()).orElseThrow();
+        approvedTrainer.setCommitmentAccepted(true);
+        approvedTrainer.setCommitmentAcceptedAt(java.time.Instant.now());
+        trainers.save(approvedTrainer);
 
         // 2. Creer et modifier un pack (tarifs configurables)
         ResponseEntity<Map> pCreate = http.exchange("/api/v1/admin/prep/packs", HttpMethod.POST,
@@ -157,16 +214,26 @@ class PrepPacksAndTrainersIntegrationTest {
         ResponseEntity<List> catalog = http.exchange("/api/v1/prep/packs", HttpMethod.GET, auth(candTok), List.class);
         assertEquals(HttpStatus.OK, catalog.getStatusCode());
         assertFalse(catalog.getBody().isEmpty());
+        // La part expert est publique : l'aide affiche la valeur du catalogue, pas une constante recopiée.
+        Map<?, ?> firstPack = (Map<?, ?>) catalog.getBody().get(0);
+        assertEquals(85, ((Number) firstPack.get("expertSharePct")).intValue());
 
-        // 3. Reserver un pack
+        // L'expert s'inscrit lui-meme au pack depuis son espace (l'administration ne peut que le retirer).
+        ResponseEntity<Map> habilitation = http.exchange("/api/v1/prep/trainer/me", HttpMethod.PATCH,
+                json(expertTok, Map.of("packIds", List.of(packId))), Map.class);
+        assertEquals(HttpStatus.OK, habilitation.getStatusCode(), () -> String.valueOf(habilitation.getBody()));
+
+        // 3. Reserver un pack en choisissant l'expert : l'affectation precede le paiement.
         ResponseEntity<Map> reserved = http.exchange("/api/v1/prep/reservations", HttpMethod.POST,
-                json(candTok, Map.of("packId", packId, "note", "Besoin urgent")), Map.class);
+                json(candTok, Map.of("packId", packId, "note", "Besoin urgent", "trainerId", trainerId)), Map.class);
         assertEquals(HttpStatus.OK, reserved.getStatusCode(), () -> String.valueOf(reserved.getBody()));
         Number resId = (Number) reserved.getBody().get("id");
         assertEquals("PENDING", reserved.getBody().get("status"));
         assertEquals("UNPAID", reserved.getBody().get("paymentStatus"));
         assertEquals(350, ((Number) reserved.getBody().get("amountTtc")).intValue());
         assertEquals("ONE_SHOT_PACK", reserved.getBody().get("kind"));
+        assertEquals(trainerId.longValue(), ((Number) reserved.getBody().get("trainerId")).longValue());
+        assertEquals("Sara Mentor", reserved.getBody().get("trainerName"));
 
         // 7. Autorisations : autre candidat ne peut pas payer / admin seul pour formateurs
         ResponseEntity<Map> forbiddenPay = http.exchange("/api/v1/prep/reservations/" + resId + "/pay", HttpMethod.POST,
@@ -183,41 +250,44 @@ class PrepPacksAndTrainersIntegrationTest {
         assertEquals(HttpStatus.BAD_REQUEST, card.getStatusCode());
 
         String idem = "prep-ok-" + UUID.randomUUID();
+
+        // 6. Le paiement débite immédiatement, émet la facture et confirme la séance.
+        //    Il exige toutes les dates retenues (10 jours ouvrés × 2 h = 10 h ouvertes) et la case d'engagement.
+        for (int dow = 1; dow <= 5; dow++) {
+            jdbc.update("INSERT INTO expert_weekly_hours (trainer_id, day_of_week, start_minute, end_minute, slot_minutes) VALUES (?, ?, ?, ?, 60)",
+                    trainerId.longValue(), dow, 9 * 60, 11 * 60);
+        }
+        ExpertSlot firstSlot = new ExpertSlot();
+        firstSlot.setTrainerId(trainerId.longValue());
+        firstSlot.setStartsAt(java.time.Instant.now().plus(java.time.Duration.ofHours(48)));
+        firstSlot.setEndsAt(java.time.Instant.now().plus(java.time.Duration.ofHours(49)));
+        firstSlot = expertSlots.saveAndFlush(firstSlot);
+        ResponseEntity<Map> scheduled = http.exchange("/api/v1/prep/reservations/" + resId + "/schedule", HttpMethod.POST,
+                json(candTok, Map.of("sessions", List.of(Map.of("sessionNo", 1, "slotId", firstSlot.getId())))), Map.class);
+        assertEquals(HttpStatus.OK, scheduled.getStatusCode(), () -> String.valueOf(scheduled.getBody()));
+
         ResponseEntity<Map> paid = http.exchange("/api/v1/prep/reservations/" + resId + "/pay", HttpMethod.POST,
-                json(candTok, Map.of("scenario", "SUCCESS", "idempotencyKey", idem)), Map.class);
+                json(candTok, Map.of("scenario", "SUCCESS", "idempotencyKey", idem, "charterAccepted", true)), Map.class);
         assertEquals(HttpStatus.OK, paid.getStatusCode(), () -> String.valueOf(paid.getBody()));
-        assertEquals("PAID", paid.getBody().get("paymentStatus"));
-        assertEquals("CONFIRMED", paid.getBody().get("status"));
-        assertTrue(String.valueOf(paid.getBody().get("paymentRef")).startsWith("PREP-"));
-        assertEquals("SIMULATED", paid.getBody().get("paymentMode"));
+        assertEquals("PAID", paid.getBody().get("paymentStatus"), "le paiement débite le montant tout de suite");
+        assertEquals("SCHEDULED", paid.getBody().get("status"), "la séance 1 est fixée au paiement");
+        assertNotNull(paid.getBody().get("scheduledAt"), "le créneau retenu devient la 1re séance");
+        assertTrue(String.valueOf(paid.getBody().get("paymentRef")).startsWith("CAP-"), "référence de capture");
+        assertEquals("CARD", paid.getBody().get("paymentMode"));
+        assertNotNull(paid.getBody().get("capturedAt"));
 
         ResponseEntity<Map> replay = http.exchange("/api/v1/prep/reservations/" + resId + "/pay", HttpMethod.POST,
-                json(candTok, Map.of("scenario", "SUCCESS", "idempotencyKey", idem)), Map.class);
+                json(candTok, Map.of("scenario", "SUCCESS", "idempotencyKey", idem, "charterAccepted", true)), Map.class);
         assertEquals(HttpStatus.OK, replay.getStatusCode());
         assertEquals(paid.getBody().get("paymentRef"), replay.getBody().get("paymentRef"));
 
-        // 5. Habiliter l'expert pour le pack (domaine CV), puis l'affecter
-        ResponseEntity<Map> habilitation = http.exchange("/api/v1/admin/prep/trainers/" + trainerId + "/packs", HttpMethod.PUT,
-                json(adminTok, Map.of("packIds", List.of(packId))), Map.class);
-        assertEquals(HttpStatus.OK, habilitation.getStatusCode(), () -> String.valueOf(habilitation.getBody()));
-        ResponseEntity<Map> assigned = http.exchange("/api/v1/admin/prep/reservations/" + resId + "/assign", HttpMethod.POST,
-                json(adminTok, Map.of("trainerId", trainerId)), Map.class);
-        assertEquals(HttpStatus.OK, assigned.getStatusCode(), () -> String.valueOf(assigned.getBody()));
-        assertEquals(trainerId.longValue(), ((Number) assigned.getBody().get("trainerId")).longValue());
-        assertEquals("Sara Mentor", assigned.getBody().get("trainerName"));
-        assertEquals(Boolean.FALSE, assigned.getBody().get("trainerAccepted"));
-        assertNotNull(assigned.getBody().get("piiNote"));
-        assertFalse(assigned.getBody().containsKey("cvStorageName"));
-
-        // 6. Suivre et modifier le statut
-        ResponseEntity<Map> inProg = http.exchange("/api/v1/admin/prep/reservations/" + resId + "/status", HttpMethod.PATCH,
-                json(adminTok, Map.of("status", "IN_PROGRESS", "adminNote", "Seance 1")), Map.class);
-        assertEquals(HttpStatus.OK, inProg.getStatusCode());
-        assertEquals("IN_PROGRESS", inProg.getBody().get("status"));
-
-        ResponseEntity<Map> done = http.exchange("/api/v1/admin/prep/reservations/" + resId + "/status", HttpMethod.PATCH,
-                json(adminTok, Map.of("status", "COMPLETED")), Map.class);
-        assertEquals(HttpStatus.OK, done.getStatusCode());
+        // 6. La séance réalisée clôture le pack (une seule séance dans ce pack).
+        jdbc.update("UPDATE prep_sessions SET starts_at = ?, ends_at = ? WHERE reservation_id = ? AND session_no = 1",
+                java.sql.Timestamp.from(java.time.Instant.now().minusSeconds(7200)),
+                java.sql.Timestamp.from(java.time.Instant.now().minusSeconds(3600)), resId);
+        ResponseEntity<Map> done = http.exchange("/api/v1/prep/trainer/reservations/" + resId + "/sessions/1/complete",
+                HttpMethod.POST, auth(expertTok), Map.class);
+        assertEquals(HttpStatus.OK, done.getStatusCode(), () -> String.valueOf(done.getBody()));
         assertEquals("COMPLETED", done.getBody().get("status"));
 
         // 8. Persistance apres relecture
@@ -230,8 +300,8 @@ class PrepPacksAndTrainersIntegrationTest {
         assertEquals("PAID", row.get("paymentStatus"));
         assertEquals("Sara Mentor", row.get("trainerName"));
 
-        ResponseEntity<List> adminList = http.exchange("/api/v1/admin/prep/reservations", HttpMethod.GET, auth(adminTok), List.class);
-        assertEquals(HttpStatus.OK, adminList.getStatusCode());
-        assertFalse(adminList.getBody().isEmpty());
+        // Les routes héritées de l'ancienne gestion admin ont été retirées.
+        assertEquals(HttpStatus.NOT_FOUND, http.exchange("/api/v1/admin/prep/reservations", HttpMethod.GET, auth(adminTok), Map.class).getStatusCode());
+        assertEquals(HttpStatus.NOT_FOUND, http.exchange("/api/v1/admin/prep/exceptional-cases", HttpMethod.GET, auth(adminTok), Map.class).getStatusCode());
     }
 }

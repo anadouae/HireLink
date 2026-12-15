@@ -172,7 +172,7 @@ Entity / Table MySQL
 
 ### 3.5 Autres APIs utiles (hors “3 CRUD” mais livrées)
 
-- Auth : `/api/v1/auth/login`, OTP, Google  
+- Auth : `/api/v1/authvoir le fichier d'identifiants local (non versionné, non servi par l'application)`, OTP, Google  
 - Applications / pipeline : `/api/v1/applications/**`  
 - Organizations : `/api/v1/organizations/mine` (GET, PUT) + membres  
 - Scorecard, AI, OCR, Admin…
@@ -189,9 +189,9 @@ Entity / Table MySQL
 5. CRUD Notifications  
 
 **Comptes démo :**
-- `recruteur@hirelink.ma` / `Recruteur123!`  
-- `admin@hirelink.ma` / `Admin123!`  
-- `candidat@hirelink.ma` / `Candidat123!`
+- `recruteur@hirelink.ma` / voir le fichier d'identifiants local (non versionné, non servi par l'application)  
+- `admin@hirelink.ma` / voir le fichier d'identifiants local (non versionné, non servi par l'application)  
+- `candidat@hirelink.ma` / voir le fichier d'identifiants local (non versionné, non servi par l'application)
 
 ### 3.7 Livrables Séance 4
 

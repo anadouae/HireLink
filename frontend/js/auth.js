@@ -6,21 +6,9 @@
   const urlRole = ROLE_ALIASES[String(params.get("role") || "").trim().toUpperCase()] || null;
   let role = urlRole || "CANDIDAT";
   let pendingEmail = "";
+  let pendingAccount = null;
   let otpPurpose = "REGISTER";
-  let viaGoogle = false;
-  let profileStep = "role";
-  const COUNTRIES = [
-    ["🇲🇦", "Maroc", "212"], ["🇫🇷", "France", "33"], ["🇪🇸", "Espagne", "34"], ["🇵🇹", "Portugal", "351"],
-    ["🇧🇪", "Belgique", "32"], ["🇬🇧", "Royaume-Uni", "44"], ["🇩🇪", "Allemagne", "49"], ["🇮🇹", "Italie", "39"],
-    ["🇳🇱", "Pays-Bas", "31"], ["🇨🇭", "Suisse", "41"], ["🇨🇦", "Canada", "1"], ["🇺🇸", "États-Unis", "1"],
-    ["🇦🇪", "Émirats arabes unis", "971"], ["🇹🇳", "Tunisie", "216"], ["🇩🇿", "Algérie", "213"],
-    ["🇸🇳", "Sénégal", "221"], ["🇪🇬", "Égypte", "20"], ["🇨🇮", "Côte d'Ivoire", "225"], ["🇲🇱", "Mali", "223"],
-    ["🇲🇷", "Mauritanie", "222"], ["🇱🇧", "Liban", "961"], ["🇹🇷", "Turquie", "90"], ["🇮🇳", "Inde", "91"],
-    ["🇨🇳", "Chine", "86"], ["🇸🇦", "Arabie saoudite", "966"], ["🇶🇦", "Qatar", "974"]
-  ];
-  let phoneDial = "212";
-  let phoneCountryName = "Maroc";
-  const LEGAL_DRAFT = { termsVersion: "cgu:2026-11-18", privacyVersion: "privacy:2026-11-18" };
+  const LEGAL_DRAFT = { termsVersion: "cgu:2026-12-14", privacyVersion: "privacy:2026-12-14" };
   let legalVersions = Object.assign({}, LEGAL_DRAFT);
   const CONSENT_STORE = "hirelink.auth.draft";
 
@@ -31,9 +19,9 @@
   const googleBlock = document.getElementById("google-block");
 
   const panels = {
-    email: document.getElementById("form-email"),
     otp: document.getElementById("form-otp"),
     profile: document.getElementById("form-profile"),
+    setpw: document.getElementById("form-setpw"),
     password: document.getElementById("form-password"),
     passkey: document.getElementById("form-passkey"),
     mfa: document.getElementById("form-mfa"),
@@ -44,8 +32,8 @@
   };
   /* Aucun client Google ni mode démo : le bloc Google reste masqué. */
   let googleOff = false;
-  const NO_GOOGLE = ["otp", "profile", "mfa", "enroll", "backup", "forgot", "reset", "passkey"];
-  const NO_PIPE = ["password", "profile", "mfa", "enroll", "backup", "forgot", "reset", "passkey"];
+  const NO_GOOGLE = ["otp", "setpw", "mfa", "enroll", "backup", "forgot", "reset", "passkey"];
+  const NO_PIPE = ["password", "mfa", "enroll", "backup", "forgot", "reset", "passkey"];
   let mfaToken = "";
   let enrollToken = "";
   let pendingAuth = null;
@@ -109,63 +97,24 @@
     });
   }
 
-  function fieldValue(id) {
-    const el = document.getElementById(id);
-    return el ? String(el.value || "").replace(/\s+/g, " ").trim() : "";
-  }
-
-  function selectedMissions() {
-    return Array.from(document.querySelectorAll(".mission-card.is-on")).map((btn) => btn.dataset.contract);
-  }
-
-  function paintProfile() {
-    const recruiter = role === "RECRUTEUR";
-    const expert = role === "FORMATEUR";
-    const onSheet = profileStep !== "role";
-    document.getElementById("profile-role").classList.toggle("is-hidden", onSheet);
-    document.getElementById("profile-sheet").classList.toggle("is-hidden", !onSheet);
-    document.getElementById("sheet-identity").classList.toggle("is-hidden", profileStep === "missions");
-    document.getElementById("sheet-missions").classList.toggle("is-hidden", profileStep !== "missions");
-    document.getElementById("fields-recruteur").classList.toggle("is-hidden", !recruiter);
-    document.getElementById("fields-expert").classList.toggle("is-hidden", !expert);
-    document.getElementById("field-nationality").classList.toggle("is-hidden", role !== "CANDIDAT");
-    document.getElementById("field-birth").classList.toggle("is-hidden", role !== "CANDIDAT");
-    document.getElementById("step-kicker").classList.toggle("is-hidden", !recruiter);
-    document.getElementById("sheet-label").classList.toggle("is-hidden", !recruiter);
-    document.getElementById("field-password").classList.toggle("is-hidden", viaGoogle || profileStep === "missions");
-
-    if (!onSheet) {
-      title.textContent = "Précisez votre profil";
-      sub.textContent = "Le formulaire qui suit dépend de ce choix.";
-      return;
-    }
-    if (profileStep === "missions") {
-      title.textContent = "Types de mission proposés";
-      sub.textContent = "Sélectionnez un ou plusieurs types de contrats que vous proposez.";
-      document.getElementById("btn-profile-save").textContent = "Suivant";
-      return;
-    }
-    title.textContent = "Complétez votre profil";
-    sub.textContent = expert
-      ? "Votre profil sera vérifié par l’équipe HireLink avant d’être visible des candidats."
-      : recruiter
-        ? "Ces informations nous aideront à personnaliser votre expérience."
-        : "Ces informations nous aideront à vous proposer les meilleures opportunités.";
-    document.getElementById("btn-profile-save").textContent = expert
-      ? "Envoyer mon profil"
-      : recruiter ? "Enregistrer" : "Accéder au dashboard";
-  }
+  const ROLE_HINTS = {
+    CANDIDAT: "Vous entrerez dans votre espace avec votre e-mail. Vous complétez votre profil quand vous le souhaitez ; il est utile pour le score de compatibilité.",
+    RECRUTEUR: "Vous entrerez dans votre espace avec votre e-mail. Vous complétez ensuite votre profil professionnel pour publier vos offres ; la vérification de l’entreprise se demande depuis votre espace.",
+    FORMATEUR: "Vous entrerez dans votre espace avec votre e-mail. Vous complétez votre profil expert, votre engagement et votre dossier : vous n’apparaissez auprès des candidats qu’après validation."
+  };
 
   function selectRole(r) {
     role = r;
     document.querySelectorAll(".role-option").forEach((btn) => {
       btn.classList.toggle("is-selected", btn.dataset.role === r);
     });
-    if (profileStep !== "role") paintProfile();
+    const hint = document.getElementById("role-hint");
+    if (hint) hint.textContent = ROLE_HINTS[r] || ROLE_HINTS.CANDIDAT;
+    persistAuthDraft();
   }
 
   /** Une seule case couvre les conditions d'utilisation et la politique de confidentialité. */
-  const LEGAL_BOXES = ["accept-legal", "accept-legal-profile"];
+  const LEGAL_BOXES = ["accept-legal-profile"];
   const legalChecked = () => LEGAL_BOXES.some((id) => !!(document.getElementById(id) || {}).checked);
 
   function persistAuthDraft() {
@@ -186,13 +135,16 @@
       const raw = sessionStorage.getItem(CONSENT_STORE);
       if (!raw) return;
       const draft = JSON.parse(raw);
-      if (draft.email && document.getElementById("email") && !document.getElementById("email").value) {
-        document.getElementById("email").value = draft.email;
-      }
+      const fill = (id, value) => {
+        const el = document.getElementById(id);
+        if (el && value && !el.value) el.value = value;
+      };
+      fill("email", draft.email);
       LEGAL_BOXES.forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.checked = !!draft.acceptLegal;
       });
+      if (ROLE_ALIASES[draft.role]) selectRole(ROLE_ALIASES[draft.role]);
     } catch (_) { /* ignore */ }
   }
 
@@ -268,13 +220,11 @@
     document.getElementById("tab-register").classList.toggle("is-active", isReg);
     document.getElementById("tab-login").classList.toggle("is-active", !isReg);
     if (pill) pill.classList.toggle("is-login", !isReg);
-    const consents = document.getElementById("reg-consents");
-    if (consents) consents.hidden = !isReg;
     if (isReg) {
       title.textContent = "Créer un compte";
-      sub.textContent = "Avec Google, ou avec votre email puis un code.";
+      sub.textContent = "Choisissez votre espace et indiquez votre e-mail. Vous recevrez un code, puis vous définirez votre mot de passe.";
       setPipe(1);
-      showPanel("email");
+      showPanel("profile");
     } else {
       title.textContent = "Connexion";
       sub.textContent = "Email et mot de passe, code par e-mail, ou Google.";
@@ -319,28 +269,8 @@
     }, 280);
   }
 
-  function openProfile(auth) {
-    HireLinkAPI.setAuth(auth);
-    // Le rôle choisi via le lien (ou d'un clic) prime : un nouveau compte Google arrive toujours en CANDIDAT.
-    if (!urlRole && (auth.role === "RECRUTEUR" || auth.role === "CANDIDAT" || auth.role === "FORMATEUR")) selectRole(auth.role);
-    else selectRole(role);
-    const parts = (auth.fullName || "").trim().split(/\s+/).filter(Boolean);
-    const first = document.getElementById("reg-first");
-    const last = document.getElementById("reg-last");
-    if (first && !first.value && parts[0] && parts[0].indexOf("@") === -1) first.value = parts[0];
-    if (last && !last.value && parts.length > 1) last.value = parts.slice(1).join(" ");
-    mode = "register";
-    document.getElementById("tab-register").classList.add("is-active");
-    document.getElementById("tab-login").classList.remove("is-active");
-    if (pill) pill.classList.remove("is-login");
-    profileStep = "role";
-    setPipe(3);
-    showPanel("profile");
-    paintProfile();
-  }
-
   /** Réponse d'authentification : défi TOTP, enrôlement obligatoire ou session ouverte. */
-  function afterAuth(auth, viaProfile) {
+  function afterAuth(auth) {
     if (auth.mfaRequired && auth.mfaToken) {
       mfaToken = auth.mfaToken;
       mode = "login";
@@ -354,8 +284,7 @@
       startEnroll(auth.enrollToken);
       return;
     }
-    if (viaProfile) enterApp(auth);
-    else land(auth);
+    land(auth);
   }
 
   async function startEnroll(token) {
@@ -578,9 +507,11 @@
     });
   }
 
+  /** Le compte est créé avec un e-mail prouvé : aucun formulaire professionnel n'est imposé avant le dashboard. */
   function land(auth) {
-    if (!auth.profileComplete) {
-      openProfile(auth);
+    if (auth && auth.mustSetPassword) {
+      HireLinkAPI.setAuth(auth);
+      location.href = "set-password.html";
       return;
     }
     enterApp(auth);
@@ -598,25 +529,36 @@
     btn.addEventListener("click", () => selectRole(btn.dataset.role));
   });
 
-  document.getElementById("btn-role-continue").addEventListener("click", () => {
-    profileStep = "identity";
-    paintProfile();
-  });
+  function readAccountForm() {
+    return {
+      email: ((document.getElementById("email") || {}).value || "").trim(),
+    };
+  }
 
-  document.getElementById("btn-profile-back").addEventListener("click", () => {
-    profileStep = profileStep === "missions" ? "identity" : "role";
-    paintProfile();
-  });
-
-  document.querySelectorAll(".mission-card").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      btn.classList.toggle("is-on");
-      paintProfile();
-    });
-  });
-
-  panels.profile.addEventListener("input", () => {
-    if (profileStep === "identity") paintProfile();
+  panels.profile.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const account = readAccountForm();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(account.email)) {
+      HireLink.toast("Email invalide", "Indiquez une adresse e-mail valide.", "warn");
+      document.getElementById("email").focus();
+      return;
+    }
+    const consents = consentPayload(true);
+    if (!consents) return;
+    pendingAccount = Object.assign({}, account, consents, { role });
+    pendingEmail = account.email;
+    otpPurpose = "REGISTER";
+    persistAuthDraft();
+    try {
+      await sendOtp(account.email, "REGISTER");
+      setPipe(2);
+      title.textContent = "Vérification";
+      sub.textContent = "Saisissez le code reçu par email.";
+      showPanel("otp");
+      setTimeout(() => document.getElementById("otp").focus(), 50);
+    } catch (err) {
+      HireLink.toast("Échec", err.message, "danger");
+    }
   });
 
   document.getElementById("btn-back-email").addEventListener("click", () => {
@@ -628,53 +570,77 @@
     }
     setPipe(1);
     title.textContent = "Créer un compte";
-    sub.textContent = "Avec Google, ou avec votre email puis un code.";
-    showPanel("email");
-  });
-
-  panels.email.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const email = document.getElementById("email").value.trim();
-    if (!email) {
-      HireLink.toast("Email requis", "Indiquez une adresse valide.", "warn");
-      return;
-    }
-    if (mode === "register" && !consentPayload(true)) return;
-    pendingEmail = email;
-    otpPurpose = "REGISTER";
-    viaGoogle = false;
-    persistAuthDraft();
-    try {
-      await sendOtp(email, "REGISTER");
-      setPipe(2);
-      title.textContent = "Vérification";
-      sub.textContent = "Saisissez le code reçu par email.";
-      showPanel("otp");
-      HireLink.toast("Code envoyé", email, "ok");
-    } catch (err) {
-      HireLink.toast("Échec", err.message, "danger");
-    }
+    sub.textContent = "Choisissez votre espace et indiquez votre e-mail. Vous recevrez un code, puis vous définirez votre mot de passe.";
+    showPanel("profile");
+    setTimeout(() => document.getElementById("email").focus(), 50);
   });
 
   panels.otp.addEventListener("submit", async (e) => {
     e.preventDefault();
     const code = document.getElementById("otp").value.trim();
     try {
-      let body;
       if (otpPurpose === "LOGIN") {
-        body = { email: pendingEmail, code };
-      } else {
-        const consents = consentPayload(true);
-        if (!consents) return;
-        body = Object.assign({ email: pendingEmail, code, role: "CANDIDAT" }, consents);
+        const auth = await HireLinkAPI.api("/auth/verify-login-otp", {
+          method: "POST",
+          body: { email: pendingEmail, code },
+        });
+        document.getElementById("otp").value = "";
+        afterAuth(auth);
+        return;
       }
-      const auth = await HireLinkAPI.api(otpPurpose === "LOGIN" ? "/auth/verify-login-otp" : "/auth/verify-register-otp", {
+      if (!pendingAccount) {
+        HireLink.toast("Session interrompue", "Revenez au formulaire pour redemander un code.", "warn");
+        setPipe(1);
+        showPanel("profile");
+        return;
+      }
+      const auth = await HireLinkAPI.api("/auth/register/verify", {
         method: "POST",
-        body,
+        body: {
+          email: pendingEmail,
+          code,
+          role: pendingAccount.role,
+          acceptTermsVersion: pendingAccount.acceptTermsVersion,
+          acceptPrivacyVersion: pendingAccount.acceptPrivacyVersion,
+        },
       });
-      afterAuth(auth);
+      pendingAccount = null;
+      document.getElementById("otp").value = "";
+      HireLinkAPI.setAuth(auth);
+      setPipe(3);
+      title.textContent = "Votre mot de passe";
+      sub.textContent = "Dernière étape avant votre espace : choisissez un mot de passe pour vous reconnecter.";
+      showPanel("setpw");
+      setTimeout(() => document.getElementById("reg-password").focus(), 50);
     } catch (err) {
-      HireLink.toast("Code invalide", err.message, "danger");
+      HireLink.toast(otpPurpose === "LOGIN" ? "Code invalide" : "Inscription impossible", err.message, "danger");
+    }
+  });
+
+  panels.setpw.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const p1 = document.getElementById("reg-password").value;
+    const p2 = document.getElementById("reg-password2").value;
+    if (p1.length < 12) {
+      HireLink.toast("Mot de passe", "12 caractères minimum : une phrase de passe convient très bien.", "warn");
+      document.getElementById("reg-password").focus();
+      return;
+    }
+    if (p1 !== p2) {
+      HireLink.toast("Confirmation", "Les deux mots de passe ne correspondent pas.", "warn");
+      document.getElementById("reg-password2").focus();
+      return;
+    }
+    try {
+      const auth = await HireLinkAPI.api("/auth/set-password", { method: "POST", body: { password: p1 } });
+      HireLinkAPI.setAuth(auth);
+      try { sessionStorage.removeItem(CONSENT_STORE); } catch (_) {}
+      document.getElementById("reg-password").value = "";
+      document.getElementById("reg-password2").value = "";
+      HireLink.toast("Compte prêt", "Votre mot de passe est enregistré. Bienvenue dans votre espace.", "ok");
+      enterApp(auth);
+    } catch (err) {
+      HireLink.toast("Mot de passe refusé", err.message, "danger");
     }
   });
 
@@ -712,94 +678,6 @@
     }
   });
 
-  function checkedValues(name) {
-    return Array.from(document.querySelectorAll('input[name="' + name + '"]:checked')).map((el) => el.value);
-  }
-
-  function identityReady() {
-    const need = ["reg-first", "reg-last", "reg-phone", "reg-city"];
-    if (role === "CANDIDAT") need.push("reg-nationality", "reg-birth");
-    else if (role === "RECRUTEUR") need.push("companyName", "reg-job");
-    if (need.some((id) => !filled(id))) {
-      HireLink.toast("Profil incomplet", "Les champs marqués d'une étoile sont requis.", "warn");
-      return false;
-    }
-    if (role === "FORMATEUR") {
-      if (!checkedValues("xp-domain").length || !checkedValues("xp-method").length) {
-        HireLink.toast("Profil expert", "Choisissez au moins un pack et une façon d’accompagner.", "warn");
-        return false;
-      }
-      if (fieldValue("xp-bio").length < 40) {
-        HireLink.toast("Profil expert", "Présentez-vous en 40 caractères minimum.", "warn");
-        return false;
-      }
-    }
-    const digits = document.getElementById("reg-phone").value.replace(/\D/g, "").replace(/^0/, "");
-    if (digits.length < 6 || digits.length > 12) {
-      HireLink.toast("Téléphone", "Indiquez le numéro sans l'indicatif, par exemple 6 12 34 56 78.", "warn");
-      return false;
-    }
-    if (!viaGoogle && document.getElementById("reg-password").value.length < 12) {
-      HireLink.toast("Mot de passe", "12 caractères minimum : une phrase de passe convient très bien (ex. Atlas-Vert-Soleil-2026).", "warn");
-      return false;
-    }
-    return true;
-  }
-
-  panels.profile.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (profileStep === "role") return;
-    if (profileStep === "identity") {
-      if (!identityReady()) return;
-      if (role === "RECRUTEUR") {
-        profileStep = "missions";
-        paintProfile();
-        return;
-      }
-    }
-    if (role === "RECRUTEUR" && selectedMissions().length === 0) {
-      HireLink.toast("Missions", "Choisissez au moins un type de contrat.", "warn");
-      return;
-    }
-    const firstName = fieldValue("reg-first");
-    const lastName = fieldValue("reg-last");
-    if (!firstName || !lastName) {
-      HireLink.toast("Profil", "Écrivez le prénom dans le champ Prénom, et le nom dans le champ Nom.", "warn");
-      return;
-    }
-    const localPhone = document.getElementById("reg-phone").value.replace(/\D/g, "").replace(/^0/, "");
-    const consents = consentPayload(true);
-    if (!consents) return;
-    try {
-      const auth = await HireLinkAPI.api("/auth/complete-profile", {
-        method: "POST",
-        body: Object.assign({
-          role,
-          firstName,
-          lastName,
-          fullName: firstName + " " + lastName,
-          phone: "+" + phoneDial + localPhone,
-          phoneCountry: phoneCountryName,
-          city: fieldValue("reg-city"),
-          nationality: role === "CANDIDAT" ? fieldValue("reg-nationality") : null,
-          birthDate: role === "CANDIDAT" ? document.getElementById("reg-birth").value : null,
-          jobTitle: role === "RECRUTEUR" ? fieldValue("reg-job") : role === "FORMATEUR" ? (fieldValue("xp-job") || null) : null,
-          company: role === "RECRUTEUR" ? fieldValue("companyName") : null,
-          contracts: role === "RECRUTEUR" ? selectedMissions().join(", ") : null,
-          expertDomains: role === "FORMATEUR" ? checkedValues("xp-domain") : null,
-          expertMethods: role === "FORMATEUR" ? checkedValues("xp-method") : null,
-          expertBio: role === "FORMATEUR" ? document.getElementById("xp-bio").value.trim() : null,
-          expertProfileUrl: role === "FORMATEUR" ? (fieldValue("xp-url") || null) : null,
-          password: viaGoogle ? null : document.getElementById("reg-password").value,
-        }, consents),
-      });
-      try { sessionStorage.removeItem(CONSENT_STORE); } catch (_) {}
-      enterApp(auth);
-    } catch (err) {
-      HireLink.toast("Profil", err.message, "danger");
-    }
-  });
-
   panels.password.addEventListener("submit", async (e) => {
     e.preventDefault();
     const pwEmail = document.getElementById("email-pw").value.trim();
@@ -816,7 +694,7 @@
           password: document.getElementById("password").value,
         },
       });
-      afterAuth(auth, true);
+      afterAuth(auth);
     } catch (err) {
       HireLink.toast("Connexion refusée", err.message, "danger");
     }
@@ -846,8 +724,7 @@
   }
 
   async function finishGoogle(idToken, extra) {
-    viaGoogle = true;
-    const body = Object.assign({ idToken: idToken || null, role: null }, extra || {});
+    const body = Object.assign({ idToken: idToken || null, role: mode === "register" ? role : null }, extra || {});
     if (mode === "register") {
       const consents = consentPayload(true);
       if (!consents) throw new Error("Cochez les accords avant de continuer avec Google.");
@@ -948,62 +825,6 @@
       googleOff = true;
       if (googleBlock) googleBlock.hidden = true;
     });
-
-  function foldText(value) {
-    return String(value || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  }
-
-  function paintCountries(q) {
-    const menu = document.getElementById("phone-menu");
-    const needle = foldText(q);
-    if (!menu.dataset.built) {
-      menu.dataset.built = "1";
-      menu.innerHTML = '<input id="phone-filter" aria-label="Filtrer les pays" placeholder="Pays ou indicatif" />' + COUNTRIES.map(function (row, i) {
-        return '<button type="button" class="phone-opt" data-i="' + i + '"><span>' + row[0] + '</span><span>' + row[1] + '</span><small>+' + row[2] + '</small></button>';
-      }).join("");
-      const filter = menu.querySelector("#phone-filter");
-      filter.addEventListener("input", function () { paintCountries(filter.value); });
-      filter.addEventListener("click", function (e) { e.stopPropagation(); });
-      menu.addEventListener("click", function (e) { e.stopPropagation(); });
-      menu.querySelectorAll(".phone-opt").forEach(function (btn) {
-        btn.addEventListener("click", function (e) {
-          e.preventDefault();
-          const row = COUNTRIES[Number(btn.dataset.i)];
-          phoneDial = row[2];
-          phoneCountryName = row[1];
-          document.getElementById("phone-flag").textContent = row[0];
-          document.getElementById("phone-code").textContent = "+" + phoneDial;
-          menu.hidden = true;
-          document.getElementById("phone-country").setAttribute("aria-expanded", "false");
-          document.getElementById("reg-phone").focus();
-        });
-      });
-    }
-    menu.querySelectorAll(".phone-opt").forEach(function (btn) {
-      const row = COUNTRIES[Number(btn.dataset.i)];
-      const blob = foldText(row[1] + " " + row[2]);
-      btn.hidden = !!(needle && blob.indexOf(needle) < 0);
-      btn.classList.toggle("is-on", row[2] === phoneDial && row[1] === phoneCountryName);
-    });
-  }
-
-  document.getElementById("phone-country").addEventListener("click", function (e) {
-    e.preventDefault();
-    e.stopPropagation();
-    const menu = document.getElementById("phone-menu");
-    const open = menu.hidden;
-    menu.hidden = !open;
-    document.getElementById("phone-country").setAttribute("aria-expanded", open ? "true" : "false");
-    if (open) {
-      paintCountries("");
-      const filter = document.getElementById("phone-filter");
-      if (filter) { filter.value = ""; filter.focus(); }
-    }
-  });
-  document.addEventListener("click", function () {
-    const menu = document.getElementById("phone-menu");
-    if (menu) menu.hidden = true;
-  });
 
   selectRole(role);
   wireConsentUi();

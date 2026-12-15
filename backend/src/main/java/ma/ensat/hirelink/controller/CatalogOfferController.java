@@ -14,9 +14,12 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/v1/catalog")
+@Tag(name = "Catalogue — offres", description = "Offres publiées dans le catalogue public.")
 public class CatalogOfferController {
 
     private final CatalogOfferService catalog;
@@ -27,6 +30,7 @@ public class CatalogOfferController {
         this.syncRuns = syncRuns;
     }
 
+    @Operation(summary = "Offers")
     @GetMapping("/offers")
     public Map<String, Object> offers(
             @AuthenticationPrincipal User user,
@@ -86,6 +90,9 @@ public class CatalogOfferController {
             body.put("salaryAvailable", result.facets().get("salaryAvailable"));
         }
         body.put("searchNote", SEARCH_NOTE);
+        boolean locked = CatalogOfferService.matchLockedFor(user);
+        body.put("matchLocked", locked);
+        if (locked) body.put("matchLockedMessage", ma.ensat.hirelink.config.PlanSettings.CANDIDATE_MATCH_LOCKED_MESSAGE);
         return body;
     }
 
@@ -98,6 +105,7 @@ public class CatalogOfferController {
      * HireLink. Compteurs {@code facets} à additionner à ceux de /offers. Une source lente ou en panne est
      * simplement absente de la réponse.
      */
+    @Operation(summary = "Web offers")
     @GetMapping("/web-offers")
     public Map<String, Object> webOffers(
             @RequestParam(required = false) String q,
@@ -141,6 +149,7 @@ public class CatalogOfferController {
     }
 
     /** Reconstruit la projection (admin). Utile apres import isole. */
+    @Operation(summary = "Reindex")
     @PostMapping("/reindex")
     @PreAuthorize("hasRole('ADMINISTRATEUR')")
     public Map<String, Object> reindex() {

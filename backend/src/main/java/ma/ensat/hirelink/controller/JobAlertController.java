@@ -12,9 +12,12 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/v1/job-alerts")
+@Tag(name = "Alertes emploi", description = "Alertes de nouvelles offres pour les candidats.")
 public class JobAlertController {
     private final JobAlertSubscriptionRepository repository;
 
@@ -22,6 +25,7 @@ public class JobAlertController {
         this.repository = repository;
     }
 
+    @Operation(summary = "Lister les ressources")
     @GetMapping
     public List<Map<String, Object>> list(@AuthenticationPrincipal User user) {
         candidateOnly(user);
@@ -29,6 +33,7 @@ public class JobAlertController {
                 .map(this::row).toList();
     }
 
+    @Operation(summary = "Créer une ressource")
     @PostMapping
     public Map<String, Object> create(@AuthenticationPrincipal User user,
                                       @RequestBody Map<String, Object> body) {
@@ -56,6 +61,7 @@ public class JobAlertController {
         return row(repository.save(alert));
     }
 
+    @Operation(summary = "Supprimer une ressource")
     @DeleteMapping("/{id}")
     public Map<String, Object> delete(@AuthenticationPrincipal User user, @PathVariable Long id) {
         candidateOnly(user);

@@ -31,7 +31,7 @@
       <div class="auth-hero-copy">
         <p>Offres, dossiers et délais de réponse, dans le même espace.</p>
         <h2>Accès sécurisé à votre tableau de bord</h2>
-        <p>Connectez-vous pour postuler, suivre un dossier, ou publier une offre.</p>
+        <p>Connectez-vous pour postuler, suivre un dossier, publier une offre ou préparer vos entretiens.</p>
       </div>
     </aside>
 
@@ -44,30 +44,14 @@
         </div>
 
         <ol class="pipe-steps" id="pipe-steps" aria-label="Étapes d'inscription">
-          <li class="pipe-step is-active" data-step="1"><span>Email</span></li>
+          <li class="pipe-step is-active" data-step="1"><span>Compte</span></li>
           <li class="pipe-step" data-step="2"><span>Code</span></li>
-          <li class="pipe-step" data-step="3"><span>Profil</span></li>
+          <li class="pipe-step" data-step="3"><span>Mot de passe</span></li>
         </ol>
 
         <div class="auth-stage">
           <h2 id="auth-title">Créer un compte</h2>
           <p class="muted" id="auth-sub">Choisissez votre profil pour commencer.</p>
-
-          <form id="form-email" class="auth-step is-active auth-form" data-panel="email" novalidate>
-            <div class="field">
-              <label for="email" id="email-label">Email</label>
-              <input id="email" type="email" required placeholder="Entrez votre adresse e-mail" autocomplete="email" />
-            </div>
-            <section class="auth-consents" id="reg-consents" hidden aria-label="Accord">
-              <div class="auth-consent auth-consent--single">
-                <input type="checkbox" id="accept-legal" />
-                <label for="accept-legal">J’accepte les <a href="legal/conditions.html" target="_blank" rel="noopener" data-legal="all">conditions d’utilisation et la politique de confidentialité</a> de HireLink.</label>
-              </div>
-            </section>
-            <div class="auth-actions">
-              <button type="submit" class="btn btn-primary btn-block">Continuer</button>
-            </div>
-          </form>
 
           <form id="form-otp" class="auth-step auth-form" data-panel="otp" novalidate>
             <p class="field-hint" id="otp-hint">Un code à 6 chiffres vient d’être envoyé à votre adresse. Il est valable 15 minutes ; vérifiez vos indésirables s’il n’arrive pas.</p>
@@ -84,157 +68,50 @@
           </form>
 
           <form id="form-profile" class="auth-step auth-form" data-panel="profile" novalidate>
-            <div id="profile-role">
-              <div class="role-pick">
-                <button type="button" class="role-option is-selected" data-role="CANDIDAT" id="opt-candidat">
-                  <strong>Candidat</strong>
-                  <span>Vous cherchez un stage, un premier emploi ou un poste.</span>
-                </button>
-                <button type="button" class="role-option" data-role="RECRUTEUR" id="opt-recruteur">
-                  <strong>Recruteur</strong>
-                  <span>Vous publiez des offres pour une entreprise.</span>
-                </button>
-                <button type="button" class="role-option" data-role="FORMATEUR" id="opt-expert">
-                  <strong>Expert</strong>
-                  <span>Vous accompagnez des candidats : CV, entretiens, premier emploi.</span>
-                </button>
-              </div>
-              <div class="auth-actions">
-                <button type="button" class="btn btn-primary btn-block" id="btn-role-continue">Continuer</button>
-              </div>
+            <div class="role-pick">
+              <button type="button" class="role-option is-selected" data-role="CANDIDAT" id="opt-candidat">
+                <strong>Candidat</strong>
+                <span>Vous cherchez un stage, un premier emploi ou un poste.</span>
+              </button>
+              <button type="button" class="role-option" data-role="RECRUTEUR" id="opt-recruteur">
+                <strong>Recruteur</strong>
+                <span>Vous publiez des offres pour une entreprise.</span>
+              </button>
+              <button type="button" class="role-option" data-role="FORMATEUR" id="opt-expert">
+                <strong>Expert</strong>
+                <span>Vous accompagnez des candidats : CV, entretiens, premier emploi.</span>
+              </button>
             </div>
-
-            <div id="profile-sheet" class="is-hidden">
-              <div class="sheet" id="sheet-identity">
-                <p class="step-kicker is-hidden" id="step-kicker"><span>Étape 1 sur 2</span></p>
-                <p class="sheet-label is-hidden" id="sheet-label">Informations personnelles</p>
-                <div class="auth-grid">
-                  <div class="field">
-                    <label for="reg-first">Prénom *</label>
-                    <input id="reg-first" autocomplete="given-name" placeholder="Votre prénom" />
-                  </div>
-                  <div class="field">
-                    <label for="reg-last">Nom *</label>
-                    <input id="reg-last" autocomplete="family-name" placeholder="Votre nom" />
-                  </div>
-                </div>
-                <div class="field">
-                  <label for="reg-phone">Téléphone *</label>
-                  <div class="phone-row">
-                    <button type="button" class="phone-country" id="phone-country" aria-haspopup="listbox" aria-expanded="false">
-                      <span id="phone-flag">🇲🇦</span>
-                      <span id="phone-code">+212</span>
-                    </button>
-                    <div class="phone-menu" id="phone-menu" hidden></div>
-                    <input id="reg-phone" inputmode="tel" autocomplete="tel" placeholder="6 XX XX XX XX" maxlength="16" />
-                  </div>
-                </div>
-                <div class="auth-grid">
-                  <div class="field">
-                    <label for="reg-city">Ville *</label>
-                    <input id="reg-city" data-suggest="place" autocomplete="off" placeholder="Votre ville" />
-                  </div>
-                  <div class="field" id="field-nationality">
-                    <label for="reg-nationality">Nationalité *</label>
-                    <input id="reg-nationality" data-suggest="nationality" autocomplete="off" placeholder="Rechercher une nationalité…" />
-                  </div>
-                </div>
-                <div class="field" id="field-birth">
-                  <label for="reg-birth">Date de naissance *</label>
-                  <input id="reg-birth" type="date" />
-                </div>
-                <div id="fields-recruteur" class="is-hidden">
-                  <p class="sheet-label">Entreprise</p>
-                  <div class="field">
-                    <label for="companyName">Entreprise *</label>
-                    <input id="companyName" placeholder="Nom de votre entreprise" autocomplete="organization" />
-                  </div>
-                  <div class="field">
-                    <label for="reg-job">Fonction / poste *</label>
-                    <input id="reg-job" data-suggest="job" autocomplete="off" placeholder="Ex. Responsable des ressources humaines" />
-                  </div>
-                </div>
-                <div id="fields-expert" class="is-hidden">
-                  <p class="sheet-label">Votre accompagnement</p>
-                  <fieldset class="auth-choices" id="xp-packs">
-                    <legend>Packs que vous proposez *</legend>
-                    <label><input type="checkbox" name="xp-domain" value="CV" /> CV lisible par les logiciels de tri</label>
-                    <label><input type="checkbox" name="xp-domain" value="ENTRETIEN" /> Préparer ses entretiens</label>
-                    <label><input type="checkbox" name="xp-domain" value="COMPLET" /> Pack premier emploi</label>
-                  </fieldset>
-                  <fieldset class="auth-choices" id="xp-methods">
-                    <legend>Comment accompagnez-vous ? *</legend>
-                    <label><input type="checkbox" name="xp-method" value="VISIO" /> Visio</label>
-                    <label><input type="checkbox" name="xp-method" value="TELEPHONE" /> Téléphone</label>
-                    <label><input type="checkbox" name="xp-method" value="EMAIL" /> E-mail</label>
-                    <label><input type="checkbox" name="xp-method" value="PRESENTIEL" /> Présentiel</label>
-                  </fieldset>
-                  <div class="field">
-                    <label for="xp-job">Fonction actuelle</label>
-                    <input id="xp-job" maxlength="120" placeholder="Ex. Responsable recrutement" />
-                  </div>
-                  <div class="field">
-                    <label for="xp-bio">Présentation *</label>
-                    <textarea id="xp-bio" rows="4" minlength="40" maxlength="1500" placeholder="Votre parcours, les profils que vous accompagnez, votre approche."></textarea>
-                    <p class="field-hint">40 caractères minimum. Visible des candidats après vérification de votre profil.</p>
-                  </div>
-                  <div class="field">
-                    <label for="xp-url">Lien de profil ou portfolio</label>
-                    <input id="xp-url" type="url" maxlength="300" placeholder="https://" />
-                  </div>
-                  <p class="field-hint">L’équipe HireLink vérifie chaque profil expert avant de le montrer aux candidats. Les prix des packs sont fixés par HireLink ; vous recevez 85 % de chaque séance terminée.</p>
-                </div>
-                <div class="field" id="field-password">
-                  <label for="reg-password">Mot de passe *</label>
-                  <input id="reg-password" type="password" autocomplete="new-password" placeholder="12 caractères minimum" />
-                  <p class="field-hint">12 caractères minimum : une phrase de passe est idéale (ex. « Atlas-Vert-Soleil-2026 »). Les mots de passe trop courants sont refusés.</p>
-                </div>
+            <div class="field">
+              <label for="email">Email *</label>
+              <input id="email" type="email" required autocomplete="email" placeholder="vous@exemple.ma" />
+              <p class="field-hint">Un seul champ pour commencer : vous recevez un code de vérification, puis vous choisissez votre mot de passe. Le reste du profil se complète dans votre espace.</p>
+            </div>
+            <p class="field-hint" id="role-hint">Vous entrerez dans votre espace avec votre e-mail. Vous complétez votre profil quand vous le souhaitez ; il est utile pour le score de compatibilité.</p>
+            <section class="auth-consents" id="reg-consents-profile" aria-label="Accord">
+              <div class="auth-consent auth-consent--single">
+                <input type="checkbox" id="accept-legal-profile" />
+                <label for="accept-legal-profile">J’accepte les <a href="legal/conditions.html" target="_blank" rel="noopener" data-legal="all">conditions d’utilisation et la politique de confidentialité</a> de HireLink.</label>
               </div>
+            </section>
+            <div class="auth-actions">
+              <button type="submit" class="btn btn-primary btn-block" id="btn-profile-save">Recevoir mon code</button>
+            </div>
+          </form>
 
-              <div class="sheet is-hidden" id="sheet-missions">
-                <p class="step-kicker"><span>Étape 2 sur 2</span></p>
-                <p class="sheet-label">Types de contrats</p>
-                <div class="mission-grid" id="mission-grid">
-                  <button type="button" class="mission-card" data-contract="Stage">
-                    <strong>Stage</strong>
-                    <span>Pour un stage conventionné pendant ou à la fin de la formation.</span>
-                  </button>
-                  <button type="button" class="mission-card" data-contract="Job étudiant">
-                    <strong>Job étudiant</strong>
-                    <span>Pour des missions adaptées à l'emploi du temps étudiant.</span>
-                  </button>
-                  <button type="button" class="mission-card" data-contract="Bénévolat">
-                    <strong>Bénévolat</strong>
-                    <span>Pour une mission de bénévolat au sein d'une association.</span>
-                  </button>
-                  <button type="button" class="mission-card" data-contract="Premier emploi">
-                    <strong>Premier emploi</strong>
-                    <span>Pour les jeunes diplômés à la recherche d'un premier contrat.</span>
-                  </button>
-                  <button type="button" class="mission-card" data-contract="CDI">
-                    <strong>CDI</strong>
-                    <span>Vous disposez d'une première expérience et recherchez un nouveau poste.</span>
-                  </button>
-                  <button type="button" class="mission-card" data-contract="CDD">
-                    <strong>CDD</strong>
-                    <span>Pour les contrats à durée déterminée ne dépassant pas 6 mois.</span>
-                  </button>
-                </div>
-              </div>
-
-              <section class="auth-consents" id="reg-consents-profile" aria-label="Accord">
-                <div class="auth-consent auth-consent--single">
-                  <input type="checkbox" id="accept-legal-profile" />
-                  <label for="accept-legal-profile">J’accepte les <a href="legal/conditions.html" target="_blank" rel="noopener" data-legal="all">conditions d’utilisation et la politique de confidentialité</a> de HireLink.</label>
-                </div>
-              </section>
-              <div class="sheet-foot">
-                <p class="sheet-note">Vos informations restent confidentielles.</p>
-                <div class="sheet-actions">
-                  <button type="button" class="btn btn-ghost" id="btn-profile-back">Retour</button>
-                  <button type="submit" class="btn btn-primary" id="btn-profile-save">Accéder au dashboard</button>
-                </div>
-              </div>
+          <form id="form-setpw" class="auth-step auth-form" data-panel="setpw" novalidate>
+            <p class="field-hint">Votre adresse e-mail est vérifiée. Choisissez maintenant votre mot de passe : il servira à vous reconnecter.</p>
+            <div class="field">
+              <label for="reg-password">Mot de passe *</label>
+              <input id="reg-password" type="password" autocomplete="new-password" minlength="12" required placeholder="12 caractères minimum" />
+              <p class="field-hint">12 caractères minimum : une phrase de passe convient très bien (ex. « Atlas-Vert-Soleil-2026 »). Les mots de passe trop courants sont refusés.</p>
+            </div>
+            <div class="field">
+              <label for="reg-password2">Confirmation *</label>
+              <input id="reg-password2" type="password" autocomplete="new-password" minlength="12" required placeholder="Répétez votre mot de passe" />
+            </div>
+            <div class="auth-actions">
+              <button type="submit" class="btn btn-primary btn-block" id="btn-setpw-save">Définir mon mot de passe et entrer</button>
             </div>
           </form>
 
@@ -372,13 +249,13 @@
   <script src="js/config.js?v=20261109a"></script>
   <script src="js/mascotte.js?v=20261105i"></script>
   <script src="js/ui.js?v=20261106g"></script>
-  <script src="js/api.js?v=20261130c"></script>
+  <script src="js/api.js?v=20261214b"></script>
   <script src="js/password-toggle.js?v=20261101r"></script>
   <script src="js/search.js?v=20261101r"></script>
   <script src="js/places.js?v=20261103h"></script>
   <script src="js/suggest.js?v=20261103g"></script>
   <script src="js/webauthn.js?v=20261101r"></script>
-  <script src="js/auth.js?v=20261130c"></script>
+  <script src="js/auth.js?v=20261214b"></script>
 <script defer src="js/premium.js?v=20261106g"></script>
 </body>
 </html>

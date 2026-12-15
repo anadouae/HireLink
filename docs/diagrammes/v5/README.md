@@ -12,7 +12,7 @@ Vingt et un fichiers livrables — dix sources `.puml`, dix PNG et l'export BPMN
 | `03_sequence_candidature.png` | UML séquence | `POST /applications` : filtre JWT, anti-doublon 409, score, notification |
 | `11_sequence_offre_externe.puml` | UML séquence | source autorisée, consultation, redirection. PNG `11_sequence_offre_externe.png` généré depuis ce fichier. |
 | `04_sequence_entretien.png` | UML séquence | planification, réponse du candidat, rappel J-1, export `.ics` |
-| `05_sequence_authentification.png` | UML séquence | mot de passe, CAPTCHA après 2 échecs, `POST /auth/mfa/verify`, Google, passkey, sessions |
+| `05_sequence_authentification.png` | UML séquence | mot de passe, CAPTCHA après 2 échecs, voir le fichier d'identifiants local (non versionné, non servi par l'application), Google, passkey, sessions |
 | `06_activite_pipeline.png` | UML activité | `applications.status` : SUBMITTED → SCREENING → SHORTLISTED → INTERVIEW, REJECTED, WITHDRAWN |
 | `07_paquets.png` | UML paquets | frontend → controllers → services → repositories → modèle, plus les sorties réseau |
 | `08_deploiement.png` | UML déploiement | navigateur :5500, JVM :8081, MariaDB :3306, disque `backend/data`, API LLM |

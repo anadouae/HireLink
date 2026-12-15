@@ -40,7 +40,8 @@ Ne copiez **pas** de dump SQL depuis une autre machine.
 
 ```bat
 set HIRELINK_REALDB_USERNAME=root
-set HIRELINK_REALDB_PASSWORD=VOTRE_MOT_DE_PASSE
+set HIRELINK_REALDB_PASSWORD=
+REM voir le fichier d'identifiants local (non versionné, non servi par l'application) — renseigner HIRELINK_REALDB_PASSWORD, ou laisser vide si le compte MySQL n'a pas de mot de passe.
 ```
 
 4. L’application officielle utilise la base existante `hirelink`. Vérifiez-la avec `scripts\INSTALL-DB.bat`, qui est en lecture seule. Elle n’est jamais créée ni réinitialisée automatiquement.
@@ -98,14 +99,16 @@ Ouvrir [http://127.0.0.1:5500/](http://127.0.0.1:5500/) (pas `file://`).
 
 ## 7. Comptes de démonstration (fixtures de test uniquement)
 
+Mot de passe : voir le fichier d'identifiants local (non versionné, non servi par l'application). Ces comptes ne sont plus affichés dans l'application.
+
 Ces comptes ne sont pas garantis dans la base officielle `hirelink`. Le seed reste désactivé sur l’application officielle.
 
-| E-mail | Mot de passe | Rôle |
+| E-mail | Rôle |
 |---|---|---|
-| `candidat@hirelink.ma` | `Candidat123!` | Candidat |
-| `recruteur@hirelink.ma` | `Recruteur123!` | Recruteur (membre) |
-| `n.bennani@atlasdigital.ma` | `Recruteur123!` | **Owner** (facturation) |
-| `admin@hirelink.ma` | `Admin123!` | Administrateur |
+| `candidat@hirelink.ma` | Candidat |
+| `recruteur@hirelink.ma` | Recruteur (membre) |
+| `n.bennani@atlasdigital.ma` | **Créateur** (facturation) |
+| `admin@hirelink.ma` | Administrateur |
 
 Détail : `docs/GUIDE_INSTALLATION_ET_TEST.md`.
 

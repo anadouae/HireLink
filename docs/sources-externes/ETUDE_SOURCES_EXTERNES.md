@@ -109,7 +109,7 @@ Les meilleures pistes gratuites et structurées sont surtout internationales, pa
 5. **Emploi-public.ma** — portail officiel des concours et emplois publics au Maroc, page d'accueil vérifiée. Aucun flux JSON/RSS public n'a été trouvé. Forte valeur locale : préparer une demande de référencement limité (titre, employeur, lieu, date, lien), sans collecter la page.
 6. **ReliefWeb (emplois humanitaires)** — documentation d'une API officielle (désormais en v2, avec `appname` préapprouvé). L'ancienne v1 a renvoyé 410, la v2 un 403 sans identifiant approuvé. Pertinent pour l'Afrique, mais accès à demander, et les conditions générales du site restent restrictives sur la réutilisation commerciale.
 
-**France Travail (API Offres d'emploi v2)** serait en principe gratuite après inscription, mais une fiche data.gouv.fr indique que l'API n'est plus exposée publiquement le temps d'une revue des usages. De plus, la licence impose notamment d'afficher tout le contenu fourni, de citer la source et d'interroger l'API au moins toutes les 24 heures. À ne pas activer tant que l'accès n'est pas rouvert et que la licence n'est pas relue en entier.
+**France Travail (API Offres d'emploi v2)** serait en principe gratuite après inscription, mais une fiche data.gouv.fr indique que l'API n'est plus exposée publiquement le temps d'une revue des usages. De plus, la licence voir le fichier d'identifiants local (non versionné, non servi par l'application) notamment d'afficher tout le contenu fourni, de citer la source et d'interroger l'API au moins toutes les 24 heures. À ne pas activer tant que l'accès n'est pas rouvert et que la licence n'est pas relue en entier.
 
 ### Non recommandé
 

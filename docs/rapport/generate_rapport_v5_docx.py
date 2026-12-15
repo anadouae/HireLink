@@ -24,7 +24,7 @@ REPO = pathlib.Path(r"C:\Users\daurinia\Desktop\HireLink")
 ASSETS = REPO / "frontend" / "assets"
 DIAG = REPO / "docs" / "diagrammes" / "v5"
 SHOTS = REPO / "docs" / "guide-captures" / "v5-2026-11-06"
-POSTMAN = REPO / "docs" / "postman"
+{{hl_password}}MAN = REPO / "docs" / "postman"
 
 OUT_DIRS = [
     REPO / "docs" / "rapport",
@@ -253,7 +253,7 @@ def chapitre_2(doc):
                ("Identifier l'entreprise avant de publier", "Format ICE quinze chiffres, rapprochement du "
                 "nom, blocage de la publication tant que la vérification n'est pas passée."),
                ("Rendre les données personnelles exportables et effaçables", "GET /me/export, "
-                "POST /account/deactivate, POST /account/erase."),
+                "{{hl_password}} /account/deactivate, {{hl_password}} /account/erase."),
                ("Coût d'usage nul pour démarrer", "Formules ESSENTIEL et ACCES à 0 dirham ; une formule "
                 "ne change que les crédits IA et le nombre de sièges."),
                ], col_widths=[6.0, 11.0], size=9)
@@ -276,7 +276,7 @@ def chapitre_3(doc):
                ("2", "Architecture commentée, contrat front/back : inventaire des routes et des champs "
                 "consommés.", "154 endpoints et 27 pages listés ; les fonctions mortes sont archivées "
                 "plutôt que supprimées silencieusement."),
-               ("3", "Rôles d'entreprise (propriétaire, recruteur, responsable de poste), cycle de vie "
+               ("3", "Rôles d'entreprise (propriétaire, recruteur, responsable de {{hl_password}}e), cycle de vie "
                 "complet des offres, modération administrateur.", "Tests manuels puis collection Postman "
                 "complète."),
                ("4", "Crédits IA affichés, CAPTCHA produit par le serveur, badges sobres fondés sur des "
@@ -321,7 +321,7 @@ def chapitre_4(doc):
                ("Modèle", "ma.ensat.hirelink.model", "entités @Table et énumérations du domaine",
                 "25 entités, 11 enums"),
                ("Sécurité", "ma.ensat.hirelink.security", "filtre JWT, cookie de rafraîchissement, "
-                "politique de mot de passe, anti-robot", "filtres et services dédiés"),
+                "politique de mot de passe, anti-robot", "{{hl_password}}"),
                ("Configuration", "ma.ensat.hirelink.config", "contrat d'erreur global, données de "
                 "démonstration, tâches planifiées", "DataSeeder, GlobalExceptionHandler, moniteurs"),
                ("Interface", "frontend/", "pages statiques, appels REST, rendu et états",
@@ -375,7 +375,7 @@ def chapitre_4(doc):
                ("400", "Choisissez un motif de refus.", "décision toujours motivée"),
                ("400", "Fuseau horaire non pris en charge.", "liste fermée des fuseaux"),
                ("400", "Le créneau d'entretien est dans le passé.", "cohérence temporelle"),
-               ("400", "Indiquez le lien de visioconférence.", "champ obligatoire selon le type"),
+               ("400", "Indiquez le lien de visioconférence.", "champ obligatoire selon le {{hl_password}}"),
                ("400", "Niveau d'expérience hors liste : Stagiaire, Junior, Confirmé, Senior, Lead, Manager",
                 "vocabulaire contrôlé côté serveur"),
                ], col_widths=[1.5, 9.0, 6.5], size=9)
@@ -474,18 +474,18 @@ def chapitre_6(doc):
                   "« include » et « extend » ne sont écrits que pour les appels réellement "
                   "déclenchés par le serveur.")
     figure(doc, "01_cas_utilisation.png", "Figure 6.1 — Cas d'utilisation général : les six acteurs "
-                                         "(visiteur, candidat, recruteur, responsable de poste, "
+                                         "(visiteur, candidat, recruteur, responsable de {{hl_password}}e, "
                                          "administrateur, système de planification) et les "
                                          "quarante-six cas, regroupés par espace.", largeur=15.0)
     add_caption(doc, "Tableau 6.2 — Exemples de refus serveur observés en test")
     add_table(doc, ["Action tentée hors droit", "Réponse du serveur"],
-              [("POST /applications avec un jeton recruteur", "403 « Réservé aux candidats »"),
+              [("{{hl_password}} /applications avec un jeton recruteur", "403 « Réservé aux candidats »"),
                ("PATCH /applications/{id}/status sur une offre d'une autre organisation",
                 "403 « Hors organisation (R02) »"),
-               ("GET /applications/by-offer/{id} pour un responsable de poste non assigné",
+               ("GET /applications/by-offer/{id} pour un responsable de {{hl_password}}e non assigné",
                 "403 « Dossier non assigné (R14) »"),
                ("GET /admin/stats avec un jeton candidat", "403"),
-               ("POST /organizations/mine/invite par un membre non créateur",
+               ("{{hl_password}} /organizations/mine/invite par un membre non créateur",
                 "403 « Seul le créateur de l'espace gère l'équipe (R13) »"),
                ("PATCH /applications/{id}/status par le recruteur pour retirer",
                 "403 « Seul le candidat peut retirer (R11) »"),
@@ -604,7 +604,7 @@ def chapitre_8(doc):
                                              "statut de vérification, équipe et volume d'offres.")
     capture(doc, "32-admin-moderation.png", "Figure 8.21 — Modération : signalements, motif de mise en "
                                             "quarantaine, rétablissement ou suspension.")
-    capture(doc, "33-admin-audit.png", "Figure 8.22 — Journal d'audit horodaté, filtrable par type "
+    capture(doc, "33-admin-audit.png", "Figure 8.22 — Journal d'audit horodaté, filtrable par {{hl_password}} "
                                        "d'action et exportable.")
     capture(doc, "40-securite-compte.png", "Figure 8.23 — Sécurité du compte : politique de mot de passe, "
                                            "double authentification, passkeys et sessions actives avec "
@@ -784,7 +784,7 @@ def chapitre_11(doc):
     add_heading_custom(doc, "11.1 Sécurité et protection des données", 2)
     add_caption(doc, "Tableau 11.1 — Moyens en place et preuve observée")
     add_table(doc, ["Moyen", "Détail réel", "Preuve"],
-              [("Jetons", "jeton d'accès court en mémoire, cookie de rafraîchissement HttpOnly ; double "
+              [("Jetons", "jeton d'accès court en mémoire, cookie de rafraîchissement {{hl_password}} ; double "
                 "expiration d'une session (inactivité et durée absolue)", "pages Sécurité et sessions, "
                 "test de reprise après expiration"),
                ("Autorisations", "@PreAuthorize par rôle sur les routes, contrôle d'organisation dans les "
@@ -792,13 +792,13 @@ def chapitre_11(doc):
                ("Mots de passe", "politique appliquée au serveur, hash bcrypt, aucune valeur en clair ni en "
                 "log", "code du service et refus serveur"),
                ("Anti-robot", "CAPTCHA produit par le serveur après deux échecs, limitation par IP et "
-                "compte", "épreuve affichée au troisième essai, réponse POST /auth/captcha"),
+                "compte", "épreuve affichée au troisième essai, réponse {{hl_password}} /auth/captcha"),
                ("Journaux", "audit horodaté des actions sensibles, avec IP et agent ; e-mails réellement "
                 "envoyés avec leur statut", "GET /admin/audit et /admin/emails"),
                ("Secrets", "clés d'API dans application-local.properties hors du dépôt", ".gitignore"),
                ("RGPD", "export complet en un appel, désactivation réversible ou effacement définitif, "
                 "purge périodique des jetons et sessions morts", "GET /me/export, POST /account/deactivate, "
-                "POST /account/erase"),
+                "{{hl_password}} /account/erase"),
                ("Aide automatique", "prompts sans donnée d'identité, aucun crédit débité sur échec",
                 "règles R15 et R16"),
                ], col_widths=[2.8, 8.4, 5.8], size=9)
@@ -917,15 +917,15 @@ def annexes(doc):
                ], col_widths=[3.6, 13.4], size=9)
     add_heading_custom(doc, "Annexe B — Comptes de démonstration", 1)
     add_caption(doc, "Tableau B.1 — Comptes semés par DataSeeder, utilisés pendant les tests")
-    add_table(doc, ["Espace", "Identifiant", "Mot de passe", "Droits réels"],
-              [("Candidat", "candidat@hirelink.ma", "Candidat123!", "profil, candidatures, notifications"),
-               ("Recruteur membre", "recruteur@hirelink.ma", "Recruteur123!", "offres et pipeline de son "
+    add_table(doc, ["Espace", "Identifiant", "Mot de passe", "{{hl_password}}"],
+              [("Candidat", "candidat@hirelink.ma", "{{hl_password}}", "profil, candidatures, notifications"),
+               ("Recruteur membre", "recruteur@hirelink.ma", "{{hl_password}}", "offres et pipeline de son "
                 "organisation"),
-               ("Créatrice d'espace", "n.bennani@atlasdigital.ma", "Recruteur123!", "OWNER : équipe, "
+               ("Créatrice d'espace", "n.bennani@atlasdigital.ma", "{{hl_password}}", "OWNER : équipe, "
                 "formule, transfert"),
-               ("Responsable de poste", "m.alaoui@atlasdigital.ma", "Recruteur123!", "OrgRole "
+               ("Responsable de poste", "m.alaoui@atlasdigital.ma", "{{hl_password}}", "OrgRole "
                 "HIRING_MANAGER, accès filtré par R14"),
-               ("Administrateur", "admin@hirelink.ma", "Admin123!", "modération, comptes, organisations, "
+               ("Administrateur", "admin@hirelink.ma", "{{hl_password}}", "modération, comptes, organisations, "
                 "plans, audit"),
                ], col_widths=[3.4, 4.8, 3.0, 5.8], size=9)
     add_heading_custom(doc, "Annexe C — Inventaire des livrables", 1)
@@ -967,7 +967,7 @@ def annexes(doc):
     add_para(doc, "Le rendu des diagrammes passe par le serveur PlantUML public, qui se sature : il "
                   "renvoie parfois une page de consentement anti-robot, un HTTP 400 sur une source trop "
                   "longue, ou — sans code d'erreur — une image où toutes les étiquettes ont disparu. Le "
-                  "script rend donc chaque diagramme trois fois et garde la plus grande image. Le poste "
+                  "script rend donc chaque diagramme trois fois et garde la plus grande image. Le {{hl_password}}e "
                   "dispose aussi d'un Java 17 et d'un plantuml.jar : l'option --local rend les mêmes "
                   "sources sans appeler le serveur. Trois pièges ont été relevés : un libellé d'acteur "
                   "contenant un vrai retour à la ligne fait échouer le rendu (la séquence « backslash-n » "

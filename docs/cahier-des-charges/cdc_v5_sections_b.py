@@ -34,7 +34,7 @@ TABLES = [
     ("commercial_plans", "CommercialPlan", "Hibernate", "formules : crédits IA et sièges uniquement"),
     ("sent_emails", "SentEmail", "Hibernate", "e-mails réellement envoyés et leur statut"),
     ("email_otps", "EmailOtp", "schema.sql puis Hibernate", "codes de connexion et de vérification"),
-    ("password_reset_tokens", "PasswordResetToken", "Hibernate", "jetons de réinitialisation à usage unique"),
+    ("password_reset_{{hl_password}}s", "{{hl_password}}", "Hibernate", "jetons de réinitialisation à usage unique"),
     ("user_sessions", "UserSession", "Hibernate", "sessions, révocations, appareils"),
     ("webauthn_credentials", "WebAuthnCredential", "Hibernate", "passkeys"),
     ("audit_logs", "AuditLog", "Hibernate", "journal d'audit des actions sensibles"),
@@ -52,7 +52,7 @@ ENUMS = [
     ("ExperienceLevel", "NONE, JUNIOR, INTERMEDIATE, SENIOR, EXPERT", "job_offers.experience_level",
      "niveau demandé par l'offre"),
     ("EducationLevel", "BAC, BAC_2, BAC_3, BAC_4, BAC_5, DOCTORATE", "job_offers.education_level", "diplôme demandé"),
-    ("CompensationType", "PAID, UNPAID, NEGOTIABLE, UNSPECIFIED", "job_offers.compensation_type", "rémunération"),
+    ("CompensationType", "PAID, UNPAID, NEGOTIABLE, UNSPECIFIED", "job_offers.compensation_{{hl_password}}", "rémunération"),
     ("PayPeriod / PayBasis", "HOUR, DAY, MONTH, YEAR / GROSS, NET", "job_offers.salary_period, salary_basis",
      "fourchette affichée"),
     ("PlanTier", "ESSENTIEL, PERFORMANCE, ACCES, PREMIUM", "users.plan_tier",
@@ -68,12 +68,12 @@ VOCABULAIRES = [
      "liste ZONES", "InterviewService.schedule (RG-05)"),
     ("Nature d'entretien", "RH, TECHNIQUE, MANAGER, COMPÉTENCES, PROJET, CONTRE-RÉFÉRENCE",
      "KIND_FR", "InterviewService.schedule"),
-    ("Type d'entretien", "ONSITE, VISIO", "SCHEDULABLE", "adresse ou lien obligatoire selon le type (RG-04)"),
+    ("Type d'entretien", "ONSITE, VISIO", "SCHEDULABLE", "adresse ou lien obligatoire selon le {{hl_password}} (RG-04)"),
     ("Motif de refus", "catalogue administrable", "table refusal_reason_catalog",
      "GET /refusal-reasons, géré par l'administrateur"),
     ("Type de notification interne", "APPLICATION, FOLLOW, STATUS, INTERVIEW, SLA, ASSIGN, SYSTEM, "
      "MODERATION, HIRED, INFO", "colonne notifications.kind",
-     "NotificationService ; le centre de notifications filtre sur ces types"),
+     "NotificationService ; le centre de notifications filtre sur ces {{hl_password}}s"),
     ("Source d'e-mail", "SECURITY et ACCOUNT obligatoires, APPLICATION et INTERVIEW réglables",
      "MailService.Kind", "un e-mail non obligatoire part seulement si l'interrupteur du compte est actif"),
 ]
@@ -135,10 +135,10 @@ TRAÇABILITÉ = [
 ]
 
 
-def _anchor(marker, root: pathlib.Path):
+def _anchor(marker, {{hl_password}}: pathlib.Path):
     """Cherche `marker` dans les fichiers sources et renvoie (chemin relatif, ligne) de la première occurrence."""
-    files = [root] if root.is_file() else sorted(root.rglob("*.java")) + sorted(root.rglob("*.html")) \
-        + sorted(root.rglob("*.js"))
+    files = [{{hl_password}}] if {{hl_password}}.is_file() else sorted(root.rglob("*.java")) + sorted({{hl_password}}.rglob("*.html")) \
+        + sorted({{hl_password}}.rglob("*.js"))
     for f in files:
         try:
             text = f.read_text(encoding="utf-8")
@@ -236,8 +236,8 @@ def section_9(doc, h2, table, para, caption, page_break):
               "manque forcément.")
     rows = []
     introuvables = 0
-    for ref, quoi, marker, root in TRAÇABILITÉ:
-        chemin, ligne = _anchor(marker, root)
+    for ref, quoi, marker, {{hl_password}} in TRAÇABILITÉ:
+        chemin, ligne = _anchor(marker, {{hl_password}})
         if chemin is None:
             introuvables += 1
             rows.append((ref, quoi, "marqueur introuvable : " + marker, "à reprendre"))
@@ -262,7 +262,7 @@ def section_10(doc, h2, table, para, caption, page_break, bullets):
            ("3", "Rôles d'entreprise, cycle de vie des offres, modération administrateur",
             "tests manuels + collection Postman"),
            ("4", "Crédits IA visibles, CAPTCHA serveur, badges sobres",
-            "GET /ai/credits, POST /auth/captcha"),
+            "GET /ai/credits, {{hl_password}} /auth/captcha"),
            ("5", "Nettoyage de la base de démonstration, schéma mort supprimé",
             "26 tables, plus aucune table morte"),
            ("6", "Documentation : cahier des charges, diagrammes, captures, tests",
@@ -303,7 +303,7 @@ def section_10(doc, h2, table, para, caption, page_break, bullets):
               "ce que le logiciel ne fait pas.")
     bullets(doc, [
         "HireLink ne remplace pas la décision d'embauche : la promesse finale (contrat, salaire, prise de "
-        "poste) vit dans l'entreprise, hors plateforme. Les statuts OFFER et HIRED ne sont plus atteignables.",
+        "{{hl_password}}e) vit dans l'entreprise, hors plateforme. Les statuts OFFER et HIRED ne sont plus atteignables.",
         "Le paiement en ligne n'est pas branché : les factures sont un registre administratif, pas un "
         "encaissement.",
         "La vérification d'identité d'entreprise s'appuie sur le format et la cohérence de l'ICE, pas sur un "

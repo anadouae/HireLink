@@ -1,4 +1,4 @@
--- T04 finition : supprimer une offre doit retirer ses étapes de pipeline (évite FK bloquante).
+-- T04 finition : supprimer une offre doit retirer ses Ã©tapes de pipeline (Ã©vite FK bloquante).
 -- Les candidatures gardent pipeline_stage_id en SET NULL.
 SET @db := DATABASE();
 

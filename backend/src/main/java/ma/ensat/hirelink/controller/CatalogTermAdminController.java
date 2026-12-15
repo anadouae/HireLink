@@ -13,10 +13,13 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.Map;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/v1/admin/catalog-terms")
 @PreAuthorize("hasRole('ADMINISTRATEUR')")
+@Tag(name = "Admin — catalogue", description = "Administration des termes du catalogue.")
 public class CatalogTermAdminController {
 
     private final CatalogTermService catalogTerms;
@@ -25,11 +28,13 @@ public class CatalogTermAdminController {
         this.catalogTerms = catalogTerms;
     }
 
+    @Operation(summary = "Pending")
     @GetMapping
     public List<Map<String, Object>> pending() {
         return catalogTerms.pending();
     }
 
+    @Operation(summary = "Review")
     @PatchMapping("/{id}")
     public Map<String, Object> review(
             @PathVariable Long id,

@@ -354,11 +354,11 @@ def build_guide():
         doc,
         ["Rôle", "Email", "Mot de passe", "Où se connecter"],
         [
-            ["Administrateur", "admin@hirelink.ma", "Admin123!", "auth.html → puis app/admin.html"],
-            ["Recruteur (Owner)", "recruteur@hirelink.ma", "Recruteur123!", "auth.html → app/recruiter.html"],
-            ["Recruteur (Atlas)", "n.bennani@atlasdigital.ma", "Recruteur123!", "auth.html → app/recruiter.html"],
-            ["Candidat", "candidat@hirelink.ma", "Candidat123!", "auth.html → app/candidate.html"],
-            ["Candidat (Sara)", "s.elamrani@gmail.com", "Candidat123!", "auth.html → app/candidate.html"],
+            ["Administrateur", "admin@hirelink.ma", "{{hl_password}}", "auth.html → puis app/admin.html"],
+            ["Recruteur (Owner)", "recruteur@hirelink.ma", "{{hl_password}}", "auth.html → app/recruiter.html"],
+            ["Recruteur (Atlas)", "n.bennani@atlasdigital.ma", "{{hl_password}}", "auth.html → app/recruiter.html"],
+            ["Candidat", "candidat@hirelink.ma", "{{hl_password}}", "auth.html → app/candidate.html"],
+            ["Candidat (Sara)", "s.elamrani@gmail.com", "{{hl_password}}", "auth.html → app/candidate.html"],
         ],
     )
     add_p(doc, "Important : utilisez exactement ces emails et mots de passe. Ne changez rien.", bold=True)
@@ -369,7 +369,7 @@ def build_guide():
             "Aller sur http://localhost:5500/auth.html",
             "Choisir la connexion par mot de passe (pas OTP).",
             "Email : recruteur@hirelink.ma",
-            "Mot de passe : Recruteur123!",
+            "Mot de passe : {{hl_password}}",
             "Cliquer sur Connexion.",
             "Vous devez arriver sur : http://localhost:5500/app/recruiter.html",
             "Si une page set-password apparaît : créer un mot de passe puis revenir à auth.html et se reconnecter.",
@@ -414,7 +414,7 @@ def build_guide():
     for i, t in enumerate(
         [
             "Se déconnecter.",
-            "Se connecter avec admin@hirelink.ma / Admin123!",
+            "Se connecter avec admin@hirelink.ma / {{hl_password}}",
             "Aller sur .../app/admin.html (supervision).",
             "Ouvrir .../app/admin-refusal-reasons.html",
             "Créer un motif : code = TEST_MOTIF , label = « Motif test séance 4 ».",
@@ -427,7 +427,7 @@ def build_guide():
     add_heading(doc, "6. Scénario E — Candidat", 1)
     for i, t in enumerate(
         [
-            "Se connecter avec candidat@hirelink.ma / Candidat123!",
+            "Se connecter avec candidat@hirelink.ma / {{hl_password}}",
             "Aller sur Offres.",
             "Ouvrir une offre publiée.",
             "Postuler (suivre le wizard jusqu’à confirmation).",
@@ -525,13 +525,13 @@ def build_tests(results_path: Path | None):
         doc,
         ["ID", "Cas", "Attendu", "Statut"],
         [
-            ["S4-A1", "POST /auth/login recruteur", "200 + accessToken", "voir résultats"],
+            ["S4-A1", "{{hl_password}} /auth/login recruteur", "200 + accessToken", "voir résultats"],
             ["S4-O1", "POST /offers", "200/201 + id", "voir résultats"],
             ["S4-O2", "GET /offers/mine", "200 + liste", "voir résultats"],
             ["S4-O3", "GET /offers/{id}", "200 + objet", "voir résultats"],
             ["S4-O4", "PUT /offers/{id}", "200 + titre modifié", "voir résultats"],
             ["S4-O5", "DELETE /offers/{id}", "200", "voir résultats"],
-            ["S4-A2", "POST /auth/login admin", "200 + accessToken", "voir résultats"],
+            ["S4-A2", "{{hl_password}} /auth/login admin", "200 + {{hl_password}}", "voir résultats"],
             ["S4-R1", "CRUD refusal-reasons", "200 sur create/read/update/delete", "voir résultats"],
             ["S4-N1", "CRUD notifications", "200 sur create/read/read/delete", "voir résultats"],
         ],

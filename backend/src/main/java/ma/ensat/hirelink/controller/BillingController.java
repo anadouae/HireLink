@@ -16,6 +16,8 @@ import org.springframework.web.bind.annotation.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
  * Abonnement et factures. Le paiement est simulé : le serveur fixe le montant et n'active
@@ -24,6 +26,7 @@ import java.util.Map;
 @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('CANDIDAT','RECRUTEUR','ADMINISTRATEUR')")
 @RestController
 @RequestMapping("/api/v1/billing")
+@Tag(name = "Facturation et abonnements", description = "Plans, paiement, factures et droits d'abonnement.")
 public class BillingController {
 
 
@@ -39,6 +42,7 @@ public class BillingController {
         this.promotions = promotions;
     }
 
+    @Operation(summary = "Lister les plans accessibles au compte connecté")
     @GetMapping("/plans")
     @Transactional(readOnly = true)
     public List<Map<String, Object>> plans(@AuthenticationPrincipal User user) {
@@ -52,7 +56,27 @@ public class BillingController {
         return out;
     }
 
+    /** Prix publics des formules en vigueur (page d'accueil, visiteurs non connectés). Aucune donnée de compte. */
+    @Operation(summary = "Lister les plans et prix publics (visiteurs compris)")
+    @GetMapping("/public-plans")
+    @org.springframework.security.access.prepost.PreAuthorize("permitAll()")
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> publicPlans() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (CommercialPlan plan : billingCatalogService.catalog()) {
+            Map<String, Object> row = new java.util.LinkedHashMap<>();
+            row.put("code", plan.getCode());
+            row.put("label", plan.getLabel());
+            row.put("audience", plan.getAudience());
+            row.put("monthlyMad", plan.getMonthlyMad());
+            row.put("yearlyMad", plan.getYearlyMad());
+            out.add(row);
+        }
+        return out;
+    }
+
     /** Devis catalogue (HT / TVA / TTC) sans créer de facture. */
+    @Operation(summary = "Quote")
     @GetMapping("/quote")
     @Transactional(readOnly = true)
     public Map<String, Object> quote(@AuthenticationPrincipal User user,
@@ -65,6 +89,7 @@ public class BillingController {
         return payments.quote(user, cycle, plan, promo);
     }
 
+    @Operation(summary = "Subscribe")
     @PostMapping("/subscribe")
     public Map<String, Object> subscribe(@AuthenticationPrincipal User user,
                                          @RequestBody(required = false) Map<String, Object> body) {
@@ -74,21 +99,44 @@ public class BillingController {
         return payments.prepare(user, cycle, plan, promo, promotions);
     }
 
+    @Operation(summary = "Abonnement en cours du compte connecté",
+            description = "Formule, échéance, résiliation en cours et totaux. Un recruteur lit l'abonnement de son entreprise.")
+    @GetMapping("/subscription")
+    @Transactional(readOnly = true)
+    public Map<String, Object> subscription(@AuthenticationPrincipal User user) {
+        return payments.ownSubscription(user);
+    }
+
+    @Operation(summary = "Cancel")
     @DeleteMapping("/subscription")
     public Map<String, Object> cancel(@AuthenticationPrincipal User user) {
         return payments.cancel(user);
     }
 
+    @Operation(summary = "Lister les factures", description = "Filtres : période (from/to AAAA-MM-JJ), statut, type (SUBSCRIPTION|PACK), formule ou pack, recherche texte, tri et pagination.")
     @GetMapping("/invoices")
-    public List<Map<String, Object>> invoices(@AuthenticationPrincipal User user, @RequestParam(defaultValue = "mine") String scope) {
-        return payments.list(user, scope);
+    public Map<String, Object> invoices(@AuthenticationPrincipal User user,
+                                        @RequestParam(defaultValue = "mine") String scope,
+                                        @RequestParam(required = false) String from,
+                                        @RequestParam(required = false) String to,
+                                        @RequestParam(required = false) String status,
+                                        @RequestParam(required = false) String type,
+                                        @RequestParam(required = false) String plan,
+                                        @RequestParam(required = false) String q,
+                                        @RequestParam(required = false) String sort,
+                                        @RequestParam(required = false) String page,
+                                        @RequestParam(required = false) String size) {
+        return payments.list(user, scope,
+                ma.ensat.hirelink.service.InvoiceFilters.of(from, to, status, type, plan, q, sort, page, size, null, null, null));
     }
 
+    @Operation(summary = "Invoice")
     @GetMapping("/invoices/{id}")
     public Map<String, Object> invoice(@AuthenticationPrincipal User user, @PathVariable Long id) {
         return payments.one(user, id);
     }
 
+    @Operation(summary = "Pdf")
     @GetMapping("/invoices/{id}/pdf")
     public ResponseEntity<byte[]> pdf(@AuthenticationPrincipal User user, @PathVariable Long id) {
         byte[] body = payments.pdf(user, id);
@@ -98,16 +146,19 @@ public class BillingController {
                 .body(body);
     }
 
+    @Operation(summary = "Payer un abonnement")
     @PostMapping("/payments")
     public Map<String, Object> pay(@AuthenticationPrincipal User user, @RequestBody Map<String, Object> body) {
         return payments.pay(user, body);
     }
 
+    @Operation(summary = "Payment")
     @GetMapping("/payments/{id}")
     public Map<String, Object> payment(@AuthenticationPrincipal User user, @PathVariable Long id) {
         return payments.payment(user, id);
     }
 
+    @Operation(summary = "Payment by key")
     @GetMapping("/payments")
     public Map<String, Object> paymentByKey(@AuthenticationPrincipal User user, @RequestParam String idempotencyKey) {
         return payments.paymentByKey(user, idempotencyKey);

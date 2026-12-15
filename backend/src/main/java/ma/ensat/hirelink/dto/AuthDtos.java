@@ -34,6 +34,18 @@ public class AuthDtos {
             @Size(max = 64) String acceptPrivacyVersion
     ) {}
 
+    /**
+     * Inscription par e-mail seul : rôle choisi, e-mail, code reçu et accords. Le mot de passe est choisi
+     * juste après la vérification du code ; aucun champ professionnel n'est demandé ici.
+     */
+    public record RegisterAccount(
+            @NotBlank @Email @Size(max = 160) String email,
+            @NotBlank @Size(max = 12) String code,
+            Role role,
+            @Size(max = 64) String acceptTermsVersion,
+            @Size(max = 64) String acceptPrivacyVersion
+    ) {}
+
     public record CompleteProfile(
             Role role,
             @Size(max = 160) String fullName,
@@ -59,7 +71,9 @@ public class AuthDtos {
             @Size(max = 10) List<@Size(max = 20) String> expertDomains,
             @Size(max = 10) List<@Size(max = 20) String> expertMethods,
             @Size(max = 1500) String expertBio,
-            @Size(max = 300) String expertProfileUrl
+            @Size(max = 300) String expertProfileUrl,
+            /** Engagement expert : ne pas annuler une séance réservée, être payé à la fin du pack. */
+            Boolean expertCommitment
     ) {}
 
     public record VerifyLoginOtp(

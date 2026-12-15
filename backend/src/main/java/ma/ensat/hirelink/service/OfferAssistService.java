@@ -15,7 +15,7 @@ import java.util.Map;
 @Service
 public class OfferAssistService {
 
-    public enum Mode { GENERATE, CORRECT, REFORMULATE, STRUCTURE }
+    public enum Mode { GENERATE, CORRECT, REFORMULATE, STRUCTURE, TITLE }
 
     private final ObjectMapper json = new ObjectMapper();
 
@@ -26,6 +26,7 @@ public class OfferAssistService {
             case "GENERATE", "GENERER", "CREATE" -> Mode.GENERATE;
             case "CORRECT", "CORRIGER" -> Mode.CORRECT;
             case "STRUCTURE", "STRUCTURER" -> Mode.STRUCTURE;
+            case "TITLE", "TITRE", "INTITULE" -> Mode.TITLE;
             default -> Mode.REFORMULATE;
         };
     }
@@ -37,7 +38,8 @@ public class OfferAssistService {
                 + "mode de travail, effectif, outils ou certifications absents du texte. "
                 + "Si une info manque, omets-la. Pas de markdown. "
                 + "Reponds UNIQUEMENT avec un objet JSON compact aux cles : "
-                + "description, missions, requiredSkills, niceToHaveSkills, qualifications, benefits. "
+                + "title, description, missions, requiredSkills, niceToHaveSkills, qualifications, benefits. "
+                + "title = intitule court (3 a 8 mots) du poste, uniquement si Mode=TITLE. "
                 + "requiredSkills et niceToHaveSkills = listes separees par des virgules. "
                 + "benefits = liste separee par des virgules, uniquement si deja present dans le texte.";
     }
@@ -62,6 +64,8 @@ public class OfferAssistService {
             case STRUCTURE -> "Structure missions, competences, qualifications et avantages deja presents. "
                     + "Ne complete pas avec des inventions.";
             case REFORMULATE -> "Reformule de facon plus professionnelle et lisible sans inventer.";
+            case TITLE -> "Propose UN seul intitule de poste, 3 a 8 mots, fidele au titre et a la description "
+                    + "fournis. Mets-le dans la cle title. N'ajoute ni niveau, ni salaire, ni entreprise.";
         });
         return sb.toString();
     }
@@ -72,6 +76,7 @@ public class OfferAssistService {
         String text = raw == null ? "" : raw.trim();
         JsonNode node = extractJson(text);
         if (node != null && node.isObject()) {
+            out.put("title", textOf(node, "title", ""));
             out.put("description", textOf(node, "description", fallbackDescription));
             out.put("missions", textOf(node, "missions", ""));
             out.put("requiredSkills", textOf(node, "requiredSkills", textOf(node, "skills", "")));
@@ -79,6 +84,7 @@ public class OfferAssistService {
             out.put("qualifications", textOf(node, "qualifications", ""));
             out.put("benefits", textOf(node, "benefits", ""));
         } else {
+            out.put("title", "");
             out.put("description", text.isBlank() ? nz(fallbackDescription) : text);
             out.put("missions", "");
             out.put("requiredSkills", "");
@@ -97,6 +103,36 @@ public class OfferAssistService {
                     + (quals == null || quals.isBlank() ? "" : "\n\nProfil recherche :\n" + quals.trim()));
         }
         return out;
+    }
+
+    /**
+     * Intitulé proposé : une seule ligne, sans puce ni guillemet, bornée à la longueur du champ.
+     * Le modèle répond parfois en texte libre plutôt qu'en JSON — la proposition reste utilisable.
+     */
+    public String parseTitle(String raw, String fallback, int maxLength) {
+        JsonNode node = extractJson(raw == null ? "" : raw.trim());
+        if (node != null && node.isObject()) {
+            // JSON reconnu : la clé title fait foi, un intitulé vide retombe sur le titre fourni.
+            String fromJson = textOf(node, "title", "");
+            return usableLine(fromJson.isBlank() ? nz(fallback) : fromJson, maxLength);
+        }
+        for (String line : nz(raw).split("\\R")) {
+            String candidate = usableLine(line, maxLength);
+            if (!candidate.isEmpty()) return candidate;
+        }
+        return nz(fallback);
+    }
+
+    /** Une ligne nettoyée, bornée au champ ; chaîne vide si la ligne ne porte aucun intitulé. */
+    private static String usableLine(String line, int maxLength) {
+        String candidate = line.replace("*", "").replace("#", "").replaceAll("^[-·]\\s+", "").trim();
+        candidate = candidate.replaceAll("\\s{2,}", " ");
+        while (candidate.toLowerCase(Locale.ROOT).startsWith("title")) {
+            candidate = candidate.substring(5).replace(":", "").trim();
+        }
+        candidate = candidate.replaceAll("^[\"'«»{]+|[\"'«»}.,;:]+$", "").trim();
+        if (candidate.isBlank()) return "";
+        return candidate.length() > maxLength ? candidate.substring(0, maxLength).trim() : candidate;
     }
 
     private JsonNode extractJson(String text) {

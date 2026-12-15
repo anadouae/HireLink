@@ -1,4 +1,4 @@
--- T10 formateurs partenaires · T11 packs preparation professionnelle (ponctuels, hors abonnement)
+-- T10 formateurs partenaires Â· T11 packs preparation professionnelle (ponctuels, hors abonnement)
 CREATE TABLE IF NOT EXISTS trainers (
   id BIGINT NOT NULL AUTO_INCREMENT,
   full_name VARCHAR(120) NOT NULL,
@@ -57,14 +57,14 @@ CREATE TABLE IF NOT EXISTS prep_reservations (
 INSERT INTO prep_packs (code, label, description, content_summary, price_ttc_mad, currency, active, sort_order)
 SELECT 'CV', 'Pack CV',
        'Correction et optimisation de votre CV par un formateur partenaire.',
-       'Relecture · structure · formulations · mots-cles metier. Aucun document n''est partage hors HireLink.',
+       'Relecture Â· structure Â· formulations Â· mots-cles metier. Aucun document n''est partage hors HireLink.',
        299, 'MAD', 1, 10
 WHERE NOT EXISTS (SELECT 1 FROM prep_packs WHERE code = 'CV');
 
 INSERT INTO prep_packs (code, label, description, content_summary, price_ttc_mad, currency, active, sort_order)
 SELECT 'LINKEDIN', 'Pack LinkedIn',
        'Optimisation de votre profil professionnel LinkedIn.',
-       'Titre · accroche · experiences · mots-cles. Prestation ponctuelle, distincte des formules HireLink.',
+       'Titre Â· accroche Â· experiences Â· mots-cles. Prestation ponctuelle, distincte des formules HireLink.',
        249, 'MAD', 1, 20
 WHERE NOT EXISTS (SELECT 1 FROM prep_packs WHERE code = 'LINKEDIN');
 

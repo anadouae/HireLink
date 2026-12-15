@@ -2,7 +2,6 @@ package ma.ensat.hirelink.service;
 
 import ma.ensat.hirelink.model.*;
 import ma.ensat.hirelink.repository.*;
-import ma.ensat.hirelink.security.AuthThrottle;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,7 +11,7 @@ import java.time.*;
 import java.util.*;
 
 /**
- * Planning croisé et messagerie d'une réservation payée :
+ * Planning croisé d'une réservation payée :
  * l'expert publie ses créneaux, le candidat indique ses disponibilités, le système propose les créneaux
  * compatibles, le candidat en réserve un (verrou atomique : jamais deux réservations sur un créneau).
  */
@@ -23,8 +22,10 @@ public class PrepScheduleService {
     private static final Duration MIN_SLOT = Duration.ofMinutes(15);
     private static final Duration MAX_SLOT = Duration.ofHours(4);
     private static final Duration MAX_AVAILABILITY = Duration.ofHours(12);
-    /** Règle des 24 h : un créneau réservé ne peut plus être libéré à moins de 24 h de la séance. */
-    static final Duration RESCHEDULE_LIMIT = Duration.ofHours(24);
+    /** Un créneau réservé ne peut plus être changé ni libéré à moins de 48 h de la séance. */
+    static final Duration REPORT_WINDOW = Duration.ofHours(48);
+    /** Un accompagnement ne peut être reporté qu'une seule fois : au-delà, le créneau est ferme. */
+    static final int MAX_REPORTS = 1;
     /** Le lien de visio s'affiche 15 minutes avant la séance. */
     static final Duration MEETING_OPENS = Duration.ofMinutes(15);
     /** Service de visioconférence libre et gratuit (salle créée à la première connexion, sans compte ni clé). */
@@ -34,25 +35,25 @@ public class PrepScheduleService {
     private final PrepReservationRepository reservations;
     private final ExpertSlotRepository slots;
     private final PrepAvailabilityRepository availabilities;
-    private final PrepMessageRepository messages;
     private final ExpertService experts;
     private final NotificationService notifications;
-    private final AuthThrottle throttle;
     @org.springframework.beans.factory.annotation.Autowired
     private AuditService audit;
     @org.springframework.beans.factory.annotation.Autowired
     private ExpertCalendarService calendar;
+    @org.springframework.beans.factory.annotation.Autowired
+    private PrepWaitlistService waitlist;
+    @org.springframework.beans.factory.annotation.Autowired
+    private ma.ensat.hirelink.repository.PrepSessionRepository sessionRows;
 
     public PrepScheduleService(PrepReservationRepository reservations, ExpertSlotRepository slots,
-                               PrepAvailabilityRepository availabilities, PrepMessageRepository messages,
-                               ExpertService experts, NotificationService notifications, AuthThrottle throttle) {
+                               PrepAvailabilityRepository availabilities,
+                               ExpertService experts, NotificationService notifications) {
         this.reservations = reservations;
         this.slots = slots;
         this.availabilities = availabilities;
-        this.messages = messages;
         this.experts = experts;
         this.notifications = notifications;
-        this.throttle = throttle;
     }
 
     /* ---------------- créneaux de l'expert ---------------- */
@@ -66,7 +67,16 @@ public class PrepScheduleService {
 
     @Transactional
     public Map<String, Object> addSlot(User u, String start, String end) {
+        return addSlot(u, start, end, null);
+    }
+
+    /** Créneau ponctuel, ouvert à tous les packs de l'expert (packId null) ou réservé à l'un de ses packs. */
+    @Transactional
+    public Map<String, Object> addSlot(User u, String start, String end, Long packId) {
         Trainer t = experts.requireTrainer(u);
+        if (packId != null && !experts.packIdsOf(t.getId()).contains(packId)) {
+            throw bad("Vous ne proposez pas ce pack : inscrivez-vous d'abord au pack dans votre profil.");
+        }
         Instant s = parse(start), e = parse(end);
         checkRange(s, e, MIN_SLOT, MAX_SLOT, "Un créneau dure entre 15 minutes et 4 heures.");
         if (slots.countOverlapping(t.getId(), s, e) > 0) {
@@ -79,7 +89,10 @@ public class PrepScheduleService {
         slot.setTrainerId(t.getId());
         slot.setStartsAt(s);
         slot.setEndsAt(e);
+        slot.setPackId(packId);
         slots.save(slot);
+        // Un créneau de plus : le premier candidat en attente pour cet expert (ou ce pack) est prévenu.
+        waitlist.notifyNewAvailability(t.getId(), packId);
         return slotForExpert(slot);
     }
 
@@ -104,6 +117,10 @@ public class PrepScheduleService {
         out.put("availabilities", avail.stream().map(this::availabilityMap).toList());
         out.put("scheduledAt", r.getScheduledAt());
         out.put("canReschedule", canReschedule(r));
+        out.put("reschedules", r.getReschedules());
+        out.put("reportLimit", MAX_REPORTS);
+        out.put("reportWindowHours", REPORT_WINDOW.toHours());
+        out.put("reportDeadline", r.getScheduledAt() == null ? null : r.getScheduledAt().minus(REPORT_WINDOW));
         List<Map<String, Object>> sessions = sessionsOf(r, true);
         out.put("sessions", sessions);
         out.put("sessionCount", r.getPack().getSessionCount());
@@ -111,9 +128,10 @@ public class PrepScheduleService {
         Integer next = nextUnbooked(r);
         out.put("nextSessionNo", next);
         out.put("windowEndsAt", windowEnd(r));
-        boolean ready = r.getTrainer() != null && r.getTrainerAcceptedAt() != null;
+        boolean ready = r.getTrainer() != null;
         out.put("expertReady", ready);
-        out.put("leadTimeHours", ExpertCalendarService.LEAD_TIME.toHours());
+        out.put("leadTimeHours", ExpertCalendarService.effectiveLeadHours(r.getPack().getLeadTimeHours(),
+                r.getTrainer() == null ? null : r.getTrainer().getLeadTimeHours()));
         if (!ready || next == null) {
             out.put("matching", List.of());
             out.put("otherSlots", List.of());
@@ -126,7 +144,7 @@ public class PrepScheduleService {
         List<Map<String, Object>> others = new ArrayList<>();
         // Créneaux libres de la bonne durée : ponctuels et issus des horaires, hors journées fermées et délai minimal,
         // après la séance précédente et dans la durée de l'accompagnement.
-        for (ExpertCalendarService.FreeSlot f : calendar.bookable(r.getTrainer().getId(), ExpertCalendarService.HORIZON_DAYS, s.minutes())) {
+        for (ExpertCalendarService.FreeSlot f : calendar.bookable(r.getTrainer().getId(), ExpertCalendarService.HORIZON_DAYS, s.minutes(), r.getPack().getId())) {
             if (!fitsOrder(r, next, f.start(), f.start().plus(Duration.ofMinutes(s.minutes())))) continue;
             Instant end = f.slotId() == null ? f.end() : f.start().plus(Duration.ofMinutes(s.minutes()));
             boolean fits = avail.stream().anyMatch(a -> !f.start().isBefore(a.getStartsAt()) && !end.isAfter(a.getEndsAt()));
@@ -175,8 +193,12 @@ public class PrepScheduleService {
     public Map<String, Object> book(User candidate, Long reservationId, Long slotId, String startsAt, Integer sessionNo) {
         PrepReservation r = candidateReservation(candidate, reservationId);
         requireOpen(r);
-        if (r.getTrainer() == null || r.getTrainerAcceptedAt() == null) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "L'expert n'a pas encore accepté votre demande.");
+        if (sessionRows != null && !sessionRows.findByReservationIdOrderBySessionNoAsc(r.getId()).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Les séances de ce pack se gèrent une par une depuis votre espace (report d'une séance, signalement).");
+        }
+        if (r.getTrainer() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Aucun expert n'est attribué à cette réservation.");
         }
         if (slotId == null && (startsAt == null || startsAt.isBlank())) throw bad("Choisissez un créneau.");
         Instant start = slotId == null ? parse(startsAt) : null;
@@ -186,10 +208,13 @@ public class PrepScheduleService {
         if (no < 1 || no > count) throw new ResponseStatusException(HttpStatus.CONFLICT, "Toutes les séances sont déjà planifiées.");
         if (no <= r.getSessionsDone()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette séance a déjà eu lieu.");
         ExpertSlot current = sessionSlot(r, no);
-        if (current != null && Duration.between(Instant.now(), current.getStartsAt()).compareTo(RESCHEDULE_LIMIT) < 0) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "La séance a lieu dans moins de 24 heures : le créneau ne peut plus être changé.");
-        }
+        if (current != null) requireReportAllowed(r, current);
         int minutes = r.getPack().session(no).minutes();
+        if (slotId != null) {
+            slots.findById(slotId).filter(x -> x.getPackId() != null && !x.getPackId().equals(r.getPack().getId()))
+                    .ifPresent(x -> { throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "Ce créneau est réservé à un autre pack de l'expert. Choisissez-en un autre."); });
+        }
         if (current != null) slots.releaseSession(r.getId(), no);
         ExpertSlot slot = calendar.lock(r.getTrainer().getId(), r.getId(), no, minutes, slotId, start);
         Instant end = slot.getStartsAt().plus(Duration.ofMinutes(minutes));
@@ -199,6 +224,11 @@ public class PrepScheduleService {
         }
         ensureMeetingUrl(r, slot);
         refreshSchedule(r);
+        if (current != null) {
+            // Report consommé : le compteur avance et un éventuel rappel déjà envoyé repart pour la nouvelle date.
+            r.setReschedules(r.getReschedules() + 1);
+            r.setReminderSentAt(null);
+        }
         reservations.save(r);
         String when = format(slot.getStartsAt());
         String label = "Séance " + no + "/" + count;
@@ -218,16 +248,21 @@ public class PrepScheduleService {
     @Transactional
     public Map<String, Object> releaseBooking(User candidate, Long reservationId, Integer sessionNo) {
         PrepReservation r = candidateReservation(candidate, reservationId);
+        if (sessionRows != null && !sessionRows.findByReservationIdOrderBySessionNoAsc(r.getId()).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Les séances de ce pack se gèrent une par une depuis votre espace (report d'une séance, signalement).");
+        }
         ExpertSlot s = sessionNo != null ? sessionSlot(r, sessionNo)
                 : slots.findByReservationIdOrderBySessionNoAsc(r.getId()).stream()
                 .filter(x -> x.getSessionNo() != null && x.getSessionNo() > r.getSessionsDone()).findFirst().orElse(null);
         if (s == null || s.getSessionNo() <= r.getSessionsDone()) throw bad("Aucun créneau n'est réservé.");
-        if (Duration.between(Instant.now(), s.getStartsAt()).compareTo(RESCHEDULE_LIMIT) < 0) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "La séance a lieu dans moins de 24 heures : le créneau ne peut plus être libéré.");
-        }
+        requireReportAllowed(r, s);
         int no = s.getSessionNo();
         slots.releaseSession(r.getId(), no);
         refreshSchedule(r);
+        // Libérer une séance planifiée consomme le report : le créneau suivant ne pourra plus être déplacé.
+        r.setReschedules(r.getReschedules() + 1);
+        r.setReminderSentAt(null);
         reservations.save(r);
         notifyExpert(r, "Créneau libéré", r.getCandidate().getFullName() + " a libéré la séance " + no + " de « " + r.getPack().getLabel() + " ».");
         return planning(candidate, reservationId);
@@ -238,6 +273,32 @@ public class PrepScheduleService {
     public void releaseFor(PrepReservation r) {
         slots.releaseFrom(r.getId(), r.getSessionsDone() + 1);
         r.setScheduledAt(null);
+        // La séance planifiée n'existe plus : le rappel J-1 éventuel repartira pour la future date.
+        r.setReminderSentAt(null);
+    }
+
+    /**
+     * Au paiement : le créneau retenu devient la séance 1 ferme (lien de visio compris).
+     * Sans créneau retenu, rien ne change.
+     */
+    @Transactional
+    public void confirmFirstSlot(PrepReservation r) {
+        ExpertSlot s = slots.findByReservationIdOrderBySessionNoAsc(r.getId()).stream()
+                .filter(x -> x.getSessionNo() != null && x.getSessionNo() == 1)
+                .findFirst().orElse(null);
+        if (s == null) return;
+        slots.markHeldFirm(r.getId());
+        s.setHeldUntil(null);
+        ensureMeetingUrl(r, s);
+        refreshSchedule(r);
+    }
+
+    /** Créneau retenu sur une réservation (séance 1, pas encore payée), null sinon. */
+    @Transactional(readOnly = true)
+    public ExpertSlot heldSlot(PrepReservation r) {
+        return slots.findByReservationIdOrderBySessionNoAsc(r.getId()).stream()
+                .filter(x -> x.getSessionNo() != null && x.getSessionNo() == 1 && x.getHeldUntil() != null)
+                .findFirst().orElse(null);
     }
 
     /** Après une séance tenue ou un changement : prochaine séance planifiée et statut de la réservation. */
@@ -272,7 +333,8 @@ public class PrepScheduleService {
             m.put("meetingOpen", open);
             m.put("meetingUrl", open ? slot.getMeetingUrl() : null);
             m.put("canReschedule", slot != null && s.no() > r.getSessionsDone()
-                    && Duration.between(now, slot.getStartsAt()).compareTo(RESCHEDULE_LIMIT) >= 0);
+                    && r.getReschedules() < MAX_REPORTS
+                    && Duration.between(now, slot.getStartsAt()).compareTo(REPORT_WINDOW) >= 0);
             out.add(m);
         }
         return out;
@@ -328,68 +390,6 @@ public class PrepScheduleService {
         return !last.isAfter(first.plus(Duration.ofDays(7L * r.getPack().getDurationWeeks())));
     }
 
-    /* ---------------- messagerie ---------------- */
-
-    @Transactional(readOnly = true)
-    public Map<String, Object> thread(User u, Long reservationId, Long afterId) {
-        PrepReservation r = participantReservation(u, reservationId);
-        List<Map<String, Object>> items = messages
-                .findTop200ByReservationIdAndIdGreaterThanOrderByIdAsc(r.getId(), afterId == null ? 0L : afterId)
-                .stream().map(m -> messageMap(m, u)).toList();
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("reservationId", r.getId());
-        out.put("packLabel", r.getPack().getLabel());
-        out.put("candidateName", r.getCandidate().getFullName());
-        out.put("expertName", r.getTrainer() == null ? null : r.getTrainer().getFullName());
-        out.put("expertDelivery", r.getTrainer() == null ? List.of()
-                : ExpertService.labels(r.getTrainer().getDeliveryMethods(), ExpertService.DELIVERY));
-        out.put("items", items);
-        return out;
-    }
-
-    /** Lecture du fil par l'administration (modération) ; chaque consultation est tracée dans le journal. */
-    @Transactional(readOnly = true)
-    public Map<String, Object> threadForAdmin(User admin, Long reservationId) {
-        PrepReservation r = reservations.findById(reservationId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Réservation introuvable"));
-        List<Map<String, Object>> items = messages
-                .findTop200ByReservationIdAndIdGreaterThanOrderByIdAsc(r.getId(), 0L)
-                .stream().map(m -> messageMap(m, admin)).toList();
-        audit.ok("PREP_MESSAGES_VIEWED", admin, "PREP_RESERVATION", r.getId(), items.size() + " message(s)");
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("reservationId", r.getId());
-        out.put("packLabel", r.getPack().getLabel());
-        out.put("candidateName", r.getCandidate().getFullName());
-        out.put("expertName", r.getTrainer() == null ? null : r.getTrainer().getFullName());
-        out.put("items", items);
-        return out;
-    }
-
-    @Transactional
-    public Map<String, Object> post(User u, Long reservationId, String body) {
-        PrepReservation r = participantReservation(u, reservationId);
-        String text = body == null ? "" : body.trim();
-        if (text.isEmpty()) throw bad("Écrivez votre message.");
-        if (text.length() > 2000) throw bad("Votre message dépasse 2 000 caractères.");
-        if ("CANCELLED".equals(r.getStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Réservation annulée.");
-        throttle.hit("prep-msg:" + u.getId(), 30, 60, "Trop de messages envoyés. Patientez une minute.");
-        boolean isCandidate = u.getRole() == Role.CANDIDAT;
-        PrepMessage m = new PrepMessage();
-        m.setReservationId(r.getId());
-        m.setSenderUserId(u.getId());
-        m.setSenderRole(isCandidate ? "CANDIDAT" : "EXPERT");
-        m.setBody(text);
-        messages.save(m);
-        String preview = text.length() > 120 ? text.substring(0, 117) + "…" : text;
-        if (isCandidate) {
-            notifyExpert(r, "Nouveau message", r.getCandidate().getFullName() + " : " + preview);
-        } else {
-            notifications.push("prep", r.getCandidate().getId(), "Nouveau message de votre expert",
-                    r.getTrainer().getFullName() + " : " + preview, "INFO");
-        }
-        return messageMap(m, u);
-    }
-
     /* ---------------- accès ---------------- */
 
     private PrepReservation candidateReservation(User candidate, Long reservationId) {
@@ -399,26 +399,8 @@ public class PrepScheduleService {
         PrepReservation r = reservations.findByIdAndCandidateId(reservationId, candidate.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Réservation introuvable"));
         if (!"PAID".equals(r.getPaymentStatus())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Réglez d'abord la réservation.");
-        }
-        return r;
-    }
-
-    /** Candidat propriétaire, ou expert attribué ayant accepté la demande. */
-    private PrepReservation participantReservation(User u, Long reservationId) {
-        if (u != null && u.getRole() == Role.CANDIDAT) {
-            PrepReservation r = candidateReservation(u, reservationId);
-            if (r.getTrainer() == null || r.getTrainerAcceptedAt() == null) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "La messagerie s'ouvre quand l'expert a accepté votre demande.");
-            }
-            return r;
-        }
-        Trainer t = experts.requireTrainer(u);
-        PrepReservation r = reservations.findById(reservationId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Réservation introuvable"));
-        if (r.getTrainer() == null || !r.getTrainer().getId().equals(t.getId()) || r.getTrainerAcceptedAt() == null
-                || !"PAID".equals(r.getPaymentStatus())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cette réservation ne vous est pas attribuée");
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Le montant du pack doit être réglé avant de planifier la séance.");
         }
         return r;
     }
@@ -430,7 +412,21 @@ public class PrepScheduleService {
     }
 
     private boolean canReschedule(PrepReservation r) {
-        return r.getScheduledAt() == null || Duration.between(Instant.now(), r.getScheduledAt()).compareTo(RESCHEDULE_LIMIT) >= 0;
+        return r.getScheduledAt() == null
+                || (r.getReschedules() < MAX_REPORTS
+                    && Duration.between(Instant.now(), r.getScheduledAt()).compareTo(REPORT_WINDOW) >= 0);
+    }
+
+    /** Déplacer ou libérer une séance planifiée : plus de 48 h avant, et un seul report par accompagnement. */
+    private void requireReportAllowed(PrepReservation r, ExpertSlot s) {
+        if (r.getReschedules() >= MAX_REPORTS) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Le report unique de cet accompagnement a déjà été utilisé : la séance ne peut plus être changée.");
+        }
+        if (Duration.between(Instant.now(), s.getStartsAt()).compareTo(REPORT_WINDOW) < 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "La séance a lieu dans moins de " + REPORT_WINDOW.toHours() + " heures : le créneau ne peut plus être changé.");
+        }
     }
 
     private void notifyExpert(PrepReservation r, String title, String body) {
@@ -477,6 +473,7 @@ public class PrepScheduleService {
 
     private Map<String, Object> slotForExpert(ExpertSlot s) {
         Map<String, Object> m = slotMap(s);
+        m.put("slotPackId", s.getPackId());
         m.put("booked", s.getReservationId() != null);
         if (s.getReservationId() != null) {
             reservations.findById(s.getReservationId()).ifPresent(r -> {
@@ -495,16 +492,6 @@ public class PrepScheduleService {
         m.put("startsAt", a.getStartsAt());
         m.put("endsAt", a.getEndsAt());
         return m;
-    }
-
-    private Map<String, Object> messageMap(PrepMessage m, User viewer) {
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("id", m.getId());
-        out.put("senderRole", m.getSenderRole());
-        out.put("mine", m.getSenderUserId().equals(viewer.getId()));
-        out.put("body", m.getBody());
-        out.put("createdAt", m.getCreatedAt());
-        return out;
     }
 
     private static ResponseStatusException bad(String msg) {

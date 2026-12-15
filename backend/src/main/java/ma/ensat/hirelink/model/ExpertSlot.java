@@ -32,6 +32,10 @@ public class ExpertSlot {
     @Column(name = "reservation_id")
     private Long reservationId;
 
+    /** Pack réservé à ce créneau ponctuel (null = ouvert à tous les packs de l'expert). */
+    @Column(name = "pack_id")
+    private Long packId;
+
     /** Numéro de la séance de l'accompagnement (1 à N) quand le créneau est réservé. */
     @Column(name = "session_no")
     private Integer sessionNo;
@@ -39,6 +43,10 @@ public class ExpertSlot {
     /** Lien de la visioconférence de la séance (lien personnel de l'expert ou salle générée). */
     @Column(name = "meeting_url", length = 300)
     private String meetingUrl;
+
+    /** Créneau retenu avant paiement : libéré automatiquement si l'autorisation n'est pas finalisée à temps. */
+    @Column(name = "held_until")
+    private Instant heldUntil;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
@@ -56,6 +64,10 @@ public class ExpertSlot {
     public void setMeetingUrl(String v) { this.meetingUrl = v; }
     public Integer getSessionNo() { return sessionNo; }
     public void setSessionNo(Integer v) { this.sessionNo = v; }
+    public Long getPackId() { return packId; }
+    public void setPackId(Long v) { this.packId = v; }
     public Long getReservationId() { return reservationId; }
     public void setReservationId(Long v) { this.reservationId = v; }
+    public Instant getHeldUntil() { return heldUntil; }
+    public void setHeldUntil(Instant v) { this.heldUntil = v; }
 }

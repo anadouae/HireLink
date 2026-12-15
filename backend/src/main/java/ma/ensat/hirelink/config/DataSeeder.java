@@ -48,7 +48,10 @@ public class DataSeeder {
         };
     }
 
+    // Avant les comptes de test des formules (Order 100) : sur une base neuve, le seed
+    // opérationnel doit voir une table users vide, sinon il se croit déjà amorcé.
     @Bean
+    @org.springframework.core.annotation.Order(50)
     CommandLineRunner seedData(
             UserRepository users,
             JobOfferRepository offers,
@@ -68,7 +71,8 @@ public class DataSeeder {
             ma.ensat.hirelink.service.OrgLogoStorage orgLogoStorage,
             ma.ensat.hirelink.repository.CompanyFollowRepository follows,
             ma.ensat.hirelink.repository.CatalogListingRepository catalogListings,
-            ma.ensat.hirelink.service.CatalogListingIndexer catalogIndexer
+            ma.ensat.hirelink.service.CatalogListingIndexer catalogIndexer,
+            ma.ensat.hirelink.service.VerificationService verificationService
     ) {
         return args -> {
             if (!seedEnabled) {
@@ -99,7 +103,8 @@ public class DataSeeder {
                 seedOperational(
                         users, offers, applications, organizationService,
                         history, notifications,
-                        criteria, scoreEntries, aiLogs, encoder, matching
+                        criteria, scoreEntries, aiLogs, encoder, matching,
+                        organizations, verificationService
                 );
             } else {
                 log.info("Seed OK — {} users, {} offres, {} candidatures, {} motifs",
@@ -107,7 +112,7 @@ public class DataSeeder {
             }
             ensureOrgs(users, organizationService);
             ensureAtlasProfile(users, organizationService, organizations, orgLogoStorage);
-            ensureMarketplace(users, offers, organizationService, encoder);
+            ensureMarketplace(users, offers, organizationService, encoder, organizations, verificationService);
             backfillOfferTerms(offers);
             enrichCompanies(organizations, companyVerificationService);
             ensureFollows(users, organizations, follows);
@@ -280,7 +285,9 @@ public class DataSeeder {
             ScorecardEntryRepository scoreEntries,
             AiUsageLogRepository aiLogs,
             PasswordEncoder encoder,
-            SkillMatchingService matching
+            SkillMatchingService matching,
+            OrganizationRepository organizations,
+            ma.ensat.hirelink.service.VerificationService verificationService
     ) {
         Instant now = Instant.now();
 
@@ -329,6 +336,9 @@ public class DataSeeder {
         hm.setAssignedOrgId(atlas.getId());
         users.save(karim);
         users.save(hm);
+        for (User recruiter : List.of(nadia, karim, hm)) {
+            verificationService.seedApprovedRecruiterCase(recruiter, atlas);
+        }
 
         // —— Candidats ——
         User sara = candidate(users, encoder, "s.elamrani@gmail.com", "Sara El Amrani",
@@ -355,6 +365,8 @@ public class DataSeeder {
         // rétrocompat : alias emails historiques pointent aussi (comptes miroir pour le guide)
         mirrorAlias(users, encoder, "candidat@hirelink.ma", sara.getFullName(), sara);
         mirrorAlias(users, encoder, "recruteur@hirelink.ma", DEMO_RECRUITER_NAME, nadia);
+        users.findByEmailIgnoreCase("recruteur@hirelink.ma")
+                .ifPresent(alias -> verificationService.seedApprovedRecruiterCase(alias, atlas));
 
         // —— Offres ——
         JobOffer oJava = offer(offers, nadia,
@@ -632,7 +644,9 @@ public class DataSeeder {
             UserRepository users,
             JobOfferRepository offers,
             OrganizationService organizationService,
-            PasswordEncoder encoder
+            PasswordEncoder encoder,
+            OrganizationRepository organizations,
+            ma.ensat.hirelink.service.VerificationService verificationService
     ) {
         if (users.findByEmailIgnoreCase("recrutement.ocpgroup@hirelink.ma").isPresent()) return;
         Instant now = Instant.now();
@@ -702,6 +716,7 @@ public class DataSeeder {
                 owner.setAssignedOrgId(org.getId());
                 users.save(owner);
                 owners.put(row[0], owner);
+                verificationService.seedApprovedRecruiterCase(owner, org);
             }
             String contract = "Premier emploi".equals(row[4]) ? "CDI" : row[4];
             JobOffer posted = offer(offers, owner, row[3], row[8], row[6], row[2] + " · " + row[5], contract,
@@ -764,6 +779,7 @@ public class DataSeeder {
         u.setPasswordHash(source.getPasswordHash());
         u.setEmailVerified(true);
         u.setActive(true);
+        u.setDemo(true);
         u.setSkills(source.getSkills());
         u.setCompany(source.getCompany());
         u.setCompanyIce(source.getCompanyIce());
@@ -790,6 +806,10 @@ public class DataSeeder {
         c.setExperienceLevel(level);
         c.setProfileComplete(true);
         c.setPlanTier(tier);
+        if (tier == PlanTier.PERFORMANCE) {
+            // Sans échéance, la fiche admin affiche « Non renseignée » et les droits Pro ne finissent jamais.
+            c.setSubscriptionEndsAt(Instant.now().plus(365, ChronoUnit.DAYS));
+        }
         return users.save(c);
     }
 
@@ -805,6 +825,7 @@ public class DataSeeder {
         u.setMustSetPassword(false);
         u.setEmailVerified(true);
         u.setActive(true);
+        u.setDemo(true);
         u.setSkills(skills);
         u.setCompany(company);
         if (rawPassword != null) {

@@ -73,7 +73,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"n.bennani@atlasdigital.ma\",\n  \"password\": \"Recruteur123!\"\n}"
+              "raw": "{\n  \"email\": \"n.bennani@atlasdigital.ma\",\n  \"password\": \"{{hl_password}}"\n}"
             },
             "url": "{{baseUrl}}/auth/login"
           }
@@ -95,7 +95,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"candidat@hirelink.ma\",\n  \"password\": \"Candidat123!\"\n}"
+              "raw": "{\n  \"email\": \"candidat@hirelink.ma\",\n  \"password\": \"{{hl_password}}"\n}"
             },
             "url": "{{baseUrl}}/auth/login"
           }
@@ -117,7 +117,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"admin@hirelink.ma\",\n  \"password\": \"Admin123!\"\n}"
+              "raw": "{\n  \"email\": \"admin@hirelink.ma\",\n  \"password\": \"{{hl_password}}"\n}"
             },
             "url": "{{baseUrl}}/auth/login"
           }

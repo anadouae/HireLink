@@ -60,6 +60,8 @@ public class JobOfferService {
     private final PlanPolicyService planPolicy;
     private final OrganizationDepartmentService departments;
     private final OfferPipelineService pipelineStages;
+    private final OfferApplicationQuestionService applicationQuestions;
+    private final VerificationService verificationService;
 
     public JobOfferService(
             JobOfferRepository jobOfferRepository,
@@ -80,7 +82,9 @@ public class JobOfferService {
             CatalogListingIndexer catalogIndexer,
             PlanPolicyService planPolicy,
             OrganizationDepartmentService departments,
-            OfferPipelineService pipelineStages
+            OfferPipelineService pipelineStages,
+            OfferApplicationQuestionService applicationQuestions,
+            VerificationService verificationService
     ) {
         this.planPolicy = planPolicy;
         this.tagRepository = tagRepository;
@@ -101,6 +105,8 @@ public class JobOfferService {
         this.catalogIndexer = catalogIndexer;
         this.departments = departments;
         this.pipelineStages = pipelineStages;
+        this.applicationQuestions = applicationQuestions;
+        this.verificationService = verificationService;
     }
 
     @Transactional(readOnly = true)
@@ -109,14 +115,35 @@ public class JobOfferService {
                 .findByPublishedTrueAndSuspendedFalse()
                 .stream()
                 .filter(o -> !isExpired(o) && !isHiddenFromCandidates(o))
-                .map(o -> toDto(o, viewer, false));
-        if (viewer != null && viewer.getRole() == Role.CANDIDAT && matchingService.hasProfileData(viewer)) {
+                .map(o -> toDto(o, viewer, false, List.of()));
+        if (viewer != null && viewer.getRole() == Role.CANDIDAT && matchingService.hasProfileData(viewer)
+                && ma.ensat.hirelink.config.PlanSettings.candidateSeesMatch(viewer)) {
             return stream
                     .sorted(Comparator.comparingDouble((ApiDtos.JobOfferResponse o) ->
                             o.matchScore() != null ? o.matchScore() : 0.0).reversed())
                     .toList();
         }
         return stream.toList();
+    }
+
+    /**
+     * Vitrine paginée côté serveur : mêmes offres que {@link #listPublic} (publiées, non suspendues, ni clôturées,
+     * ni archivées, date limite non dépassée), plus récentes d'abord, ordre stable, total exact. Une requête pour
+     * la page (offre + recruteur + organisation) et une pour le total.
+     */
+    @Transactional(readOnly = true)
+    public java.util.Map<String, Object> listPublicPage(User viewer, int page, int size) {
+        int safeSize = Math.max(1, Math.min(50, size));
+        int safePage = Math.max(0, page);
+        org.springframework.data.domain.Page<JobOffer> p = jobOfferRepository.findOpenToCandidates(
+                BusinessTime.today(), org.springframework.data.domain.PageRequest.of(safePage, safeSize));
+        java.util.Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("page", safePage);
+        body.put("size", safeSize);
+        body.put("totalElements", p.getTotalElements());
+        body.put("totalPages", p.getTotalPages());
+        body.put("items", p.getContent().stream().map(o -> toDto(o, viewer, false, List.of())).toList());
+        return body;
     }
 
     @Transactional(readOnly = true)
@@ -141,29 +168,30 @@ public class JobOfferService {
         for (JobOffer o : jobOfferRepository.findByRecruiterIdIn(authors)) byId.put(o.getId(), o);
         List<JobOffer> offers = new ArrayList<>(byId.values());
         Membership me = organizationService.activeMemberships(recruiter).stream().findFirst().orElse(null);
-        boolean lead = me != null && me.getOrgRole() == OrgRole.OWNER;
-        if (lead) {
-            if (departmentId != null) {
+        // Tous les recruteurs voient toutes les offres de l'entreprise.
+        // Le filtre par département (query param) sert au créateur et aux membres sans département.
+        boolean mayFilter = me == null
+                || me.getOrgRole() == OrgRole.OWNER
+                || me.getDepartment() == null;
+        if (mayFilter && departmentId != null) {
+            if (departmentId <= 0L) {
+                offers = offers.stream().filter(o -> o.getDepartment() == null).toList();
+            } else {
                 offers = offers.stream()
                         .filter(o -> o.getDepartment() != null && departmentId.equals(o.getDepartment().getId()))
                         .toList();
             }
-            return sorted(offers);
-        }
-        if (me != null && me.getDepartment() != null) {
-            Long dep = me.getDepartment().getId();
-            offers = offers.stream()
-                    .filter(o -> o.getDepartment() != null && dep.equals(o.getDepartment().getId()))
-                    .toList();
         }
         return sorted(offers);
     }
 
     private List<ApiDtos.JobOfferResponse> sorted(List<JobOffer> offers) {
+        java.util.Map<Long, java.util.List<ApiDtos.ApplicationQuestionView>> qmap =
+                applicationQuestions.listViewsByOfferIds(offers.stream().map(JobOffer::getId).toList());
         return offers.stream()
                 .sorted(Comparator.comparing(JobOffer::getCreatedAt,
                         Comparator.nullsLast(Comparator.reverseOrder())))
-                .map(o -> toDto(o, null))
+                .map(o -> toDto(o, null, true, qmap.getOrDefault(o.getId(), List.of())))
                 .toList();
     }
 
@@ -179,6 +207,17 @@ public class JobOfferService {
         return toDto(o, viewer, owner);
     }
 
+    /** Compteur de vues : une fiche ouverte par un candidat (ou un visiteur), jamais par l'entreprise elle-même. */
+    @Transactional
+    public long recordView(Long id, User viewer) {
+        JobOffer o = jobOfferRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Offre introuvable"));
+        if (!isOpenToCandidates(o)) return o.getViewCount();
+        if (viewer != null && viewer.getRole() != Role.CANDIDAT) return o.getViewCount();
+        jobOfferRepository.incrementViewCount(id);
+        return o.getViewCount() + 1;
+    }
+
     @Transactional
     public ApiDtos.JobOfferResponse create(User recruiter, ApiDtos.JobOfferRequest req) {
         requireRecruiter(recruiter);
@@ -186,18 +225,25 @@ public class JobOfferService {
         if (wantPublish) {
             assertCanPublish(recruiter);
         }
+        List<OfferPipelineService.StageDraft> pipelineDraft = req.pipelineStages() == null ? null
+                : req.pipelineStages().stream()
+                    .map(d -> d == null ? null : new OfferPipelineService.StageDraft(d.label(), d.candidateLabel(), d.systemCode()))
+                    .toList();
+        // Pipeline vérifié avant d'enregistrer quoi que ce soit (nom vide ou en double = 400/409, rien n'est créé).
+        pipelineStages.validateDraft(pipelineDraft);
         JobOffer o = new JobOffer();
         o.setRecruiter(recruiter);
         // Le propriétaire de l'offre est gravé à la création (A1) : il ne suit plus les mouvements de
         // l'auteur entre deux organisations. Un administrateur sans espace entreprise n'en attache aucun.
         o.setOrganization(organizationService.currentOrganization(recruiter));
         applyWithFraudGate(o, req, wantPublish);
-        applyDepartment(o, req.departmentId());
+        applyDepartment(o, req.departmentId(), recruiter);
         jobOfferRepository.save(o);
-        pipelineStages.ensureDefaults(o);
+        pipelineStages.createFromDraft(o, pipelineDraft);
+        applicationQuestions.saveForOffer(o, req.applicationQuestions(), false);
         syncCatalog(o);
         audit.ok(wantPublish ? "OFFER_PUBLISHED" : "OFFER_CREATED", recruiter, "OFFER", o.getId(), o.getTitle());
-        if (o.isPublished()) companyFollowService.announceNewOffer(o);
+        if (o.isPublished()) { companyFollowService.announceNewOffer(o); announceToSubscribers(o); }
         return toDto(o, null);
     }
 
@@ -205,9 +251,7 @@ public class JobOfferService {
     public ApiDtos.JobOfferResponse update(User recruiter, Long id, ApiDtos.JobOfferRequest req) {
         JobOffer o = jobOfferRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Offre introuvable"));
-        if (!organizationService.canManageOffer(recruiter, o)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Pas propriétaire");
-        }
+        organizationService.assertCanTreatOffer(recruiter, o);
         boolean wasPublished = o.isPublished();
         boolean wantPublish = req.published();
         if (wantPublish && recruiter.getRole() != Role.ADMINISTRATEUR) {
@@ -218,16 +262,28 @@ public class JobOfferService {
                     "Cette offre est suspendue. Pour en savoir plus, consultez l'Aide ou contactez le support : support@hirelink.ma");
         }
         applyWithFraudGate(o, req, wantPublish);
-        applyDepartment(o, req.departmentId());
+        applyDepartment(o, req.departmentId(), recruiter);
         jobOfferRepository.save(o);
         pipelineStages.ensureDefaults(o);
+        applicationQuestions.saveForOffer(o, req.applicationQuestions(), wasPublished);
         syncCatalog(o);
         audit.ok("OFFER_UPDATED", recruiter, "OFFER", o.getId(), o.getTitle());
-        if (o.isPublished() && !wasPublished) companyFollowService.announceNewOffer(o);
+        if (o.isPublished() && !wasPublished) { companyFollowService.announceNewOffer(o); announceToSubscribers(o); }
         return toDto(o, null);
     }
 
-    private void applyDepartment(JobOffer o, Long departmentId) {
+    private void applyDepartment(JobOffer o, Long departmentId, User actor) {
+        Membership me = actor == null ? null
+                : organizationService.activeMemberships(actor).stream().findFirst().orElse(null);
+        if (me != null && me.getOrgRole() != OrgRole.OWNER && me.getDepartment() != null) {
+            OrganizationDepartment forced = me.getDepartment();
+            if (departmentId != null && departmentId > 0L && !departmentId.equals(forced.getId())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Vous ne pouvez rattacher une offre qu'à votre département « " + forced.getName() + " ».");
+            }
+            o.setDepartment(forced);
+            return;
+        }
         if (departmentId == null) {
             // Absent du payload JSON (souvent) : ne pas effacer. Pour effacer, envoyer 0.
             return;
@@ -285,7 +341,7 @@ public class JobOfferService {
         jobOfferRepository.save(o);
         syncCatalog(o);
         audit.ok("OFFER_PUBLISHED", recruiter, "OFFER", o.getId(), o.getTitle());
-        companyFollowService.announceNewOffer(o);
+        companyFollowService.announceNewOffer(o); announceToSubscribers(o);
         return toDto(o, null);
     }
 
@@ -387,12 +443,15 @@ public class JobOfferService {
         copy.setEducationLevel(src.getEducationLevel());
         copy.setPositions(src.getPositions());
         copy.setBenefits(src.getBenefits());
-        copy.setDepartment(src.getDepartment());
+        Long srcDeptId = src.getDepartment() != null ? src.getDepartment().getId() : 0L;
+        applyDepartment(copy, srcDeptId, recruiter);
         // une copie ne renaît pas avec une date limite déjà dépassée
         copy.setDeadline(src.getDeadline() != null && src.getDeadline().isAfter(BusinessTime.today()) ? src.getDeadline() : null);
+        copy.setAskSalaryExpectation(src.isAskSalaryExpectation());
         copy.setPublished(false);
         jobOfferRepository.save(copy);
         pipelineStages.ensureDefaults(copy);
+        applicationQuestions.copyTo(src, copy);
         audit.ok("OFFER_DUPLICATED", recruiter, "OFFER", copy.getId(), "copie de l'offre " + id + " — " + copy.getTitle());
         return toDto(copy, null);
     }
@@ -468,9 +527,7 @@ public class JobOfferService {
     private JobOffer requireManaged(User recruiter, Long id) {
         JobOffer o = jobOfferRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Offre introuvable"));
-        if (!organizationService.canManageOffer(recruiter, o)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Pas propriétaire");
-        }
+        organizationService.assertCanTreatOffer(recruiter, o);
         return o;
     }
 
@@ -488,14 +545,24 @@ public class JobOfferService {
         assertCanPublish(recruiter, null);
     }
 
+    /**
+     * Option B : un recruteur publie dès que son profil professionnel est complet, même sans dossier de
+     * vérification approuvé ; l'offre porte alors la mention « Entreprise non vérifiée ». Le badge
+     * « Entreprise vérifiée » reste décidé séparément par le dossier. Une vérification suspendue bloque la publication.
+     */
     private void assertCanPublish(User recruiter, Long excludeOfferId) {
         if (recruiter.getRole() == Role.ADMINISTRATEUR) return;
-        if (!(recruiter.isCompanyVerified() || organizationService.isOrgVerified(recruiter))) {
-            String status = recruiter.getVerificationStatus() == null ? "PENDING" : recruiter.getVerificationStatus();
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    companyVerificationService.publishBlockReason(status));
-        }
         Organization org = organizationService.currentOrganization(recruiter);
+        if (org != null && "SUSPENDED".equals(org.getVerificationStatus())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "La vérification de votre entreprise est suspendue : la publication d'offres est désactivée. Contactez le support.");
+        }
+        if (!organizationService.isRecruiterProfileComplete(recruiter)) {
+            List<String> missing = organizationService.recruiterProfileMissing(recruiter, org);
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Complétez votre profil professionnel pour publier une offre"
+                            + (missing.isEmpty() ? "." : " (champs manquants : " + String.join(", ", missing) + ")."));
+        }
         planPolicy.assertCanPublishOffer(recruiter, org, excludeOfferId);
     }
 
@@ -524,6 +591,9 @@ public class JobOfferService {
         o.setTags(resolveTags(o.getRequiredSkills()));
         o.setLocation(normalizeLocation(req.location(), o));
         offerTerms.apply(o, req);
+        if (req.askSalaryExpectation() != null) {
+            o.setAskSalaryExpectation(req.askSalaryExpectation());
+        }
 
         var scan = fraudOfferScanService.scan(req.title(), req.description());
         if (wantPublish && scan.blockPublish()) {
@@ -568,9 +638,40 @@ public class JobOfferService {
         }
     }
 
+    /** Abonnement candidat : alerte instantanée (jamais bloquante pour la publication). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CandidateOfferAlertService candidateOfferAlerts;
+
+    private void announceToSubscribers(JobOffer o) {
+        if (candidateOfferAlerts == null || o == null || o.getId() == null || !o.isPublished()) return;
+        // Offre « nouvellement publiée » seulement : une republication ou une modification ne réalerte pas.
+        if (o.getFirstPublishedAt() != null
+                && o.getFirstPublishedAt().isBefore(java.time.Instant.now().minus(15, java.time.temporal.ChronoUnit.MINUTES))) {
+            return;
+        }
+        Long offerId = o.getId();
+        Runnable send = () -> {
+            try {
+                candidateOfferAlerts.announceById(offerId);
+            } catch (RuntimeException e) {
+                org.slf4j.LoggerFactory.getLogger(JobOfferService.class)
+                        .warn("Alerte candidats non envoyée pour l'offre {} : {}", offerId, e.getMessage());
+            }
+        };
+        // Après validation de la publication : une alerte en échec ne peut jamais annuler la publication.
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override public void afterCommit() { send.run(); }
+                    });
+        } else {
+            send.run();
+        }
+    }
+
     /** Vue « interne » : le board du recruteur et les actions de modération voient l'état réel de l'offre. */
     private ApiDtos.JobOfferResponse toDto(JobOffer o, User viewer) {
-        return toDto(o, viewer, true);
+        return toDto(o, viewer, true, null);
     }
 
     /**
@@ -579,11 +680,18 @@ public class JobOfferService {
      * publique et le tableau de bord d'une autre organisation reçoivent ces champs neutres.
      */
     private ApiDtos.JobOfferResponse toDto(JobOffer o, User viewer, boolean moderationVisible) {
+        return toDto(o, viewer, moderationVisible, null);
+    }
+
+    private ApiDtos.JobOfferResponse toDto(JobOffer o, User viewer, boolean moderationVisible,
+                                           java.util.List<ApiDtos.ApplicationQuestionView> questionsOrNull) {
         Double match = null;
         List<String> matched = List.of();
         List<String> missing = List.of();
         SkillMatchingService.Compatibility breakdown = null;
-        if (viewer != null && viewer.getRole() == Role.CANDIDAT) {
+        boolean matchLocked = viewer != null && viewer.getRole() == Role.CANDIDAT
+                && !ma.ensat.hirelink.config.PlanSettings.candidateSeesMatch(viewer);
+        if (viewer != null && viewer.getRole() == Role.CANDIDAT && !matchLocked) {
             breakdown = matchingService.evaluateIfAvailable(viewer, o);
             if (breakdown != null) {
                 match = breakdown.score();
@@ -641,7 +749,13 @@ public class JobOfferService {
                 o.getClosedAt(),
                 o.getArchivedAt(),
                 o.getDepartment() != null ? o.getDepartment().getId() : null,
-                o.getDepartment() != null ? o.getDepartment().getName() : null
+                o.getDepartment() != null ? o.getDepartment().getName() : null,
+                moderationVisible && o.isBoosted(),
+                SponsoredVisibilityService.isEffectivelyBoosted(o),
+                moderationVisible ? o.getViewCount() : null,
+                matchLocked,
+                o.isAskSalaryExpectation(),
+                questionsOrNull != null ? questionsOrNull : applicationQuestions.listViews(o.getId())
         );
     }
 

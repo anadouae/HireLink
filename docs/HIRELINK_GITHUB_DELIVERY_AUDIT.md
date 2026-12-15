@@ -76,12 +76,12 @@ Les corrections P0-1/2/3 sont appliquées et validées sur install isolée. **Co
 
 | Paramètre | Valeur livrable |
 |---|---|
-| DB | `jdbc:mysql://127.0.0.1:3306/hirelink`, user `root`, password **vide** |
+| DB | `jdbc:mysql://127.0.0.1:3306/hirelink`, user voir le fichier d'identifiants local (non versionné, non servi par l'application), password **vide** |
 | Port API | `8081` |
 | JWT | `HIRELINK_JWT_SECRET` ou auto-fichier `backend/data/jwt.key` |
 | Seed | `hirelink.seed.enabled=true` (désactivé en `prod`) |
 | Externes | Jooble / ATS / RemoteOK / Maroc / startup-sync = **false** |
-| Overlay secrets | `application-local.properties` (gitignored) ou env `HIRELINK_*` |
+| Overlay secrets | voir le fichier d'identifiants local (non versionné, non servi par l'application) (gitignored) ou env `HIRELINK_*` |
 
 Profil `prod` : seed off, validate, secrets env obligatoires.
 
@@ -116,7 +116,7 @@ Chemins portables (`%~dp0`). Fallbacks optionnels JDK/Maven sous `C:\Program Fil
 | Élément | Suivi Git ? | Risque |
 |---|---|---|
 | `backend/data/jwt.key` | Non | OK |
-| `application-local.properties` | Non (ignore) | **BLOCKER** si forcé |
+| voir le fichier d'identifiants local (non versionné, non servi par l'application) | Non (ignore) | **BLOCKER** si forcé |
 | Dumps `docs/deploy-prep/*.sql` | Ignorés working ; **pas sur HEAD ignore** | **BLOCKER** si add avant commit ignore |
 | Google Client ID dans `application.properties` | Oui | MED (public mais projet-spécifique) |
 | Mots de passe démo dans GUIDE/README | Oui | LOW (intentionnel scolaire) |
@@ -138,10 +138,10 @@ Sur **base vide**, `DataSeeder` crée les comptes si `hirelink.seed.enabled=true
 
 | Compte | Mot de passe | Usage professeur |
 |---|---|---|
-| `admin@hirelink.ma` | `Admin123!` | Admin |
-| `n.bennani@atlasdigital.ma` | `Recruteur123!` | Owner (billing) |
-| `recruteur@hirelink.ma` | `Recruteur123!` | Recruteur **non-OWNER** |
-| `candidat@hirelink.ma` | `Candidat123!` | Candidat |
+| `admin@hirelink.ma` | voir le fichier d'identifiants local (non versionné, non servi par l'application) | Admin |
+| `n.bennani@atlasdigital.ma` | voir le fichier d'identifiants local (non versionné, non servi par l'application) | Owner (billing) |
+| `recruteur@hirelink.ma` | voir le fichier d'identifiants local (non versionné, non servi par l'application) | Recruteur **non-OWNER** |
+| `candidat@hirelink.ma` | voir le fichier d'identifiants local (non versionné, non servi par l'application) | Candidat |
 
 Méthode sûre install neuve : MySQL vide → lancer backend → seed automatique → **ne pas** importer de dump SQL personnel.
 
@@ -152,7 +152,7 @@ Méthode sûre install neuve : MySQL vide → lancer backend → seed automatiqu
 Avec flags actuels :
 
 - **Aucun** import fixture MAROC / RemoteOK / ATS au boot (`startup-sync=false`, sources OFF).
-- Seed crée des **offres internes** HireLink (démo), pas des « vraies » annonces externes.
+- Seed crée des **offres internes** HireLink (démovoir le fichier d'identifiants local (non versionné, non servi par l'application) des « vraies » annonces externes.
 - **P0-3 :** en fin de seed, si `catalog_listings` est vide et qu’il existe des offres, `CatalogListingIndexer.rebuild()` est appelé une fois. Deuxième boot : skip si déjà peuplé. MAROC_EMPLOI reste exclu du rebuild.
 
 ---

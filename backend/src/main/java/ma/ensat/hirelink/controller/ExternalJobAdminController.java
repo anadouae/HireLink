@@ -9,6 +9,7 @@ import ma.ensat.hirelink.service.ExternalJobSyncFacade;
 import ma.ensat.hirelink.service.ExternalSourceCatalog;
 import ma.ensat.hirelink.service.external.ExternalBoardDefinition;
 import ma.ensat.hirelink.service.external.ExternalBoardRegistry;
+import ma.ensat.hirelink.service.web.WebJobSource;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -25,11 +26,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 /** Pilotage des sources externes. Ne modifie pas le texte de l'annonce d'origine. */
 @RestController
 @RequestMapping("/api/v1/admin/external-offers")
 @PreAuthorize("hasRole('ADMINISTRATEUR')")
+@Tag(name = "Admin — offres externes", description = "Modération des offres provenant de sources externes.")
 public class ExternalJobAdminController {
 
     private final ExternalJobOfferRepository offers;
@@ -38,6 +42,7 @@ public class ExternalJobAdminController {
     private final ExternalBoardRegistry boards;
     private final ExternalJobSyncFacade sync;
     private final CatalogListingIndexer catalogIndexer;
+    private final List<WebJobSource> webSources;
     private final boolean webSearchEnabled;
 
     public ExternalJobAdminController(ExternalJobOfferRepository offers,
@@ -46,6 +51,7 @@ public class ExternalJobAdminController {
                                       ExternalBoardRegistry boards,
                                       ExternalJobSyncFacade sync,
                                       CatalogListingIndexer catalogIndexer,
+                                      List<WebJobSource> webSources,
                                       @Value("${hirelink.web-search.enabled:false}") boolean webSearchEnabled) {
         this.offers = offers;
         this.runs = runs;
@@ -53,9 +59,20 @@ public class ExternalJobAdminController {
         this.boards = boards;
         this.sync = sync;
         this.catalogIndexer = catalogIndexer;
+        this.webSources = webSources;
         this.webSearchEnabled = webSearchEnabled;
     }
 
+    /** Une source Web est prête seulement si son connecteur n'est pas désactivé par configuration. */
+    private boolean liveReady(String code) {
+        return webSources.stream()
+                .filter(w -> w.code().equals(code))
+                .findFirst()
+                .map(WebJobSource::isReady)
+                .orElse(false);
+    }
+
+    @Operation(summary = "Status")
     @GetMapping("/status")
     public Map<String, Object> status() {
         Set<String> live = catalog.enabled().stream()
@@ -74,6 +91,9 @@ public class ExternalJobAdminController {
         List<Map<String, Object>> sources = new ArrayList<>();
         for (ExternalSourceCatalog.SourceInfo s : catalog.all()) {
             Map<String, Object> row = catalog.toMap(s);
+            // « Activée » = réellement utilisée : import activé, ou source Web prête pour la recherche
+            // instantanée (un flag d'import à false ne suffit pas à conclure pour un site interrogé en direct).
+            row.put("active", s.enabled() || (webSearchEnabled && liveReady(s.code())));
             row.put("availableCount", offers.findBySource(s.code()).stream().filter(ExternalJobOffer::isAvailable).count());
             row.put("hiddenCount", offers.findBySource(s.code()).stream().filter(ExternalJobOffer::isHiddenByAdmin).count());
             row.put("quarantinedCount", offers.findBySource(s.code()).stream().filter(ExternalJobOffer::isQuarantined).count());
@@ -120,6 +140,7 @@ public class ExternalJobAdminController {
         webDirect.put("syncApplicable", false);
         webDirect.put("providers", catalog.all().stream()
                 .filter(s -> "web-search".equals(s.kind()) || "remote".equals(s.kind()))
+                .filter(s -> webSearchEnabled && liveReady(s.code()))
                 .map(ExternalSourceCatalog.SourceInfo::label).toList());
         webDirect.put("summary", webSearchEnabled
                 ? "À chaque recherche d’un candidat, HireLink interroge ces sites d’emploi publics. Rien n’est stocké : le candidat postule sur le site d’origine."
@@ -128,11 +149,31 @@ public class ExternalJobAdminController {
         return body;
     }
 
+    @Operation(summary = "Import history")
+    @GetMapping("/runs")
+    public List<Map<String, Object>> importHistory(
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "30") int limit) {
+        int safe = Math.max(1, Math.min(limit, 100));
+        return runs.findAll(org.springframework.data.domain.PageRequest.of(
+                        0, safe, org.springframework.data.domain.Sort.by(
+                                org.springframework.data.domain.Sort.Direction.DESC, "finishedAt")))
+                .stream()
+                .map(r -> {
+                    Map<String, Object> row = runOf(r);
+                    row.put("id", r.getId());
+                    row.put("sourceLabel", catalog.labelOf(r.getSource()));
+                    return row;
+                })
+                .toList();
+    }
+
+    @Operation(summary = "List boards")
     @GetMapping("/boards")
     public List<Map<String, Object>> listBoards() {
         return boards.all().stream().map(this::boardRow).toList();
     }
 
+    @Operation(summary = "Sync board")
     @PostMapping("/boards/{provider}/{boardKey}/sync")
     public Map<String, Object> syncBoard(@PathVariable String provider, @PathVariable String boardKey) {
         var report = sync.syncBoard(provider, boardKey);
@@ -141,6 +182,7 @@ public class ExternalJobAdminController {
         return body;
     }
 
+    @Operation(summary = "Hide")
     @PostMapping("/{publicId}/hide")
     public Map<String, Object> hide(@PathVariable String publicId) {
         ExternalJobOffer offer = offers.findById(numericId(publicId))

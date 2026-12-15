@@ -78,7 +78,9 @@ public class EventNotifier {
                     Email.of("Nouvelle candidature reçue",
                             candidate.getFullName() + " vient de postuler à votre offre « " + offer.getTitle() + " ».")
                             .withFacts(new Fact("Candidat", candidate.getFullName()),
-                                    new Fact("Compatibilité au dépôt", app.getMatchScore() == null ? "Non disponible" : Math.round(app.getMatchScore()) + " %"))
+                                    new Fact("Compatibilité au dépôt", !ma.ensat.hirelink.config.PlanSettings.orgSeesMatch(app.getJobOffer().getOrganization())
+                                            ? "Incluse dans " + ma.ensat.hirelink.config.PlanSettings.RECRUITER_PRO_LABEL
+                                            : app.getMatchScore() == null ? "Non disponible" : Math.round(app.getMatchScore()) + " %"))
                             .withButton("Ouvrir le pipeline", page("recruiter-pipeline.html")),
                     null);
         }

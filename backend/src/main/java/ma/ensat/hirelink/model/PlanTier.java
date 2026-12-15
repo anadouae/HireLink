@@ -1,8 +1,8 @@
 package ma.ensat.hirelink.model;
 
 /**
- * Catalogue Vague 2.
- * Entreprises : ESSENTIEL / PROFESSIONNEL / ENTREPRISE
+ * Catalogue 30/11/2026 (voir config.PlanSettings).
+ * Entreprises : ESSENTIEL (Gratuit) / PROFESSIONNEL (HireLink Pro) ; ENTREPRISE = ancien code lu comme Pro
  * Candidats : GRATUIT / PERFORMANCE
  * Alias legacy conservés pour lecture DB : ACCES → ESSENTIEL, PREMIUM → PROFESSIONNEL.
  * L’ancien ESSENTIEL candidat est migré vers GRATUIT (voir PlanCatalogMigrationService).
@@ -25,6 +25,8 @@ public enum PlanTier {
         }
         if (tier == ACCES) return ESSENTIEL;
         if (tier == PREMIUM) return PROFESSIONNEL;
+        // 30/11/2026 : deux formules entreprise (Gratuit, Pro). L'ancien ENTREPRISE est lu comme Pro.
+        if (tier == ENTREPRISE) return PROFESSIONNEL;
         // Avant migration : ESSENTIEL était le gratuit candidat.
         if (tier == ESSENTIEL && role == Role.CANDIDAT) return GRATUIT;
         return tier;
@@ -56,9 +58,8 @@ public enum PlanTier {
      */
     public int seatLimit() {
         return switch (this == ACCES ? ESSENTIEL : (this == PREMIUM ? PROFESSIONNEL : this)) {
-            case ESSENTIEL -> 1;
-            case PROFESSIONNEL -> 5;
-            case ENTREPRISE -> 25;
+            case ESSENTIEL -> ma.ensat.hirelink.config.PlanSettings.RECRUITER_FREE_SEATS;
+            case PROFESSIONNEL, ENTREPRISE -> ma.ensat.hirelink.config.PlanSettings.RECRUITER_PRO_SEATS;
             default -> 1;
         };
     }
@@ -69,26 +70,32 @@ public enum PlanTier {
      */
     public int activeOfferLimit() {
         return switch (this == ACCES ? ESSENTIEL : (this == PREMIUM ? PROFESSIONNEL : this)) {
-            case ESSENTIEL -> 3;
-            case PROFESSIONNEL -> 20;
-            case ENTREPRISE -> 500; // garde-fou anti-abus (« illimité »)
+            // Plus de plafond d'offres actives par formule : le Gratuit est limité par mois (voir
+            // monthlyPublishLimit), le Pro est illimité. Seul reste le garde-fou technique anti-abus.
+            case ESSENTIEL, PROFESSIONNEL, ENTREPRISE -> ma.ensat.hirelink.config.PlanSettings.ACTIVE_OFFERS_SAFETY_CAP;
             default -> 0;
         };
     }
 
     public boolean unlimitedOffers() {
         PlanTier t = this == PREMIUM ? PROFESSIONNEL : (this == ACCES ? ESSENTIEL : this);
-        return t == ENTREPRISE;
+        return t == PROFESSIONNEL || t == ENTREPRISE;
+    }
+
+    /** Offres publiées par mois civil : Gratuit = 20 ; Pro = illimité ({@code -1}). */
+    public int monthlyPublishLimit() {
+        PlanTier t = this == ACCES ? ESSENTIEL : this;
+        return t == ESSENTIEL ? ma.ensat.hirelink.config.PlanSettings.RECRUITER_FREE_OFFERS_PER_MONTH : -1;
     }
 
     /** Crédits IA par cycle (catalogue peut surcharger via commercial_plans). */
     public int defaultAiCredits() {
         return switch (this == ACCES ? ESSENTIEL : (this == PREMIUM ? PROFESSIONNEL : this)) {
-            case ESSENTIEL -> 0;
-            case PROFESSIONNEL -> 100;
-            case ENTREPRISE -> 200;
-            case GRATUIT -> 5;
-            case PERFORMANCE -> 40;
+            case ESSENTIEL -> ma.ensat.hirelink.config.PlanSettings.RECRUITER_FREE_MONTHLY_AI_CREDITS;
+            // Pro : crédits bonus du mois ; les 5 crédits hebdomadaires s'ajoutent (AiCreditService).
+            case PROFESSIONNEL, ENTREPRISE -> ma.ensat.hirelink.config.PlanSettings.RECRUITER_PRO_MONTHLY_BONUS_AI_CREDITS;
+            case GRATUIT -> ma.ensat.hirelink.config.PlanSettings.CANDIDATE_FREE_AI_CREDITS;
+            case PERFORMANCE -> ma.ensat.hirelink.config.PlanSettings.CANDIDATE_PAID_MONTHLY_AI_CREDITS;
             default -> 0;
         };
     }
@@ -97,20 +104,18 @@ public enum PlanTier {
     public int defaultMonthlyMadTtc() {
         return switch (this == ACCES ? ESSENTIEL : (this == PREMIUM ? PROFESSIONNEL : this)) {
             case ESSENTIEL, GRATUIT -> 0;
-            case PROFESSIONNEL -> 299;
-            case ENTREPRISE -> 699;
-            case PERFORMANCE -> 49;
+            case PROFESSIONNEL, ENTREPRISE -> ma.ensat.hirelink.config.PlanSettings.RECRUITER_PRO_MONTHLY_MAD;
+            case PERFORMANCE -> ma.ensat.hirelink.config.PlanSettings.CANDIDATE_PAID_MONTHLY_MAD;
             default -> 0;
         };
     }
 
     public String displayLabel() {
         return switch (this == ACCES ? ESSENTIEL : (this == PREMIUM ? PROFESSIONNEL : this)) {
-            case ESSENTIEL -> "Essentiel";
-            case PROFESSIONNEL -> "Professionnel";
-            case ENTREPRISE -> "Entreprise";
-            case GRATUIT -> "Gratuit";
-            case PERFORMANCE -> "Performance";
+            case ESSENTIEL -> ma.ensat.hirelink.config.PlanSettings.RECRUITER_FREE_LABEL;
+            case PROFESSIONNEL, ENTREPRISE -> ma.ensat.hirelink.config.PlanSettings.RECRUITER_PRO_LABEL;
+            case GRATUIT -> ma.ensat.hirelink.config.PlanSettings.CANDIDATE_FREE_LABEL;
+            case PERFORMANCE -> ma.ensat.hirelink.config.PlanSettings.CANDIDATE_PAID_LABEL;
             default -> name();
         };
     }

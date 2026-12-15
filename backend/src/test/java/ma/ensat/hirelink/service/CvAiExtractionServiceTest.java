@@ -38,8 +38,12 @@ class CvAiExtractionServiceTest {
 
         assertEquals("Sara", parsed.sections().get("firstName"));
         assertEquals("El Amrani", parsed.sections().get("lastName"));
-        assertEquals(1, parsed.experiences().size());
+        assertEquals(2, parsed.experiences().size());
         assertEquals("STAGE", parsed.experiences().get(0).kind());
+        CvSectionParser.Experience project = parsed.experiences().get(1);
+        assertEquals("PROJET", project.kind());
+        assertEquals("HireLink", project.title());
+        assertTrue(parsed.sections().get("experience").contains("HireLink"));
         assertTrue(parsed.sections().get("skills").contains("Java"));
         assertTrue(parsed.sections().get("languages").contains("Anglais"));
         assertEquals("ENSA", parsed.sections().get("education_school"));

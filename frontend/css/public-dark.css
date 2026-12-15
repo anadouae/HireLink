@@ -87,7 +87,6 @@ html[data-theme="dark"] .check-set { border: 1px solid var(--line-strong); }
 html[data-theme="dark"] .suggest-menu { background: var(--surface); }
 html[data-theme="dark"] .suggest-menu button { background: var(--surface); }
 html[data-theme="dark"] .pw-toggle:hover { color: #f0b8c4; }
-html[data-theme="dark"] .demo-chip { border: 1px solid var(--line-strong); background: var(--surface); }
 html[data-theme="dark"] .progress-head strong { color: var(--ink); }
 html[data-theme="dark"] .progress-track { background: var(--surface-2); }
 html[data-theme="dark"] .sheet { border: 1px solid var(--line-strong); background: var(--surface); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.09); }

@@ -75,7 +75,7 @@ Legacy conserve : `GET /offers/public`, `GET /external-offers`.
 | size max | 50 |
 
 **Mesures :** suite `CatalogPhase3IsolationTest` — 5 tests, ~60 s (boot Spring inclus), **Failures: 0**.  
-La pagination SQL ne charge qu'une page d'entites (`LIMIT`), pas le catalogue entier.  
+La pagination SQL ne charge qu'une page d'entites (`LIMIT`voir le fichier d'identifiants local (non versionné, non servi par l'application) le catalogue entier.  
 Aucune mesure de charge multi-milliers hors suite (schema isole recreate a chaque run create-drop).
 
 ---

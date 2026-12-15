@@ -6,17 +6,16 @@
   const FEATURES = {
     "cv-summary": "Synthèse de CV",
     "cv-extract": "Lecture / extraction de CV",
-    "interview-kit": "Grille d’entretien",
-    "interview-prep": "Préparation d’entretien",
     "refusal-draft": "Brouillon de refus",
     "profile-rewrite": "Réécriture de profil",
     "match-explain": "Explication du matching",
+    "score-explain": "Explication du score",
     "language-check": "Relecture de l’offre",
     "offer-assist": "Assistant description d’offre",
   };
 
   /** Repli si le catalogue n'est pas joignable : le palier payant de chaque espace (libellés Vague 2). */
-  const NEXT_PLAN = { RECRUTEUR: "Professionnel · 299 MAD / mois", CANDIDAT: "Performance · 49 MAD / mois" };
+  const NEXT_PLAN = { RECRUTEUR: "HireLink Pro · 299 MAD / mois", CANDIDAT: "Pro · 49 MAD / mois" };
 
   function plansHrefFor(role) {
     const file = (location.pathname.split("/").pop() || "").split("?")[0];
@@ -58,8 +57,20 @@
   /** Prix et plafond du catalogue administrable — la comparaison gratuit/payant ne doit pas être un texte figé. */
   function loadPlans() {
     if (plans) return Promise.resolve(plans);
+    // Expert et administrateur n'ont aucune formule à acheter : le catalogue leur répond 403.
+    const role = roleNow();
+    if (role === "FORMATEUR" || role === "ADMINISTRATEUR") return Promise.resolve(plans = []);
     return global.HireLinkAPI.api("/billing/plans")
-      .then(function (rows) { plans = rows || []; return plans; })
+      .then(function (rows) {
+        plans = rows || [];
+        // Prix affichés sur les cartes de formule : ceux du catalogue (modifiables dans l'administration).
+        plans.forEach(function (p) {
+          document.querySelectorAll('[data-plan-price="' + String(p.code || "").toUpperCase() + '"]').forEach(function (el) {
+            if (Number(p.monthlyMad) > 0) el.textContent = String(p.monthlyMad);
+          });
+        });
+        return plans;
+      })
       .catch(function () { return []; });
   }
 
@@ -70,7 +81,8 @@
       .filter(function (p) { return p.audience === audience && Number(p.monthlyMad) > 0 && (!status || p.code !== status.plan); })
       .sort(function (a, b) { return Number(a.monthlyMad) - Number(b.monthlyMad); })[0];
     if (!up) return NEXT_PLAN[audience === "CANDIDAT" ? "CANDIDAT" : "RECRUTEUR"];
-    return up.label + " · " + up.monthlyMad + " MAD / mois · " + up.credits + " crédits";
+    if (audience === "RECRUTEUR") return up.label + " · " + up.monthlyMad + " MAD / mois · 5 crédits / semaine + " + up.credits + " crédits bonus / mois";
+    return up.label + " · " + up.monthlyMad + " MAD / mois · " + up.credits + " crédits / mois";
   }
 
   /** Après une action IA : on resynchronise et l'anneau montre la baisse. */
@@ -139,8 +151,16 @@
     if (panel && panel.classList.contains("is-open")) panel.innerHTML = panelHtml();
   }
 
+  /** HireLink Pro : crédits de la semaine + bonus du mois (renvoyés par /ai/credits). */
+  function weeklyLine(s) {
+    if (!s || s.weeklyAllowance == null) return "";
+    return s.weeklyRemaining + " / " + s.weeklyAllowance + " crédits cette semaine · " +
+      s.bonusRemaining + " / " + s.monthlyBonus + " crédits bonus ce mois";
+  }
+
   function summary() {
     if (!status) return "Crédits IA";
+    if (status.weeklyAllowance != null) return "Formule " + status.planLabel + " · " + weeklyLine(status);
     const paid = status.monthlyMad > 0;
     return (
       "Formule " + status.planLabel + (paid ? " (" + status.monthlyMad + " MAD / mois)" : " (gratuite)") +
@@ -166,6 +186,10 @@
     return (
       "<h3>" + esc(s.planLabel) + (s.monthlyMad > 0 ? " · " + s.monthlyMad + " MAD / mois" : " · gratuite") + "</h3>" +
       '<p class="rc-credits-balance"><b>' + s.remaining + "</b> / " + s.limit + " crédits restants</p>" +
+      (s.weeklyAllowance != null
+        ? "<p>" + esc(weeklyLine(s)) + ". Les crédits de la semaine sont utilisés en premier ; ils repartent chaque lundi" +
+          (s.daysToWeeklyReset != null ? " (dans " + s.daysToWeeklyReset + " jour" + (s.daysToWeeklyReset > 1 ? "s" : "") + ")" : "") + ".</p>"
+        : "") +
       "<p>" + s.costPerAction + " crédit par action IA réussie. Une action qui échoue n’est jamais débitée.</p>" +
       history + upsell +
       (free || !s.allowed ? '<p class="rc-credits-next">Formule suivante : ' + esc(nextPlan()) + "</p>" : "") +
@@ -219,6 +243,14 @@
     return tag;
   }
 
+  /** Variante gratuite : le bouton annonce « Gratuit » au lieu d'un prix. */
+  function freeNote() {
+    const tag = document.createElement("small");
+    tag.className = "rc-ai-cost rc-ai-free";
+    tag.textContent = "Gratuit";
+    return tag;
+  }
+
   /**
    * Les boutons qui déclenchent une action IA portent data-ai-cost : on y inscrit le prix réel.
    * Un bouton sans crédit disponible est neutralisé avec l'accès aux formules, pas désactivé en silence.
@@ -226,9 +258,9 @@
   function paintCosts(root) {
     const scope = root || document;
     return load().then(function () {
-      scope.querySelectorAll("[data-ai-cost]").forEach(function (btn) {
+      scope.querySelectorAll("[data-ai-cost], [data-ai-free]").forEach(function (btn) {
         if (!status || btn.querySelector(".rc-ai-cost")) return;
-        btn.appendChild(costNote());
+        btn.appendChild(btn.hasAttribute("data-ai-free") ? freeNote() : costNote());
       });
     });
   }
@@ -245,6 +277,22 @@
     load(true);
     const s = status || {};
     const role = roleNow();
+    // L’espace expert n’a pas de formule IA à vendre : aucun renvoi vers un plan recruteur.
+    if (role === "FORMATEUR") {
+      const limit = Number(s.limit || 0);
+      global.HireLink.openModal({
+        title: "Crédits IA épuisés ce mois",
+        description: err.message || "",
+        bodyHtml: limit > 0
+          ? "<p>Votre espace expert dispose de " + limit + " crédits IA par mois. Le compteur repart dans " +
+              (s.daysToReset || 30) + " jours.</p><p>Les justificatifs, packs et séances restent disponibles.</p>"
+          : "<p>L’espace expert n’inclut pas d’action IA dans sa formule actuelle.</p>" +
+              "<p>Les justificatifs, packs et séances restent disponibles.</p>",
+        confirmLabel: "Compris",
+        cancelLabel: "Fermer",
+      });
+      return true;
+    }
     const next = nextPlan();
     const growthRole = role === "CANDIDAT" ? "candidate" : "recruiter";
     // Formule sans crédits IA (Essentiel) : l’IA n’est pas incluse, elle n’est pas « épuisée ».
@@ -334,10 +382,146 @@
     });
   }
 
+  /* ------------------------------------------------------ validation explicite d’une proposition (T3) */
+
+  // Marqueur interne : « Régénérer » ferme la fenêtre avec cette valeur pour relancer l’appel.
+  const REGENERATE = "__regenerate__";
+
+  function reviewFieldsHtml(fields) {
+    return '<p class="rc-review-note">Rien n’est écrit dans le formulaire tant que vous n’avez pas cliqué « Accepter ». '
+      + "Le texte proposé reste modifiable ici.</p>"
+      + fields.map(function (f, i) {
+        const id = "rc-review-" + i;
+        const label = f.label ? '<label class="rc-review-label" for="' + id + '">' + esc(f.label) + "</label>" : "";
+        const limit = f.maxlength ? ' maxlength="' + Number(f.maxlength) + '"' : "";
+        const control = Number(f.rows) > 1
+          ? '<textarea id="' + id + '" class="input rc-review-control" rows="' + Number(f.rows) + '"' + limit + "></textarea>"
+          : '<input id="' + id + '" class="input rc-review-control" type="text"' + limit + " />";
+        return '<div class="rc-review-field">' + label + control + "</div>";
+      }).join("");
+  }
+
+  function readReviewFields(fields) {
+    return fields.map(function (f, i) {
+      const el = document.getElementById("rc-review-" + i);
+      return el ? el.value : String(f.value == null ? "" : f.value);
+    });
+  }
+
+  /**
+   * T3 : une proposition IA passe toujours par Accepter / Refuser / Régénérer, avec son coût affiché.
+   * opts.fetch() renvoie les champs proposés [{ label, value, rows, maxlength }] ; opts.onAccept(valeurs)
+   * les écrit dans le formulaire. « Refuser » ne touche à rien : la rédaction d’origine est conservée.
+   * opts.host : panneau déjà ouvert (tiroir du pipeline) — l’aperçu s’y installe au lieu d’une fenêtre.
+   */
+  function review(opts) {
+    if (opts.host) return reviewIn(opts.host, opts);
+    function step() {
+      return Promise.resolve().then(opts.fetch).then(function (fields) {
+        const list = fields || [];
+        return global.HireLink.openModal({
+          title: opts.title || "Proposition IA",
+          description: opts.description || "Accepter applique le texte · Refuser garde votre rédaction.",
+          bodyHtml: reviewFieldsHtml(list),
+          confirmLabel: "Accepter",
+          cancelLabel: "Refuser",
+          large: list.some(function (f) { return Number(f.rows) > 3; }),
+          zIndex: 9400,
+          beforeConfirm: function () {
+            opts.onAccept(readReviewFields(list));
+            return true;
+          },
+          onReady: function (api) {
+            list.forEach(function (f, i) {
+              const el = document.getElementById("rc-review-" + i);
+              if (el) el.value = f.value == null ? "" : String(f.value);
+            });
+            if (opts.regenerate === false) return;
+            const actions = api.root.querySelector(".modal-actions");
+            if (!actions) return;
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "btn btn-ghost btn-sm";
+            btn.textContent = "Régénérer";
+            btn.appendChild(costNote());
+            btn.addEventListener("click", function () {
+              if (!preflight()) return;
+              global.HireLink.closeModal(REGENERATE);
+            });
+            actions.insertBefore(btn, api.getConfirmButton());
+          },
+        }).then(function (choice) {
+          if (choice === REGENERATE) return step();
+          return choice === true;
+        });
+      });
+    }
+    return step();
+  }
+
+  /** Même contrat, sans fenêtre : pour une proposition demandée dans un panneau déjà ouvert. */
+  function reviewIn(host, opts) {
+    function paint(text) {
+      host.hidden = false;
+      host.innerHTML = "";
+      const box = document.createElement("div");
+      box.className = "rc-review rc-review--inline";
+      const note = document.createElement("p");
+      note.className = "rc-review-note";
+      note.textContent = "Proposition IA — votre message reste intact tant que vous n’avez pas cliqué « Accepter ».";
+      const body = document.createElement("p");
+      body.className = "rc-review-text";
+      body.textContent = text;
+      const row = document.createElement("div");
+      row.className = "rc-review-actions";
+      const accept = document.createElement("button");
+      accept.type = "button";
+      accept.className = "btn btn-primary btn-sm";
+      accept.textContent = "Accepter";
+      accept.addEventListener("click", function () {
+        opts.onAccept(body.textContent);
+        clear();
+      });
+      const regen = document.createElement("button");
+      regen.type = "button";
+      regen.className = "btn btn-ghost btn-sm";
+      regen.textContent = "Régénérer";
+      regen.appendChild(costNote());
+      regen.addEventListener("click", function () { ask(); });
+      if (opts.regenerate === false) regen.hidden = true;
+      const refuse = document.createElement("button");
+      refuse.type = "button";
+      refuse.className = "btn btn-ghost btn-sm";
+      refuse.textContent = "Refuser";
+      refuse.addEventListener("click", function () {
+        clear();
+        if (opts.onRefuse) opts.onRefuse();
+      });
+      row.append(accept, regen, refuse);
+      box.append(note, body, row);
+      host.appendChild(box);
+    }
+    function clear() {
+      host.innerHTML = "";
+      host.hidden = true;
+    }
+    function ask() {
+      return Promise.resolve()
+        .then(opts.fetch)
+        .then(function (text) { paint(String(text == null ? "" : text)); })
+        .catch(function (err) {
+          clear();
+          throw err;
+        });
+    }
+    return ask();
+  }
+
   global.HireLinkCredits = {
     load: load,
     spend: spend,
     run: run,
+    review: review,
     status: function () { return status; },
     cost: cost,
     blocked: blocked,

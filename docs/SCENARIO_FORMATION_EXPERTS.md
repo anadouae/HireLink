@@ -1,79 +1,83 @@
 # Scénario : formation avec des experts partenaires
 
-Ce document décrit le parcours complet des packs de préparation avec des experts partenaires : candidature de l'expert, validation, lien d'accès, affectation, planification commune, messagerie, séance terminée et paiement de l'expert. Tout est local, sans service payant et sans envoi d'e-mail par l'application.
+Ce document décrit le parcours réel des packs de préparation avec des experts partenaires : inscription de l'expert, dépôt des justificatifs, vérification par l'équipe, affectation, planification commune, séance terminée, avis du candidat et paiement de l'expert. Tout est local, sans service payant. L'application n'envoie pas d'e-mail ; l'expert et le candidat échangent par e-mail une fois la demande acceptée.
 
 ## 1. En bref
 
-- Un professionnel candidate depuis l'accueil avec un justificatif. Aucun compte n'est créé à ce stade.
-- L'équipe HireLink étudie la candidature. La validation crée le compte expert, publie son profil sur les packs de ses domaines et produit un lien d'accès personnel, sans mot de passe, valable 7 jours et utilisable une fois. Ce lien est transmis à la main par e-mail ou WhatsApp.
+- Un professionnel crée lui-même un compte de rôle expert depuis la page d'authentification (section « Devenir expert partenaire » de l'accueil). Il complète son profil : présentation, façons d'accompagner, domaines et packs.
+- Il dépose ses justificatifs dans son espace : une pièce d'identité, un diplôme ou une certification, une référence ou un portfolio. Les prix des packs, eux, sont fixés par HireLink.
+- L'équipe vérifie le dossier depuis l'administration : téléchargement des justificatifs, trois contrôles (identité, qualification, expérience), puis validation ou refus motivé. Un profil refusé reçoit le motif dans son espace.
 - Les prix des packs sont fixes. Pour chaque séance terminée, l'expert reçoit 85 % du prix payé et la plateforme 15 %.
 - Le candidat paie un pack, un expert habilité lui est attribué, l'expert accepte, puis le candidat réserve un créneau commun parmi les créneaux de l'expert.
-- La messagerie de la réservation sert aux échanges et au retour écrit de l'expert. Le contact hors application reste possible une fois la demande acceptée.
+- Une fois la séance terminée, le candidat donne une note de 1 à 5 étoiles avec un commentaire facultatif, une seule fois par séance. L'expert peut répondre publiquement ; l'administration peut masquer un avis.
 
 ## 2. Schéma du parcours
 
 ```mermaid
 flowchart TD
-    A[Formulaire expert sur l accueil] --> B[Candidature a etudier]
-    B -->|Refus| R[Candidature refusee]
-    B -->|Validation| C[Compte expert et profil publie]
-    C --> D[Lien d acces transmis a l expert]
-    D --> E[Espace expert ouvert]
-    E --> F[Expert ajoute ses creneaux]
-    G[Candidat paie un pack] --> H[Expert habilite attribue]
-    H --> I{Expert accepte}
-    I -->|Non| H
-    I -->|Oui| J[Candidat indique ses disponibilites]
-    F --> K[Creneaux communs]
-    J --> K
-    K --> L[Candidat reserve un creneau]
-    L --> M[Seance reservee et messagerie]
-    M --> N[Expert marque la seance terminee]
-    N --> O[Gain a verser 85 pour cent expert]
-    O --> P[Gain verse par l equipe]
+    A[Creation du compte expert] --> B[Profil : presentation, domaines, packs]
+    B --> C[Depot des justificatifs]
+    C --> D{Dossier complet}
+    D -->|Non| C
+    D -->|Oui| E[En attente de verification]
+    E -->|Refus motive| F[Profil non retenu]
+    E -->|Validation : 3 controles| G[Profil publie sur ses packs]
+    G --> H[Expert ajoute ses creneaux]
+    I[Candidat paie un pack] --> J[Expert habilite attribue]
+    J --> K{Expert accepte}
+    K -->|Non| J
+    K -->|Oui| L[Candidat indique ses disponibilites]
+    H --> M[Creneaux communs]
+    L --> M
+    M --> N[Candidat reserve un creneau]
+    N --> O[Seance reservee]
+    O --> P[Expert marque la seance terminee]
+    P --> Q[Gain a verser : 85 pour cent expert]
+    P --> R[Le candidat note la seance]
+    Q --> S[Gain verse par l equipe]
 ```
 
 ## 3. Étapes détaillées
 
-1. **Candidature expert** (page d'accueil, section « Devenir expert partenaire »)
-   - Champs : nom, e-mail, téléphone facultatif, lien de profil facultatif, domaines (au moins un), façons d'accompagner (au moins une), présentation de 40 à 1 500 caractères, justificatif PDF, JPG ou PNG de 5 Mo au plus, consentement.
-   - Pas de champ prix.
-   - Protections : 3 envois par heure et par adresse IP, 2 par jour et par e-mail, champ piège invisible, contrôle du type réel du fichier. Une candidature en double reçoit la même réponse neutre.
-   - Le justificatif est stocké dans le dossier privé des fichiers, comme les CV. Seule l'administration peut le télécharger.
-2. **Étude par l'équipe** (administration, Préparation et experts, onglet Candidatures experts)
-   - Lecture du dossier et téléchargement du justificatif.
-   - Refus avec note interne : la candidature passe à REJECTED.
-   - Validation avec note interne : création d'un compte de rôle FORMATEUR sans mot de passe, création ou mise à jour de la fiche expert publiée, attribution des packs de ses domaines, génération du lien d'accès.
-3. **Lien d'accès**
-   - Format : `/expert-acces.html#t=…`. Le jeton est dans le fragment de l'adresse, il n'apparaît donc ni dans les journaux du serveur ni dans l'en-tête Referer.
-   - Stocké uniquement sous forme d'empreinte SHA-256, valable 7 jours, utilisable une fois. Un nouveau lien annule les précédents.
-   - L'administration copie le lien ou prépare un e-mail ou un message WhatsApp pré-rempli ; l'envoi reste manuel.
-   - À l'ouverture, une session normale est créée et l'expert arrive sur son espace. Pour un nouvel accès, l'équipe génère un nouveau lien depuis la liste des experts.
-4. **Espace expert** (un seul tableau de bord, sélecteur de pack en haut)
-   - Demandes : accepter ou refuser, statut, part de l'expert, contact du candidat après acceptation, bouton « Marquer comme terminée » une fois l'heure de la séance passée.
-   - Planning : ajout de créneaux (date, début, fin, heure du Maroc), suppression des créneaux libres, liste des créneaux réservés.
-   - Messagerie : un fil par candidat accepté, actualisé toutes les 15 secondes.
+1. **Inscription expert** (page d'authentification, rôle Expert)
+   - Un compte est créé avec prénom, nom, téléphone, ville, mot de passe et acceptation des conditions.
+   - À la première connexion, le profil expert demande une présentation, au moins une façon d'accompagner et au moins un domaine. Un domaine inconnu est refusé : rien n'est créé.
+   - Les packs proposés découlent des domaines choisis.
+2. **Dossier de justificatifs** (espace expert, onglet Profil)
+   - Trois catégories obligatoires : **pièce d'identité** ; **diplôme ou certification** ; **référence ou portfolio**.
+   - Chaque justificatif a un libellé de 3 à 160 caractères et un fichier PDF, JPG ou PNG de 5 Mo au plus, ou un lien commençant par `https://`. Quinze justificatifs au maximum.
+   - Les fichiers sont stockés dans le dossier privé de l'application. Seul l'expert propriétaire et l'administration peuvent les télécharger.
+3. **Vérification par l'équipe** (administration, Préparation et experts, liste des experts)
+   - L'administration ouvre le dossier, télécharge les justificatifs, puis coche les trois contrôles : identité, qualification, expérience.
+   - La validation est refusée par le serveur si un justificatif manque ou si un contrôle n'est pas coché : le profil reste en attente.
+   - Validation : le profil passe à APPROVED et devient visible des candidats sur les packs choisis par l'expert. Refus : le profil passe à REJECTED avec un motif obligatoire, affiché dans l'espace de l'expert.
+   - Les anciennes candidatures reçues par l'ancien formulaire public restent consultables et traitables dans l'onglet Candidatures experts.
+4. **Espace expert** (un seul tableau de bord)
+   - Demandes : accepter ou refuser, statut, part de l'expert, coordonnées du candidat après acceptation, bouton « Marquer comme terminée » une fois l'heure de la séance passée.
+   - Planning : créneaux hebdomadaires, jours fermés, liste des créneaux réservés.
+   - Avis : notes reçues, réponse publique possible à chaque avis.
    - Paiements : totaux à verser et versés, détail par séance.
-   - Profil : présentation, domaines, façons d'accompagner, téléphone, lien, photo facultative. Aucun prix modifiable.
+   - Profil : présentation, domaines, façons d'accompagner, téléphone, lien, photo facultative, justificatifs, packs proposés (l'expert les choisit ; l'administration peut seulement l'en retirer). Aucun prix modifiable.
 5. **Affectation**
    - L'administration n'attribue une réservation payée qu'à un expert habilité sur le pack, c'est-à-dire présent dans `trainer_packs`. Un pack ne peut être attribué qu'à un expert dont les domaines le couvrent : contrôle côté serveur.
    - L'expert est notifié et doit accepter. S'il refuse, la réservation revient à l'équipe pour une nouvelle affectation.
 6. **Planification commune**
    - Le candidat indique ses disponibilités sur sa demande.
    - Le système croise ses disponibilités avec les créneaux libres de l'expert : les créneaux entièrement compris dans une disponibilité sont proposés en premier, les autres restent visibles.
+   - Un créneau doit commencer au moins 12 heures à l'avance et être assez long pour la séance du pack.
    - La réservation d'un créneau est atomique : une mise à jour conditionnelle et une contrainte d'unicité empêchent deux réservations sur le même créneau.
    - La réservation passe à SCHEDULED et les deux parties sont notifiées.
    - Règle des 24 h : le candidat peut libérer ou changer son créneau jusqu'à 24 h avant la séance.
-7. **Séance terminée et gains**
+7. **Séance terminée, avis et gains**
    - L'expert marque la séance terminée après l'heure de début : la réservation passe à COMPLETED.
+   - Le candidat peut alors noter la séance de 1 à 5 étoiles avec un commentaire de 1 000 caractères au plus, une seule fois. L'avis public est signé du prénom et de l'initiale du candidat.
+   - L'expert peut répondre publiquement à un avis. L'administration peut masquer un avis ; un avis masqué ne compte plus dans la moyenne.
    - Une ligne de gain est créée une seule fois par réservation : prix payé au moment de la réservation, part expert 85 %, part plateforme 15 %, arrondi au centime, en MAD, statut DUE (« à verser »).
    - L'administration marque le gain versé avec une référence facultative : statut PAID, l'expert est notifié.
 
 ## 4. Machines à états
 
-**Candidature expert** : PENDING → APPROVED ou REJECTED.
-
-**Lien d'accès** : ouvert → utilisé, expiré après 7 jours, ou annulé par un nouveau lien.
+**Profil expert** : PENDING (en attente) → APPROVED (vérifié et publié) ou REJECTED (non retenu, motif obligatoire).
 
 **Réservation de pack**
 
@@ -93,34 +97,28 @@ flowchart TD
 
 | Élément | Statut | Contenu |
 |---|---|---|
-| `prep_packs` | existant, textes revus en V034 | mêmes identifiants et mêmes prix ; code LINKEDIN renommé ENTRETIEN |
+| `prep_packs` | existant | identifiants et prix ; code LINKEDIN renommé ENTRETIEN |
 | `prep_reservations` | existant + colonne | `trainer_accepted_at` |
-| `trainers` | existant + colonnes | e-mail, téléphone, présentation, lien, domaines, façons d'accompagner, photo, publié |
-| `users` | existant | compte de rôle FORMATEUR créé à la validation |
+| `trainers` | existant + colonnes | e-mail, téléphone, présentation, lien, domaines, façons d'accompagner, photo, statut de vérification, publié |
+| `users` | existant | compte de rôle FORMATEUR créé par l'inscription |
 | `notifications` | existant | type `prep` pour chaque étape |
-| `expert_applications` | nouveau | candidatures, justificatif privé, décision et note |
+| `expert_proofs` | nouveau | justificatifs (identité, diplôme, certification, référence, portfolio), fichier privé ou lien |
 | `trainer_packs` | nouveau | packs autorisés par expert |
-| `expert_access_tokens` | nouveau | empreinte du lien, expiration, utilisation, annulation |
+| `expert_skills`, `expert_education`, `expert_interests` | nouveau | éléments détaillés du profil public |
+| `expert_weekly_hours`, `expert_blocked_days` | nouveau | disponibilités récurrentes et jours fermés de l'expert |
 | `expert_slots` | nouveau | créneaux de l'expert, réservation liée unique |
 | `prep_availabilities` | nouveau | disponibilités du candidat par réservation |
-| `prep_messages` | nouveau | messagerie de la réservation |
 | `prep_earnings` | nouveau | prix payé, part expert, part plateforme, statut, référence de versement |
-| pièces jointes, avis, remboursements | plus tard | non promis dans les textes actuels |
-
-Migration : `database/migrations/V034__experts_partners_scheduling_messages_earnings.sql`, appliquée à la main avec le client MySQL après sauvegarde.
+| `expert_ratings` | nouveau | note de 1 à 5, commentaire, réponse de l'expert, masquage par l'administration |
+| `expert_applications`, `expert_access_tokens` | héritées | anciennes candidatures et liens d'accès à usage unique |
+| `prep_messages` | héritée, plus utilisée | messagerie retirée : les coordonnées sont échangées par e-mail après acceptation |
 
 ## 6. Packs
 
 | Pack | Besoin couvert | Inclus | Prix TTC |
 |---|---|---|---|
-| CV lisible par les logiciels de tri | CV filtré avant d'être lu | séance sur un créneau commun, revue du CV face à une offre visée, corrections expliquées, retour écrit dans la messagerie | 299 MAD |
-| Préparer ses entretiens | savoir répondre aux questions fréquentes | séance sur un créneau commun, questions fréquentes une à une, méthode de réponse avec exemples, questions à poser, retour écrit | 249 MAD |
-| Pack premier emploi | viser un premier poste | séance complète, revue du CV, préparation aux questions, entretien blanc, retour écrit sur points forts et axes de travail | 549 MAD |
+| CV ciblé pour chaque offre | CV filtré avant d'être lu | 3 séances de 45 min sur 2 semaines : diagnostic, réécriture ciblée pour l'offre visée, relecture finale et méthode d'adaptation | 299 MAD |
+| Réussir ses entretiens | savoir répondre aux questions du poste | 3 séances de 60 min sur 3 semaines : méthode, pitch, document exclusif de questions rares, entretien blanc et débriefing | 249 MAD |
+| Accompagnement complet | viser un premier poste | 5 séances sur 4 semaines, jusqu'à 3 offres visées : CV, entretiens, entretien blanc final et plan d'action | 549 MAD |
 
-## 7. Tranches suivantes
-
-- Pièces jointes dans la messagerie, avec stockage privé et analyse du type de fichier.
-- Remboursement et annulation par le candidat après paiement, avec règle des 24 h.
-- Avis des candidats sur les experts.
-- Rappels automatiques avant la séance.
-- Export des gains à verser pour la comptabilité.
+Les prix sont fixés par HireLink ; l'expert reçoit 85 % de chaque séance terminée. L'application ne promet aucune fonctionnalité absente du code.

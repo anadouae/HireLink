@@ -70,11 +70,11 @@ public class CvImportDraftService {
             Instant current = toInstant(existing.get("updated_at"));
             if (expected == null) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "Brouillon modifié ailleurs : renvoyez expectedUpdatedAt (verrou optimiste).");
+                        "Un brouillon CV existe déjà. Rechargez la page puis réessayez : votre dernier brouillon est conservé.");
             }
             if (current != null && expected.toEpochMilli() != current.toEpochMilli()) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "Ce brouillon a été modifié dans un autre onglet. Rechargez puis réessayez.");
+                        "Ce brouillon CV a été modifié dans un autre onglet. Rechargez la page puis réessayez.");
             }
             int updated;
             if (stored == null) {
@@ -103,7 +103,7 @@ public class CvImportDraftService {
             if (updated == 0) {
                 if (stored != null) cvStorage.delete(stored);
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "Ce brouillon a été modifié dans un autre onglet. Rechargez puis réessayez.");
+                        "Ce brouillon CV a été modifié dans un autre onglet. Rechargez la page puis réessayez.");
             }
         }
         Map<String, Object> saved = findLatest(user.getId());
@@ -120,18 +120,22 @@ public class CvImportDraftService {
         return result;
     }
 
+    public record DraftFile(Resource resource, String fileName, String mediaType) {}
+
     @Transactional(readOnly = true)
-    public Resource file(User user) {
+    public DraftFile file(User user) {
         requireCandidate(user);
         Map<String, Object> draft = findLatest(user.getId());
         if (draft == null || draft.get("cv_storage_name") == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Aucun fichier de brouillon");
         }
-        Resource resource = cvStorage.load(String.valueOf(draft.get("cv_storage_name")));
+        String storage = String.valueOf(draft.get("cv_storage_name"));
+        Resource resource = cvStorage.load(storage);
         if (resource == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Fichier de brouillon introuvable");
         }
-        return resource;
+        Object fileName = draft.get("cv_file_name");
+        return new DraftFile(resource, fileName == null ? null : String.valueOf(fileName), cvStorage.mediaType(storage));
     }
 
     @Transactional
@@ -248,7 +252,8 @@ public class CvImportDraftService {
         try {
             return Timestamp.valueOf(value.replace('T', ' ').replace("Z", "")).toInstant();
         } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "expectedUpdatedAt invalide");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La date du brouillon CV est invalide. Rechargez la page puis réessayez.");
         }
     }
 

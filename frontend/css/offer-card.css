@@ -85,6 +85,13 @@
   color: var(--ink-soft, #5e5558);
 }
 .offer-card__company .oc-verified { color: var(--ok, #1f6b4a); flex: none; }
+.offer-card__company .oc-unverified {
+  flex: none; display: inline-flex; align-items: center; padding: 0.02rem 0.4rem;
+  border-radius: 999px; border: 1px solid var(--line, rgba(26, 18, 20, 0.14));
+  background: var(--surface-2, #faf7f3); color: var(--ink-soft, #5e5558);
+  font-size: var(--text-2xs, 0.68rem); font-weight: 700; letter-spacing: 0.01em;
+  white-space: nowrap;
+}
 .offer-card__title {
   margin: 0;
   font-family: var(--font-display, inherit);
@@ -330,3 +337,6 @@ html[data-theme="dark"] .offer-fact--money dt { color: var(--champagne-light, #e
   .offer-card:hover .offer-card__arrow,
   .offer-card:focus-within .offer-card__arrow { animation: none; }
 }
+
+/* 30/11/2026 · offre mise en avant (HireLink Pro) */
+.oc-chip--sponsored { color: #8a5a00; background: #fff3d6; border-color: #f3d38a; }

@@ -33,7 +33,7 @@ Architecture systématique pour chaque feature :
 ### Preuves
 
 - Frontend : `recruiter-offers.html`, `admin-refusal-reasons.html`, cloche notifications.
-- Postman : `docs/postman/HireLink_CRUD_Seance4.postman_collection.json` (login → token → CRUD).
+- Postman : `docs/voir le fichier d'identifiants local (non versionné, non servi par l'application)man/HireLink_CRUD_Seance4.voir le fichier d'identifiants local (non versionné, non servi par l'application)man_collection.json` (login → voir le fichier d'identifiants local (non versionné, non servi par l'application) → CRUD).
 - Autres APIs livrées dans le même esprit : candidatures/pipeline, organisations (vérif + public logos), admin entreprises, CV `/me/cv`, synthèse `/ai/cv-summary`.
 
 ## Lien avec les espaces (demo)
@@ -57,6 +57,6 @@ Comme LinkedIn : ICE + nom + e-mail pro → badge **auto** si registre OK ; sino
 
 ## Comptes démo
 
-- `candidat@hirelink.ma` / `Candidat123!`
-- `n.bennani@atlasdigital.ma` / `Recruteur123!`
-- `admin@hirelink.ma` / `Admin123!`
+- `candidat@hirelink.ma` / voir le fichier d'identifiants local (non versionné, non servi par l'application)
+- `n.bennani@atlasdigital.ma` / voir le fichier d'identifiants local (non versionné, non servi par l'application)
+- `admin@hirelink.ma` / voir le fichier d'identifiants local (non versionné, non servi par l'application)

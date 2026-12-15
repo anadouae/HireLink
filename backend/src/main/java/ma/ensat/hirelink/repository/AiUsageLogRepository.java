@@ -26,6 +26,17 @@ public interface AiUsageLogRepository extends JpaRepository<AiUsageLog, Long> {
             @Param("to") Instant to
     );
 
+    /** Actions gratuites comptabilisées (ex. explication de score) : plafond journalier, pas de crédit débité. */
+    @Query("""
+            SELECT COUNT(a) FROM AiUsageLog a
+            WHERE a.userId = :userId AND a.feature = :feature AND a.createdAt >= :from
+            """)
+    long countSince(
+            @Param("userId") Long userId,
+            @Param("feature") String feature,
+            @Param("from") Instant from
+    );
+
     /** Réservations jamais liquidées (processus arrêté en plein appel) : à libérer pour ne pas perdre un crédit. */
     @Query("""
             SELECT a FROM AiUsageLog a

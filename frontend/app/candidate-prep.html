@@ -12,16 +12,17 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/tokens.css?v=20261103a" />
   <link rel="stylesheet" href="../css/design-system.css?v=20261106b" />
-  <link rel="stylesheet" href="../css/app.css?v=20261105l" />
+  <link rel="stylesheet" href="../css/app.css?v=20261130pro" />
   <link rel="stylesheet" href="../css/components.css?v=20261104h" />
   <link rel="stylesheet" href="../css/search.css?v=20261103d" />
   <link rel="stylesheet" href="../css/skills.css?v=20261103a" />
-  <link rel="stylesheet" href="../css/shell.css?v=20261105c" />
+  <link rel="stylesheet" href="../css/shell.css?v=20261214b" />
   <link rel="stylesheet" href="../css/candidate-guide.css?v=20261121a" />
   <link rel="stylesheet" href="../css/mascotte.css?v=20261105i" />
   <link rel="stylesheet" href="../css/premium.css?v=20261107b" />
-  <link rel="stylesheet" href="../css/candidate-prep.css?v=20261130c" />
-  <script data-role="CANDIDAT" src="../js/app-guard.js?v=20261101r"></script>
+  <link rel="stylesheet" href="../css/candidate-prep.css?v=20261130sec" />
+  <link rel="stylesheet" href="../css/pack-checkout.css?v=20261215a" />
+  <script data-role="CANDIDAT" src="../js/app-guard.js?v=20261214b"></script>
   <script src="../js/theme.js?v=20261101r"></script>
 </head>
 <body class="rc" data-role="CANDIDAT" data-active="prep">
@@ -79,7 +80,14 @@
 
         <section class="prep-section" aria-labelledby="prep-experts-t">
           <h2 class="db-h" id="prep-experts-t">Nos experts partenaires</h2>
-          <p class="rc-muted">Chaque expert intervient uniquement sur les packs de ses domaines. Il vous est attribué après votre paiement.</p>
+          <p class="rc-muted">Choisissez l’expert qui vous correspond et réservez directement son pack, ou laissez HireLink vous attribuer le plus adapté après le paiement.</p>
+          <div class="prep-expert-tools">
+            <label for="prep-ex-pack">Pack</label>
+            <select id="prep-ex-pack"><option value="">Tous les packs</option></select>
+            <label for="prep-ex-sort">Trier par</label>
+            <select id="prep-ex-sort"><option value="">Pertinence pour le pack</option><option value="stars">Note (étoiles)</option></select>
+          </div>
+          <p class="rc-muted prep-expert-note">Seuls les experts vérifiés par l’équipe HireLink (diplômes, certifications, références) sont présentés. La note affichée est la moyenne réelle des avis ; un expert sans avis porte la mention « Nouveau ».</p>
           <div class="prep-expert-grid" id="prep-experts"></div>
         </section>
 
@@ -87,23 +95,8 @@
           <h2 class="db-h" id="prep-compare-t">Comparer les packs</h2>
           <div class="rc-tablewrap prep-compare-wrap">
             <table class="rc-table prep-compare" id="prep-compare">
-              <thead>
-                <tr>
-                  <th>Inclus</th>
-                  <th>CV lisible par les logiciels de tri</th>
-                  <th>Préparer ses entretiens</th>
-                  <th>Pack premier emploi</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr><th scope="row">Séance avec un expert</th><td>1 séance</td><td>1 séance</td><td>1 séance complète</td></tr>
-                <tr><th scope="row">CV revu pour les logiciels de tri</th><td>Oui</td><td>—</td><td>Oui</td></tr>
-                <tr><th scope="row">Questions fréquentes d’entretien</th><td>—</td><td>Oui</td><td>Oui</td></tr>
-                <tr><th scope="row">Entretien blanc</th><td>—</td><td>—</td><td>Oui</td></tr>
-                <tr><th scope="row">Retour écrit dans la messagerie</th><td>Oui</td><td>Oui</td><td>Oui</td></tr>
-                <tr><th scope="row">Créneau choisi par vous</th><td>Oui</td><td>Oui</td><td>Oui</td></tr>
-                <tr><th scope="row">Tarif TTC</th><td>299 MAD</td><td>249 MAD</td><td>549 MAD</td></tr>
-              </tbody>
+              <thead><tr id="prep-compare-head"><th>Inclus</th><th>Packs</th></tr></thead>
+              <tbody id="prep-compare-body"><tr><td colspan="2" class="rc-muted">Chargement des packs…</td></tr></tbody>
             </table>
           </div>
         </section>
@@ -112,8 +105,9 @@
           <div class="rc-card-head">
             <div>
               <h2 id="prep-mine-t">Mes demandes</h2>
-              <p>Après paiement, l’expert confirme ; vous choisissez ensuite un créneau commun et échangez dans la messagerie.</p>
+              <p>Le paiement débite le montant tout de suite : la séance est confirmée et la facture émise immédiatement. Un créneau choisi reste retenu 10 minutes le temps de payer. L’expert vous accompagne ensuite sur les séances suivantes, selon son planning.</p>
             </div>
+            <div class="rc-head-actions"><a class="btn btn-ghost btn-sm" href="candidate-settings.html#plans">Mes packs et abonnements</a></div>
           </div>
           <div class="rc-tablewrap">
             <table class="rc-table">
@@ -121,6 +115,26 @@
               <tbody id="prep-mine"><tr><td colspan="6" class="adm-empty-cell">Chargement…</td></tr></tbody>
             </table>
           </div>
+        </section>
+
+        <section class="rc-card db-card prep-requests prep-waitlist-card pk-waitlist-card" id="prep-waitlist-card" aria-labelledby="prep-waitlist-t" hidden>
+          <div class="rc-card-head">
+            <div>
+              <h2 id="prep-waitlist-t">Mes alertes de place</h2>
+              <p>Vous êtes prévenu par notification et par e-mail dès qu’une place se libère pour un pack complet. L’alerte ne retient pas la place : le premier à réserver l’obtient.</p>
+            </div>
+          </div>
+          <div class="rc-card-body"><div id="prep-waitlist"></div></div>
+        </section>
+
+        <section class="rc-card db-card prep-requests prep-invoices" id="prep-invoices-card" aria-labelledby="prep-inv-t">
+          <div class="rc-card-head">
+            <div>
+              <h2 id="prep-inv-t">Mes factures de packs</h2>
+              <p>Chaque pack payé génère sa facture, disponible dès le débit et téléchargeable en PDF. Filtrez par période, statut ou formule. Elles figurent aussi dans <a href="candidate-settings.html#plans">Paramètres › Packs et abonnements</a>.</p>
+            </div>
+          </div>
+          <div class="rc-card-body"><div id="prep-invoices"><p class="inv-loading">Chargement des factures…</p></div></div>
         </section>
 
         <section class="rc-card prep-detail" id="prep-detail" aria-labelledby="prep-detail-title" hidden>
@@ -138,28 +152,32 @@
   </div>
   <div class="rc-scrim" id="rc-scrim"></div>
   <div class="prep-flow" id="prep-flow" hidden>
-    <div class="prep-flow__panel" role="dialog" aria-modal="true" aria-labelledby="prep-flow-title">
+    <div class="prep-flow__panel pk-panel" role="dialog" aria-modal="true" aria-labelledby="prep-flow-title">
       <button type="button" class="prep-flow__close" id="prep-flow-close" aria-label="Fermer">&times;</button>
-      <ol class="prep-flow__steps" id="prep-flow-steps" aria-label="Étapes de la réservation">
-        <li data-step="1">Besoin</li>
-        <li data-step="2">Confirmation</li>
-        <li data-step="3">Paiement</li>
-        <li data-step="4">Terminé</li>
+      <ol class="pk-steps" id="prep-flow-steps" aria-label="Étapes de l'achat du pack">
+        <li data-step="1" class="is-current"><span class="pk-dot" aria-hidden="true">1</span><span>Pack</span></li>
+        <li data-step="2"><span class="pk-dot" aria-hidden="true">2</span><span>Expert</span></li>
+        <li data-step="3"><span class="pk-dot" aria-hidden="true">3</span><span>Paiement</span></li>
+        <li data-step="4"><span class="pk-dot" aria-hidden="true">4</span><span>Confirmation</span></li>
+        <li data-step="5"><span class="pk-dot" aria-hidden="true">5</span><span>Suivi</span></li>
       </ol>
       <h2 id="prep-flow-title">Réserver un pack</h2>
       <div id="prep-flow-body"></div>
-      <div class="prep-flow__actions" id="prep-flow-actions"></div>
+      <div class="pk-actions" id="prep-flow-actions"></div>
     </div>
   </div>
   <script defer src="../js/mascotte.js?v=20261105i"></script>
-  <script defer src="../js/premium.js?v=20261106g"></script>
+  <script defer src="../js/premium.js?v=20261210a"></script>
   <script defer src="../js/ui.js?v=20261106g"></script>
-  <script defer src="../js/api.js?v=20261130c"></script>
+  <script defer src="../js/api.js?v=20261214b"></script>
   <script defer src="../js/search.js?v=20261101r"></script>
   <script defer src="../js/places.js?v=20261103h"></script>
-  <script defer src="../js/credits.js?v=20261118d"></script>
-  <script defer src="../js/app-shell.js?v=20261130c"></script>
+  <script defer src="../js/credits.js?v=20261215b4"></script>
+  <script defer src="../js/dates.js?v=20261209t4"></script>
+  <script defer src="../js/app-shell.js?v=20261215b"></script>
   <script defer src="../js/candidate-guide.js?v=20261121a"></script>
-  <script defer src="../js/candidate-prep.js?v=20261130c"></script>
+  <script defer src="../js/rich-text.js?v=20261130ex"></script>
+  <script defer src="../js/invoices.js?v=20261210c"></script>
+  <script defer src="../js/candidate-prep.js?v=20261215b"></script>
 </body>
 </html>

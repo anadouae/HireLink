@@ -159,10 +159,12 @@ public class JobSearchLexicon {
 
     /** Indique si deux titres/entreprises sont quasi-doublons (déduplication soft). */
     public boolean nearDuplicate(String titleA, String companyA, String titleB, String companyB) {
-        String ta = TextMatcher.compact(titleA);
-        String tb = TextMatcher.compact(titleB);
-        String ca = TextMatcher.compact(companyA);
-        String cb = TextMatcher.compact(companyB);
+        return nearDuplicateCompact(TextMatcher.compact(titleA), TextMatcher.compact(companyA),
+                TextMatcher.compact(titleB), TextMatcher.compact(companyB));
+    }
+
+    /** Même test que {@link #nearDuplicate} sur des titres et entreprises déjà passés par {@link TextMatcher#compact}. */
+    public boolean nearDuplicateCompact(String ta, String ca, String tb, String cb) {
         if (ta.isEmpty() || tb.isEmpty()) return false;
         boolean sameCompany = !ca.isEmpty() && ca.equals(cb);
         if (!sameCompany) return false;

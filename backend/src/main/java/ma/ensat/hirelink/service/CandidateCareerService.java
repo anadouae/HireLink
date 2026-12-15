@@ -20,6 +20,8 @@ import java.util.Map;
 public class CandidateCareerService {
 
     private static final int MAX_ITEMS = 30;
+    private static final java.util.Set<String> EXPERIENCE_KINDS =
+            java.util.Set.of("STAGE", "ALTERNANCE", "EMPLOI", "PROJET");
     private final UserRepository users;
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -103,6 +105,8 @@ public class CandidateCareerService {
                     row.put("current", item.path("current").asBoolean(false));
                     copy(row, item, "missions", 2000);
                     copy(row, item, "achievements", 2000);
+                    String kindValue = item.path("kind").asText("").trim().toUpperCase(java.util.Locale.ROOT);
+                    row.put("kind", EXPERIENCE_KINDS.contains(kindValue) ? kindValue : "EMPLOI");
                 } else {
                     copy(row, item, "school", 160);
                     copy(row, item, "degree", 120);

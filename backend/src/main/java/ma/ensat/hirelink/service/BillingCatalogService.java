@@ -44,7 +44,7 @@ public class BillingCatalogService {
     }
 
     /** Anciennes formules : gardées en base pour l'historique des factures, jamais proposées ni affichées. */
-    public static final Set<String> RETIRED_CODES = Set.of("ACCES", "PREMIUM");
+    public static final Set<String> RETIRED_CODES = Set.of("ACCES", "PREMIUM", "ENTREPRISE");
 
     @Transactional
     public List<CommercialPlan> plans() {
@@ -54,7 +54,7 @@ public class BillingCatalogService {
     /** Formules proposées aujourd'hui (sans les anciennes), dans l'ordre du catalogue. */
     @Transactional
     public List<CommercialPlan> catalog() {
-        List<String> order = List.of("ESSENTIEL", "PROFESSIONNEL", "ENTREPRISE", "GRATUIT", "PERFORMANCE");
+        List<String> order = List.of("ESSENTIEL", "PROFESSIONNEL", "GRATUIT", "PERFORMANCE");
         return planRepository.findAll().stream()
                 .filter(p -> p.getCode() != null && !RETIRED_CODES.contains(p.getCode().trim().toUpperCase()))
                 .sorted(java.util.Comparator.comparingInt(p -> {
@@ -128,7 +128,7 @@ public class BillingCatalogService {
         row.put("vatRateConfigured", vatRate == null ? "" : vatRate);
         row.put("vatHypothesisNote",
                 "Le taux configuré (ex. 0,20) est une hypothèse technique ; son applicabilité juridique n’est pas confirmée.");
-        row.put("paymentMode", "SIMULATED");
+        row.put("paymentMode", "CARD");
         if (!amounts.configured()) {
             row.put("message", "TVA non configurée sur le serveur : le total TTC du catalogue est affiché ; le détail HT/TVA reste non ventilé.");
         }
@@ -348,11 +348,20 @@ public class BillingCatalogService {
     @EventListener(ApplicationReadyEvent.class)
     @Transactional
     public void ensureDefaults() {
-        seedIfMissing("ESSENTIEL", "Essentiel", "RECRUTEUR", 0, 0, 0, PlanCatalogMigrationService.ESSENTIEL_FEATURES);
-        seedIfMissing("PROFESSIONNEL", "Professionnel", "RECRUTEUR", 299, 2990, 100, PlanCatalogMigrationService.PROFESSIONNEL_FEATURES);
-        seedIfMissing("ENTREPRISE", "Entreprise", "RECRUTEUR", 699, 6990, 200, PlanCatalogMigrationService.ENTREPRISE_FEATURES);
-        seedIfMissing("GRATUIT", "Gratuit", "CANDIDAT", 0, 0, 5, PlanCatalogMigrationService.GRATUIT_FEATURES);
-        seedIfMissing("PERFORMANCE", "Performance", "CANDIDAT", 39, 390, 40, PlanCatalogMigrationService.PERFORMANCE_FEATURES);
+        // Valeurs : config.PlanSettings (formules validées le 30/11/2026).
+        seedIfMissing("ESSENTIEL", ma.ensat.hirelink.config.PlanSettings.RECRUITER_FREE_LABEL, "RECRUTEUR", 0, 0,
+                ma.ensat.hirelink.config.PlanSettings.RECRUITER_FREE_MONTHLY_AI_CREDITS, PlanCatalogMigrationService.ESSENTIEL_FEATURES);
+        seedIfMissing("PROFESSIONNEL", ma.ensat.hirelink.config.PlanSettings.RECRUITER_PRO_LABEL, "RECRUTEUR",
+                ma.ensat.hirelink.config.PlanSettings.RECRUITER_PRO_MONTHLY_MAD, ma.ensat.hirelink.config.PlanSettings.RECRUITER_PRO_YEARLY_MAD,
+                ma.ensat.hirelink.config.PlanSettings.RECRUITER_PRO_MONTHLY_BONUS_AI_CREDITS, PlanCatalogMigrationService.PROFESSIONNEL_FEATURES);
+        // Ancien code conservé pour l'historique (les factures existantes le référencent), jamais proposé.
+        seedIfMissing("ENTREPRISE", ma.ensat.hirelink.config.PlanSettings.RECRUITER_PRO_LABEL, "RECRUTEUR", 0, 0,
+                ma.ensat.hirelink.config.PlanSettings.RECRUITER_PRO_MONTHLY_BONUS_AI_CREDITS, PlanCatalogMigrationService.ENTREPRISE_FEATURES);
+        seedIfMissing("GRATUIT", ma.ensat.hirelink.config.PlanSettings.CANDIDATE_FREE_LABEL, "CANDIDAT", 0, 0,
+                ma.ensat.hirelink.config.PlanSettings.CANDIDATE_FREE_AI_CREDITS, PlanCatalogMigrationService.GRATUIT_FEATURES);
+        seedIfMissing("PERFORMANCE", ma.ensat.hirelink.config.PlanSettings.CANDIDATE_PAID_LABEL, "CANDIDAT",
+                ma.ensat.hirelink.config.PlanSettings.CANDIDATE_PAID_MONTHLY_MAD, ma.ensat.hirelink.config.PlanSettings.CANDIDATE_PAID_YEARLY_MAD,
+                ma.ensat.hirelink.config.PlanSettings.CANDIDATE_PAID_MONTHLY_AI_CREDITS, PlanCatalogMigrationService.PERFORMANCE_FEATURES);
     }
 
     private void seedIfMissing(String code, String label, String audience, int month, int year, int credits, String features) {
@@ -383,7 +392,7 @@ public class BillingCatalogService {
         row.put("receivedApplicationsUnlimited", true);
         row.put("currency", "MAD");
         row.put("priceIsTtc", true);
-        row.put("paymentMode", "SIMULATED");
+        row.put("paymentMode", "CARD");
         return row;
     }
 

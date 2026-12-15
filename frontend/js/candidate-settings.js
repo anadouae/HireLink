@@ -129,29 +129,88 @@
     });
   }
 
-  /* Formule */
-  function refreshBilling() {
-    const prem = HireLinkAPI.isPremium();
+  /* Formule, packs et factures : une seule section, tout lu depuis le serveur (aucune date ni statut inventé). */
+  let invoicePanel = null;
+  let subscription = null;
+
+  function paintBilling() {
+    const block = subscription;
+    const paid = !!(block && block.paidPlan);
+    $("my-plan-label").textContent = (block && block.planLabel) || "Gratuit";
+    $("my-plan-status").textContent = (block && block.statusLabel) || "Abonnement momentanément indisponible";
+    $("my-plan-renews").textContent = !block
+      ? "Information indisponible."
+      : !paid
+        ? "Sans objet — la formule gratuite reste ouverte tant que vous voulez."
+        : !block.renewsAtText
+          ? "Aucune date de fin enregistrée."
+          : "Actif jusqu’au " + block.renewsAtText + ".";
+    $("btn-billing-cancel").hidden = !block || !block.canCancel;
     const free = document.querySelector('[data-plan-mark="gratuit"]');
     const perf = document.querySelector('[data-plan-mark="performance"]');
-    if (free) free.textContent = prem ? "Toujours disponible" : "Formule en cours";
-    if (perf) perf.textContent = prem ? "Formule en cours" : "À activer";
-    $("plan-gratuit").classList.toggle("is-current", !prem);
-    $("plan-performance").classList.toggle("is-current", !!prem);
-    $("btn-billing-cancel").hidden = !prem;
-    $("btn-billing-premium").hidden = !!prem;
+    if (free) free.textContent = paid ? "Toujours disponible" : "Formule en cours";
+    if (perf) perf.textContent = paid ? "Formule en cours" : "À activer";
+    $("plan-gratuit").classList.toggle("is-current", !paid);
+    $("plan-performance").classList.toggle("is-current", paid);
+    $("btn-billing-premium").hidden = paid;
+  }
+
+  function loadSubscription() {
+    return HireLinkAPI.api("/billing/subscription", { noDedupe: true })
+      .then((b) => { subscription = b || null; })
+      .catch(() => { subscription = null; })
+      .then(paintBilling);
+  }
+
+  /** Packs réservés : seuls les achats réglés sont listés ; une demande annulée ou jamais payée n'est pas un pack. */
+  function loadPacks() {
+    const host = $("my-packs");
+    if (!host) return Promise.resolve();
+    return HireLinkAPI.api("/prep/reservations", { noDedupe: true }).then((rows) => {
+      const list = (Array.isArray(rows) ? rows : [])
+        .filter((r) => r.paymentStatus === "PAID" && r.status !== "CANCELLED");
+      const count = $("my-plan-count");
+      if (count) count.textContent = list.length ? RC.plural(list.length, "pack") : "Aucun pack réservé";
+      if (!list.length) {
+        host.innerHTML = '<p class="rc-bill-empty">Aucun pack réservé. <a href="candidate-prep.html">Découvrir les packs</a>.</p>';
+        return;
+      }
+      const money = (n) => Number(n || 0).toLocaleString("fr-FR", { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + " MAD";
+      host.innerHTML = '<table class="rc-table"><thead><tr><th>Pack</th><th>Statut</th><th>Paiement</th><th>Expert</th><th>Date</th><th>Montant</th></tr></thead><tbody>' +
+        list.map((r) => {
+          const expert = r.trainerName ? esc(r.trainerName) : "Expert à désigner";
+          const date = r.scheduledAt
+            ? "Séance le " + RC.fmtDate(r.scheduledAt)
+            : "Planification à venir · réservé le " + RC.fmtDate(r.createdAt);
+          return "<tr><td><strong>" + esc(r.packLabel || "Pack") + "</strong></td>" +
+            "<td>" + esc(r.statusLabel || r.status) + "</td>" +
+            "<td>" + esc(r.paymentStatusLabel || r.paymentStatus) + "</td>" +
+            "<td>" + esc(expert) + "</td>" +
+            "<td>" + esc(date) + "</td>" +
+            "<td>" + esc(money(r.amountTtc)) + "</td></tr>";
+        }).join("") + "</tbody></table>";
+    }).catch(() => {
+      const count = $("my-plan-count");
+      if (count) count.textContent = "Pack indisponible";
+      host.innerHTML = '<p class="rc-bill-empty">Vos packs sont momentanément indisponibles. Rechargez la page.</p>';
+    });
+  }
+
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
 
   $("btn-billing-premium").addEventListener("click", () => {
     if (window.HireLinkGrowth) HireLinkGrowth.showPremium("candidate");
   });
   $("btn-billing-cancel").addEventListener("click", async () => {
+    const until = subscription && subscription.renewsAtText;
     const ok = window.HireLink && HireLink.openModal
       ? await HireLink.openModal({
           title: "Résilier mon abonnement ?",
-          description: "Vous gardez Performance jusqu’à la fin de la période déjà payée, puis vous revenez à Gratuit. Aucun remboursement n’est émis.",
+          description: "Vous gardez Pro jusqu’au " + (until || "jour de fin enregistré") + ", puis vous revenez à Gratuit. Aucun remboursement n’est émis.",
           confirmLabel: "Résilier",
-          cancelLabel: "Garder Performance",
+          cancelLabel: "Garder Pro",
           danger: true,
         })
       : window.confirm("Résilier mon abonnement ?");
@@ -159,13 +218,16 @@
     try {
       const r = await HireLinkAPI.api("/billing/subscription", { method: "DELETE" });
       RC.toast("Formule", r.message || "Résiliation enregistrée", "info");
-      refreshBilling();
+      await Promise.all([loadSubscription(), loadPacks()]);
+      if (invoicePanel) invoicePanel.then((api) => api && api.reload && api.reload());
     } catch (err) {
       RC.toast("Formule", err.message, "danger");
     }
   });
 
-  if (window.HireLinkInvoices) HireLinkInvoices.mount($("my-invoices"), "mine");
+  if (window.HireLinkInvoices) invoicePanel = HireLinkInvoices.mount($("my-invoices"), "mine");
+  loadSubscription();
+  loadPacks();
 
   if (window.HireLinkCredits) {
     HireLinkCredits.load(true).then((c) => {
@@ -201,5 +263,7 @@
     }
   });
 
-  refreshBilling();
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) { loadSubscription(); loadPacks(); }
+  });
 })();

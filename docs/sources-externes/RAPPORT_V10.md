@@ -91,7 +91,7 @@ en « tous pays » mais pas sous un filtre pays.
 | # | Sujet | État |
 |---|---|---|
 | 1 | Google OAuth 403 | Cause : l'origine de la page (souvent `http://127.0.0.1:5500`) n'est pas dans les « Origines JavaScript autorisées » du client OAuth. Le lanceur utilise désormais `http://localhost:5500` et `auth.js` redirige `127.0.0.1` vers `localhost`. **Réglage Google Cloud à faire par Douae** (voir § 7). |
-| 2 | Connexion e-mail + mot de passe | Vérifiée : `POST /api/v1/auth/login` avec le compte de démonstration `candidat@hirelink.ma` → 200, jeton délivré, rôle candidat. Aucun mot de passe modifié. |
+| 2 | Connexion e-mail + mot de passe | Vérifiée : voir le fichier d'identifiants local (non versionné, non servi par l'application) avec le compte de démonstration `candidat@hirelink.ma` → 200, jeton délivré, rôle candidat. Aucun mot de passe modifié. |
 | 3 | Concours Wadifa | Visibles et filtrables : `opportunityType=PUBLIC_COMPETITION&country=MA` → 100 ; `source=WADIFA_INFO` → 100 ; filtre « Concours publics » présent dans `app/candidate.html`. |
 | 4 | Reprise des synchronisations après redémarrage | Remote OK et Wadifa : 60 s après le démarrage puis toutes les 12 h. Himalayas : contrôle horaire avec rattrapage si la dernière synchronisation date de plus de 23 h. Constaté au redémarrage : Remote OK (+9, 91 mises à jour), Wadifa (100 mises à jour), Himalayas (496). |
 | 5 | Fraîcheur Greenhouse / Lever / Ashby | `ExternalOfferFreshnessJob` masque sans supprimer (date limite passée, 14 jours sans reconfirmation, plus de 180 jours). Premier passage : 1 offre masquée. |
@@ -136,7 +136,7 @@ git commit -m "Sources externes : Himalayas, fraîcheur des offres, tests sur ba
 git push origin main
 ```
 
-`application-local.properties` (secrets) reste ignoré par Git.
+voir le fichier d'identifiants local (non versionné, non servi par l'application) (secrets) reste ignoré par Git.
 
 ## 10. Ce qui tourne
 

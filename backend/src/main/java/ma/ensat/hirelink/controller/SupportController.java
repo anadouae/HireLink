@@ -9,12 +9,15 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
  * Page Support : tout visiteur ou utilisateur peut écrire (question, compte, entreprise).
  * La lecture des demandes est réservée à l'administration.
  */
 @RestController
+@Tag(name = "Support", description = "Demandes d'assistance et contact.")
 public class SupportController {
 
     private final SupportService support;
@@ -33,12 +36,14 @@ public class SupportController {
             @Size(max = 200) String website
     ) {}
 
+    @Operation(summary = "Submit")
     @PostMapping("/api/v1/support")
     public Map<String, Object> submit(@AuthenticationPrincipal User user, @Valid @RequestBody SupportBody body) {
         return support.submit(user, new SupportService.Input(
                 body.topic(), body.name(), body.email(), body.subject(), body.message(), body.reference(), body.website()));
     }
 
+    @Operation(summary = "Lister les ressources")
     @GetMapping("/api/v1/admin/support")
     public Map<String, Object> list(@RequestParam(required = false) String status,
                                     @RequestParam(defaultValue = "0") int page,
@@ -48,6 +53,7 @@ public class SupportController {
 
     public record StatusBody(String status) {}
 
+    @Operation(summary = "Set status")
     @PatchMapping("/api/v1/admin/support/{id}")
     public SupportRequest setStatus(@PathVariable Long id, @RequestBody StatusBody body) {
         return support.setStatus(id, body == null ? null : body.status());

@@ -38,7 +38,7 @@
 ## Limites restantes
 
 - Couverture **partielle** (remote + Europe ATS) — pas un index mondial exhaustif.
-- URLs souvent deep-links agrégateur (Remotive/Arbeitnow/Remote OK), pas toujours l’ATS employeur brut.
+- URLs souvent deep-links agrégateur (Remotive/Arbeitnow/Remote OKvoir le fichier d'identifiants local (non versionné, non servi par l'application) toujours l’ATS employeur brut.
 - Remotive : données retardées ~24 h ; quota strict → cache obligatoire.
 - Arbeitnow ToS site : licence « personal non-commercial viewing » + API exige link-back — usage académique/démo OK ; usage commercial produit à clarifier avec Arbeitnow si mise en production payante.
 - Sans cutover, **8081 n’expose pas** encore web-search (enabled=false sur le live).

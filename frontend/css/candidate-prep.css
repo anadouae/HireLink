@@ -316,3 +316,13 @@
 .prep-rate__comment { display: grid; gap: 0.35rem; font-weight: 600; }
 .prep-rate__comment textarea { font: inherit; font-weight: 400; border: 1.5px solid var(--line-strong, rgba(26,18,20,.14)); border-radius: 12px; padding: 0.6rem 0.75rem; resize: vertical; }
 .prep-rate .btn { justify-self: start; }
+
+/* Choix de l’expert */
+.prep-expert__headline { margin: 0; font-size: 0.92rem; color: #1a1214; }
+.prep-expert__facts { margin: 0; font-size: 0.85rem; }
+.prep-expert__book { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.prep-expert-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.4rem 0; }
+.prep-expert-tools select { padding: 0.35rem 0.6rem; border-radius: 10px; border: 1.5px solid rgba(26, 18, 20, 0.15); }
+.prep-pill--new { background: #fff3d6; color: #7a4b00; }
+.prep-profile h3 { margin: 1rem 0 0.4rem; font-size: 0.95rem; }
+.prep-reviews { padding-left: 1rem; display: grid; gap: 0.4rem; }

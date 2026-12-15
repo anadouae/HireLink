@@ -18,9 +18,12 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/v1/cv")
+@Tag(name = "Documents CV", description = "Fichiers et documents liés au CV.")
 public class CvDocumentController {
 
     private final CvDocumentService documents;
@@ -31,6 +34,7 @@ public class CvDocumentController {
         this.aiCredits = aiCredits;
     }
 
+    @Operation(summary = "Read")
     @PostMapping(value = "/read", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public Map<String, Object> read(
             @AuthenticationPrincipal User user,

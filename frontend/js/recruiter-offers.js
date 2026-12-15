@@ -61,6 +61,7 @@
     });
     const list = searched.filter((o) => inDept(o) && inView(view, stateOf(o).key, c[o.id] || 0));
     $("offers-summary").textContent = RC.plural(list.length, "offre");
+    paintDeptBoxes(searched, c);
     const grid = $("offers-grid");
     grid.replaceChildren();
     if (!list.length) {
@@ -114,8 +115,11 @@
     } else if (peutPublier()) {
       primary = [{ act: "publish", label: "Publier", cls: "btn-primary" }];
       menu.push({ act: "duplicate", label: "Dupliquer" });
+    } else if (estSuspendue()) {
+      primary = [{ act: "orgsuspended", label: "Vérification suspendue", cls: "btn-ghost" }];
+      menu.push({ act: "duplicate", label: "Dupliquer" });
     } else {
-      primary = [{ act: "verify", label: "Vérifier l’entreprise", cls: "btn-primary" }];
+      primary = [{ act: "profile", label: "Compléter mon profil", cls: "btn-primary" }];
       menu.push({ act: "duplicate", label: "Dupliquer" });
     }
     // Une offre avec des candidatures ne se supprime pas : on archive, l'historique du candidat reste intact.
@@ -123,10 +127,18 @@
     return { primary, menu };
   }
 
-  /** assertCanPublish refuse toute publication tant que l'entreprise n'est pas vérifiée : proposer l'action qui débloque. */
+  /** Option B : publier demande un profil professionnel complet et une vérification non suspendue, pas le badge. */
   function peutPublier() {
     const o = RC.getOrg && RC.getOrg();
-    return !o || o.verified !== false;
+    if (!o) return true;
+    if (o.suspended) return false;
+    if (typeof o.canPublish === "boolean") return o.canPublish;
+    return o.verified !== false;
+  }
+
+  function estSuspendue() {
+    const o = RC.getOrg && RC.getOrg();
+    return !!(o && o.suspended);
   }
 
   /** Carte cliquable (détail dans un panneau) et, dessous, les actions de gestion. */
@@ -143,10 +155,21 @@
     }));
     const bar = document.createElement("div");
     bar.className = "offer-managed-actions";
+    const treat = !RC.canTreatOffer || RC.canTreatOffer(o);
     const apps = document.createElement("a");
     apps.className = "btn btn-soft btn-sm";
-    apps.href = "recruiter-pipeline.html?offer=" + encodeURIComponent(o.id);
-    apps.textContent = "Candidatures";
+    apps.href = pipelineHref(o, treat);
+    apps.textContent = treat ? "Candidatures" : "Consulter";
+    if (!treat) {
+      wrap.classList.add("is-consult");
+      const note = document.createElement("p");
+      note.className = "dept-consult-note";
+      note.textContent = "Consultation · " + (o.departmentName ? "département " + o.departmentName : "sans département") + " · vous ne pouvez pas traiter cette offre";
+      bar.append(apps);
+      wrap.appendChild(bar);
+      wrap.appendChild(note);
+      return wrap;
+    }
     const edit = document.createElement("button");
     edit.type = "button";
     edit.className = "btn btn-ghost btn-sm";
@@ -164,7 +187,98 @@
     buttons.forEach((html) => bar.insertAdjacentHTML("beforeend", html));
     bar.appendChild(more);
     wrap.appendChild(bar);
+    wrap.appendChild(reachRow(o, state.key));
     return wrap;
+  }
+
+  /* ---------- Vues et mise en avant (HireLink Pro) ---------- */
+  let stock = null;
+
+  function reachRow(o, key) {
+    const row = document.createElement("div");
+    row.className = "hl-boost-row offer-reach";
+    const views = document.createElement("span");
+    views.className = "rc-pill";
+    const v = Number(o.viewCount || 0);
+    views.textContent = v + " vue" + (v > 1 ? "s" : "");
+    views.title = "Fiche de l’offre ouverte par des candidats";
+    row.appendChild(views);
+    if (key !== "online") return row;
+    const pro = !!(stock && stock.pro);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.dataset.act = "boost";
+    if (pro && o.boosted) {
+      const live = o.sponsoredActive !== false && stock.remaining > 0;
+      const tag = document.createElement("span");
+      tag.className = "hl-sponsored-badge";
+      tag.textContent = live ? "Mise en avant active" : "Mise en avant en pause · stock épuisé";
+      row.appendChild(tag);
+      btn.className = "btn btn-ghost btn-sm";
+      btn.textContent = "Retirer la mise en avant";
+    } else {
+      btn.className = "btn btn-soft btn-sm";
+      btn.textContent = "Mettre en avant";
+      if (!pro) btn.title = "Inclus dans HireLink Pro";
+    }
+    row.appendChild(btn);
+    return row;
+  }
+
+  function paintStock() {
+    const box = $("rc-sponsored");
+    if (!box) return;
+    const org = (RC.getOrg && RC.getOrg()) || {};
+    box.replaceChildren();
+    if (stock && stock.pro) {
+      const n = Array.isArray(stock.boostedOffers) ? stock.boostedOffers.length : Number(stock.boostedOffers || 0);
+      box.textContent = "Vues sponsorisées ce mois : " + stock.remaining + " / " + stock.monthlyAllowance + " restantes · " +
+        RC.plural(n, "offre") + " mise" + (n > 1 ? "s" : "") + " en avant. " +
+        (stock.remaining > 0
+          ? "Activez la mise en avant sur autant d’offres que vous voulez : elles passent en tête des recherches pertinentes des candidats et chaque affichage décompte une vue de votre stock."
+          : "Stock épuisé : vos offres reviennent au classement normal jusqu’au 1er du mois.");
+      box.hidden = false;
+      return;
+    }
+    const limit = Number(org.monthlyPublishLimit);
+    const used = Number(org.offersPublishedThisMonth || 0);
+    const txt = document.createElement("span");
+    txt.textContent = (limit > 0 ? "On vous offre " + limit + " offres publiées chaque mois : " + used + " / " + limit + " utilisées. " : "") +
+      "Offres illimitées, score de compatibilité et 2000 vues sponsorisées par mois : ";
+    const a = document.createElement("a");
+    a.href = "../checkout.html?plan=recruiter&back=recruiter-offers.html";
+    a.textContent = "inclus dans HireLink Pro";
+    box.append(txt, a);
+    box.hidden = !stock;
+  }
+
+  function loadStock() {
+    return HireLinkAPI.api("/offers/sponsored/stock")
+      .then((s) => { stock = s || null; paintStock(); paint(); })
+      .catch(() => { stock = null; paintStock(); });
+  }
+
+  async function toggleBoost(o, btn) {
+    if (!stock || !stock.pro) {
+      if (window.HireLinkGrowth) HireLinkGrowth.showPremium("recruiter", "PROFESSIONNEL");
+      else location.href = "../checkout.html?plan=recruiter&back=recruiter-offers.html";
+      return;
+    }
+    const on = !o.boosted;
+    RC.busy(btn, true);
+    try {
+      const r = await HireLinkAPI.api("/offers/" + encodeURIComponent(o.id) + "/boost", { method: "PATCH", body: { on: on } });
+      o.boosted = !!(r && r.boosted);
+      o.sponsoredActive = !!(r && r.effective);
+      RC.toast(on ? "Offre mise en avant" : "Mise en avant retirée",
+        on ? "Elle passe en tête des recherches pertinentes tant qu’il reste des vues sponsorisées." : "L’offre revient au classement normal.", "ok");
+      RC.data.invalidate();
+      await loadStock();
+    } catch (err) {
+      RC.toast("Mise en avant", err.message, "danger");
+    } finally {
+      RC.busy(btn, false);
+    }
   }
 
   function openDetail(o, n) {
@@ -306,7 +420,9 @@
   function onGridClick(e) {
     const btn = e.target.closest("button[data-act]");
     if (!btn) return;
-    const o = offerById(btn.closest(".offer-managed").dataset.id);
+    const host = btn.closest(".offer-managed");
+    if (!host) return;
+    const o = offerById(host.dataset.id);
     if (!o) return;
     const act = btn.dataset.act;
     if (act === "edit") HireLinkOfferWizard.edit(o, () => load(true));
@@ -315,6 +431,13 @@
     else if (act === "extend") extendDeadline(o);
     else if (act === "why") showSuspension(o);
     else if (act === "verify") location.href = "recruiter-team.html?tab=settings";
+    else if (act === "profile") location.href = "parcours.html#profil-recruteur";
+    else if (act === "orgsuspended") HireLink.openModal({
+      title: "Vérification de l’entreprise suspendue",
+      description: "La publication d’offres est désactivée pour votre entreprise. Contactez le support pour faire réexaminer la vérification.",
+      hideCancel: true, confirmLabel: "Compris",
+    });
+    else if (act === "boost") toggleBoost(o, btn);
     else if (LIFECYCLE[act]) runLifecycle(act, o, btn);
   }
   $("offers-grid").addEventListener("click", onGridClick);
@@ -332,6 +455,81 @@
     });
   }
   $("btn-new-offer").addEventListener("click", () => HireLinkOfferWizard.start(() => load(true)));
+
+  const DEPT_PALETTE = [
+    { bg: "#e8f1ff", bd: "#6b8fd4", ink: "#1e3a6e" },
+    { bg: "#fff1e6", bd: "#d4894a", ink: "#6a3a12" },
+    { bg: "#e7f7f2", bd: "#4aa88a", ink: "#14523e" },
+    { bg: "#f3e8ff", bd: "#8b6bc4", ink: "#3d1f6e" },
+    { bg: "#e8f4fb", bd: "#5a9ec4", ink: "#16425a" },
+    { bg: "#fdecef", bd: "#c45b6c", ink: "#6e1f2c" },
+    { bg: "#f4f1e6", bd: "#a09058", ink: "#4a4318" },
+  ];
+  const DEPT_NONE_TONE = { bg: "#f3f1ee", bd: "#b0aaa3", ink: "#3f3b37" };
+
+  function deptTone(id) {
+    if (id == null || id === "none") return DEPT_NONE_TONE;
+    const n = Math.abs(Number(id));
+    return DEPT_PALETTE[Number.isFinite(n) ? n % DEPT_PALETTE.length : 0];
+  }
+
+  function pipelineHref(o, treat) {
+    return "recruiter-pipeline.html?offer=" + encodeURIComponent(o.id) + (treat ? "" : "&consultation=1");
+  }
+
+  function paintDeptBoxes(searched, countsMap) {
+    const root = $("dept-boxes");
+    if (!root) return;
+    const all = Array.isArray(searched) ? searched : offers;
+    const groups = [];
+    (departments || []).forEach((d) => {
+      groups.push({
+        id: d.id,
+        name: d.name,
+        offers: all.filter((o) => String(o.departmentId) === String(d.id)),
+      });
+    });
+    const none = all.filter((o) => o.departmentId == null);
+    if (none.length) groups.push({ id: "none", name: "Sans département", offers: none });
+    if (!groups.length) { root.hidden = true; root.replaceChildren(); return; }
+    root.hidden = false;
+    root.replaceChildren();
+    groups.forEach((g) => {
+      const treat = !RC.canTreatOffer || RC.canTreatOffer({ departmentId: g.id === "none" ? null : g.id });
+      const tone = deptTone(g.id);
+      const box = document.createElement("article");
+      box.className = "dept-box" + (treat ? " is-unlocked" : " is-locked");
+      box.style.setProperty("--dept-bg", tone.bg);
+      box.style.setProperty("--dept-bd", tone.bd);
+      box.style.setProperty("--dept-ink", tone.ink);
+      const lock = treat
+        ? ""
+        : '<span class="dept-lock" title="Verrouillé" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 11V8a4 4 0 018 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>';
+      const status = treat
+        ? (RC.isCreator && RC.isCreator()
+          ? "Accès complet · créateur de l’espace"
+          : (RC.canTreatAllDepartments && RC.canTreatAllDepartments()
+            ? "Déverrouillé · vous pouvez tout traiter"
+            : "Déverrouillé · votre département"))
+        : "Verrouillé · consultation seulement";
+      const items = g.offers.length
+        ? "<ul class='dept-box-offers'>" + g.offers.map((o) => {
+            const n = (countsMap && countsMap[o.id]) || 0;
+            return "<li><a href='" + pipelineHref(o, treat) + "'>" + esc(o.title) +
+              "<small>" + esc(stateOf(o).label) + " · " + RC.plural(n, "candidature") + "</small></a></li>";
+          }).join("") + "</ul>"
+        : "<p class='dept-box-empty'>Aucune offre pour l’instant.</p>";
+      box.innerHTML = '<header class="dept-box-head">' + lock +
+        "<div><h2>" + esc(g.name) + "</h2><p>" + esc(status) + " · " + RC.plural(g.offers.length, "offre") + "</p></div></header>" + items;
+      if (treat && g.offers.length === 1) {
+        box.addEventListener("click", (e) => {
+          if (e.target.closest("a")) return;
+          location.href = pipelineHref(g.offers[0], true);
+        });
+      }
+      root.appendChild(box);
+    });
+  }
 
   function paintDeptOptions() {
     if (!deptSel) return;
@@ -359,6 +557,7 @@
       RC.errorState($("offers-grid"), err.message, () => load(true));
     });
     RC.data.pipeline((a) => { apps = a || []; paint(); }, () => {});
+    loadStock();
     HireLinkAPI.api("/organizations/mine/departments").then((rows) => {
       departments = Array.isArray(rows) ? rows : [];
       paintDeptOptions();
@@ -373,11 +572,8 @@
   }
   document.addEventListener("rc:org", (ev) => {
     const o = (ev && ev.detail) || {};
-    if (o.myRole && o.myRole !== "OWNER" && o.myDepartmentId && deptSel) {
-      deptSel.value = String(o.myDepartmentId);
-      deptFilter = deptSel.value;
-    }
     restrictIfHM();
+    paintStock();
     if (!RC.isHM() && loaded) paint();
   });
   if (RC.isHM()) { restrictIfHM(); return; }

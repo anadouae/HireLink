@@ -1,0 +1,1 @@
+ALTER TABLE trainers ADD COLUMN IF NOT EXISTS max_active_packs INT NULL;

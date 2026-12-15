@@ -52,7 +52,7 @@ skinparam BorderColor #1a1214
 """
 
 
-def _post(src: str, ext: str, field: str, host: str) -> bytes:
+def _{{hl_password}}(src: str, ext: str, field: str, host: str) -> bytes:
     import urllib.parse
     data = urllib.parse.urlencode({field: src}).encode()
     req = urllib.request.Request(f"{host}/{ext}", data=data, headers={"User-Agent": UA})
@@ -78,7 +78,7 @@ def fetch(src: str, ext: str) -> bytes:
                 last = resp.read()
                 if ok(last):
                     return last
-        except Exception:  # noqa: BLE001 - on retente en POST
+        except Exception:  # noqa: BLE001 - on retente en {{hl_password}}
             pass
         for field in ("source", "src"):
             try:

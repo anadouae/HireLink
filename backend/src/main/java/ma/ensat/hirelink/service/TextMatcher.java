@@ -45,11 +45,50 @@ public class TextMatcher {
         public final String folded;
         public final String compact;
         public final String[] words;
+        /**
+         * Mots distincts (ordre de première apparition). Les boucles « début de mot » et « faute de frappe »
+         * ne dépendent que de l'ensemble des mots : même résultat, sans recalculer les mots répétés
+         * (une description longue répète beaucoup de mots, et search_blob contient deux fois le texte).
+         */
+        final String[] distinctWords;
 
         private FoldedText(String folded, String compact, String[] words) {
             this.folded = folded;
             this.compact = compact;
             this.words = words;
+            this.distinctWords = new java.util.LinkedHashSet<>(java.util.Arrays.asList(words)).toArray(new String[0]);
+        }
+
+        /** Mots distincts triés (recherche « début de mot » par dichotomie), calculés à la première utilisation. */
+        private String[] sortedWords;
+        /** Mots distincts regroupés par longueur (fautes de frappe : seules les longueurs proches comptent). */
+        private java.util.Map<Integer, java.util.List<String>> wordsByLength;
+
+        String[] sortedWords() {
+            if (sortedWords == null) {
+                String[] copy = distinctWords.clone();
+                java.util.Arrays.sort(copy);
+                sortedWords = copy;
+            }
+            return sortedWords;
+        }
+
+        java.util.Map<Integer, java.util.List<String>> wordsByLength() {
+            if (wordsByLength == null) {
+                java.util.Map<Integer, java.util.List<String>> m = new java.util.HashMap<>();
+                for (String w : distinctWords) m.computeIfAbsent(w.length(), k -> new java.util.ArrayList<>()).add(w);
+                wordsByLength = m;
+            }
+            return wordsByLength;
+        }
+
+        /** Vrai si au moins un mot commence par {@code q} (même résultat que le parcours de tous les mots). */
+        boolean anyWordStartsWith(String q) {
+            String[] sorted = sortedWords();
+            int i = java.util.Arrays.binarySearch(sorted, q);
+            if (i < 0) i = -i - 1;
+            // Les mots qui commencent par q suivent immédiatement q dans l'ordre lexicographique.
+            return i < sorted.length && sorted[i].startsWith(q);
         }
 
         /** Replie le texte brut une fois. */
@@ -108,10 +147,7 @@ public class TextMatcher {
         if (q.isEmpty() || t.isEmpty()) return 0;
         if (q.equals(t)) return 1;
         if (t.startsWith(q)) return 0.85 + 0.05 * q.length() / t.length();
-        String[] words = text.words;
-        for (String word : words) {
-            if (word.startsWith(q)) return 0.75;
-        }
+        if (text.anyWordStartsWith(q)) return 0.75;
         if (q.length() >= 2 && t.contains(q)) return 0.6;
         int tolerance = tolerance(q.length());
         if (tolerance == 0) return 0;
@@ -119,8 +155,15 @@ public class TextMatcher {
         for (int len = q.length() - 1; len <= q.length() + 1 && len <= t.length(); len++) {
             best = Math.min(best, distance(q, t.substring(0, len), tolerance)); // saisie partielle avec faute
         }
-        for (String word : words) {
-            best = Math.min(best, distance(q, word, tolerance));
+        // Seuls les mots de longueur proche peuvent être à moins de « tolerance » fautes (distance() renverrait max+1).
+        java.util.Map<Integer, java.util.List<String>> byLength = text.wordsByLength();
+        for (int len = q.length() - tolerance; len <= q.length() + tolerance && best > 0; len++) {
+            java.util.List<String> sameLength = byLength.get(len);
+            if (sameLength == null) continue;
+            for (String word : sameLength) {
+                best = Math.min(best, distance(q, word, tolerance));
+                if (best == 0) break;
+            }
         }
         return best <= tolerance ? 0.5 - 0.1 * best : 0;
     }
@@ -142,14 +185,24 @@ public class TextMatcher {
         int[][] d = new int[a.length() + 1][b.length() + 1];
         for (int i = 0; i <= a.length(); i++) d[i][0] = i;
         for (int j = 0; j <= b.length(); j++) d[0][j] = j;
+        boolean previousRowAbove = false;
         for (int i = 1; i <= a.length(); i++) {
-            for (int j = 1; j <= b.length(); j++) {
-                int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
-                d[i][j] = Math.min(Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1), d[i - 1][j - 1] + cost);
-                if (i > 1 && j > 1 && a.charAt(i - 1) == b.charAt(j - 2) && a.charAt(i - 2) == b.charAt(j - 1)) {
-                    d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+            int rowMin = Integer.MAX_VALUE;
+            for (int j = 0; j <= b.length(); j++) {
+                if (j > 0) {
+                    int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                    d[i][j] = Math.min(Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1), d[i - 1][j - 1] + cost);
+                    if (i > 1 && j > 1 && a.charAt(i - 1) == b.charAt(j - 2) && a.charAt(i - 2) == b.charAt(j - 1)) {
+                        d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+                    }
                 }
+                rowMin = Math.min(rowMin, d[i][j]);
             }
+            // Deux lignes consécutives entièrement au-delà de max : toutes les suivantes le restent
+            // (chaque case dérive de la ligne précédente +0/+1 ou de l'avant-dernière +1). Résultat identique.
+            boolean rowAbove = rowMin > max;
+            if (rowAbove && previousRowAbove) return max + 1;
+            previousRowAbove = rowAbove;
         }
         return d[a.length()][b.length()];
     }

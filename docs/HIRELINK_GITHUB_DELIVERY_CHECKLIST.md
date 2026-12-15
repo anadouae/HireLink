@@ -2,7 +2,7 @@
 
 ## Avant commit
 
-- [ ] Aucun `application-local.properties` ni `.env` dans l’index (`git status`)
+- [ ] Aucun voir le fichier d'identifiants local (non versionné, non servi par l'application) ni `.env` dans l’index (`git status`)
 - [ ] Aucun dump `backup-db/*.sql` ni JAR runtime dans le commit (sauf si explicitement voulu)
 - [ ] `git check-ignore backend/application-local.properties` → ignoré
 - [ ] Lire `docs/HIRELINK_INSTALL_WINDOWS.md` : clone → MySQL → `mvn` → FE 5500

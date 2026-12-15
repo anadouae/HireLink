@@ -11,6 +11,7 @@ import ma.ensat.hirelink.repository.JobOfferRepository;
 import ma.ensat.hirelink.repository.MembershipRepository;
 import ma.ensat.hirelink.repository.OrganizationRepository;
 import ma.ensat.hirelink.repository.UserRepository;
+import ma.ensat.hirelink.repository.VerificationCaseRepository;
 import ma.ensat.hirelink.security.ClientInfo;
 import ma.ensat.hirelink.security.JwtService;
 import ma.ensat.hirelink.service.OrganizationService;
@@ -50,6 +51,7 @@ class OfferIsolationIntegrationTest {
     @Autowired OrganizationService organizationService;
     @Autowired SessionService sessionService;
     @Autowired JwtService jwtService;
+    @Autowired VerificationCaseRepository verificationCases;
 
     private record Equipe(Long userId, Long orgId, String token) {}
 
@@ -68,6 +70,7 @@ class OfferIsolationIntegrationTest {
         owner.setPasswordHash("$2a$10$integrationtestnopasswordhashunused000000000000000000");
         userRepository.save(owner);
         Organization org = organizationService.createOwned(owner, nom, null);
+        ma.ensat.hirelink.support.VerificationFixtures.approveRecruiter(verificationCases, owner.getId(), org.getId());
         String token = jwtService.generate(owner, sessionService.create(owner, new ClientInfo("127.0.0.1", "itest")).session().getId().toString());
         return new Equipe(owner.getId(), org.getId(), token);
     }

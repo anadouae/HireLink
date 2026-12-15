@@ -9,9 +9,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/v1/catalog/contributions")
+@Tag(name = "Catalogue — contributions", description = "Propositions d'enrichissement du catalogue.")
 public class CatalogContributionController {
 
     private final CatalogTermService catalogTerms;
@@ -20,6 +23,7 @@ public class CatalogContributionController {
         this.catalogTerms = catalogTerms;
     }
 
+    @Operation(summary = "Submit")
     @PostMapping
     public Map<String, Object> submit(
             @AuthenticationPrincipal User user,

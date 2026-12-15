@@ -107,6 +107,49 @@ public class HttpLlmProvider implements LlmProvider {
         );
     }
 
+    /** État lisible pour l'administration : « configuré ou non », jamais le contenu d'une clé. */
+    public Map<String, Object> describe() {
+        List<Map<String, Object>> providers = new ArrayList<>();
+        for (String id : List.of("gemini", "groq", "mistral")) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", id);
+            m.put("label", labelOf(id));
+            m.put("model", modelOf(id));
+            m.put("configured", hasKeyFor(id));
+            providers.add(m);
+        }
+        String primary = primaryProvider == null ? "gemini" : primaryProvider.trim().toLowerCase(Locale.ROOT);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("primary", primary);
+        out.put("primaryLabel", labelOf(primary));
+        out.put("primaryModel", modelOf(primary));
+        out.put("primaryConfigured", hasKeyFor(primary));
+        out.put("chain", buildChain());
+        out.put("providers", providers);
+        out.put("localFallback", true);
+        out.put("connectTimeoutMs", connectTimeoutMs);
+        out.put("readTimeoutMs", readTimeoutMs);
+        return out;
+    }
+
+    private static String labelOf(String id) {
+        return switch (id) {
+            case "gemini" -> "Google Gemini";
+            case "groq" -> "Groq";
+            case "mistral" -> "Mistral AI";
+            default -> id;
+        };
+    }
+
+    private String modelOf(String id) {
+        return switch (id) {
+            case "gemini" -> geminiModel;
+            case "groq" -> groqModel;
+            case "mistral" -> mistralModel;
+            default -> "";
+        };
+    }
+
     private List<String> buildChain() {
         LinkedHashSet<String> ordered = new LinkedHashSet<>();
         String primary = primaryProvider == null ? "gemini" : primaryProvider.trim().toLowerCase();

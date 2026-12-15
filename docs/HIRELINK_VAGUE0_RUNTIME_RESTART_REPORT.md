@@ -34,7 +34,7 @@
 | `5500` | **DOWN** (aucun listener) |
 | MySQL `3306` | **UP** (XAMPP) |
 
-Conséquence : l’opération est un **démarrage contrôlé** (même artefact / même schéma cutover), pas un kill+restart d’un process vivant.
+Conséquence : l’opération est un **démarrage contrôlé** (même artefact / même schéma cutovervoir le fichier d'identifiants local (non versionné, non servi par l'application) un kill+restart d’un process vivant.
 
 ### 1.3 Compteurs `hirelink` avant
 

@@ -207,6 +207,64 @@ class CvSectionParserTest {
     }
 
     @Test
+    void lesProjetsTechniquesSontDetectesEtLesLignesDeStackIgnorees() {
+        CvSectionParser.Parsed parsed = parser.parse("""
+                DOUAE EL ASSAL
+                Eleve ingenieure en informatique
+
+                PROJETS TECHNIQUES
+
+                LexHub -- Plateforme SaaS d'aide a la redaction de plaidoiries · PFA · WEBVOICE · 2026
+                Next.js, FastAPI, PostgreSQL, Redis, MinIO, Docker, Whisper, OCR, LLM
+
+                  • Conception et developpement d'une plateforme SaaS multi-cabinets.
+                  • Transcription audio multilingue via Whisper.
+
+                HireLink / ATS de recrutement -- Architecture microservices · 2026
+                Java 21, Spring Boot, Spring Cloud, Eureka, JWT, Docker, MySQL, Swagger
+
+                  • Developpement d'une plateforme ATS en microservices.
+
+                Urbanisation SI -- Postes de travail virtuels medicaux · Projet academique en equipe · 2026-2027
+                Proxmox (Type 1), VirtualBox (Type 2), Guacamole, urbanisation du SI
+
+                  • Conception et mise en place d'une infrastructure de postes virtuels.
+
+                COMPETENCES
+                Langages et Web : Python, Java, TypeScript, React, Next.js
+                """, List.of());
+
+        assertEquals(3, parsed.experiences().size());
+        assertTrue(parsed.experiences().stream().allMatch(e -> "PROJET".equals(e.kind())));
+        assertEquals("LexHub", parsed.experiences().get(0).title());
+        assertEquals("Plateforme SaaS d'aide a la redaction de plaidoiries", parsed.experiences().get(0).organization());
+        assertEquals("2026", parsed.experiences().get(0).start());
+        assertEquals("HireLink / ATS de recrutement", parsed.experiences().get(1).title());
+        assertEquals("Architecture microservices", parsed.experiences().get(1).organization());
+        assertEquals("2026", parsed.experiences().get(2).start());
+        assertEquals("2027", parsed.experiences().get(2).end());
+        assertTrue(parsed.experiences().stream().noneMatch(e -> "Next.js".equals(e.title())));
+        assertTrue(parsed.sections().get("projects").contains("LexHub"));
+        assertTrue(parsed.sections().get("projects").contains("Spring Boot"));
+        assertTrue(parsed.sections().get("identity").contains("DOUAE EL ASSAL"));
+        assertTrue(parsed.sections().get("identity").indexOf("LexHub") < 0);
+        assertTrue(parsed.sections().get("skills").contains("React"));
+    }
+
+    @Test
+    void lesEntreesSansDateNeSontPasDesLignesDeStack() {
+        CvSectionParser.Parsed parsed = parser.parse("""
+                EXPERIENCES
+                Stage developpeur Java, Atlas Digital
+                Developpeur Full Stack, Inwi
+                """, List.of());
+
+        assertEquals(2, parsed.experiences().size());
+        assertEquals("Atlas Digital", parsed.experiences().get(0).organization());
+        assertEquals("Inwi", parsed.experiences().get(1).organization());
+    }
+
+    @Test
     void casLimitesConserventLesInformationsDisponibles() {
         CvSectionParser.Parsed oneYear = parser.parse("""
                 FORMATION

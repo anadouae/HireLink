@@ -151,7 +151,10 @@ public class ExpertRatingService {
         e.setExpertReply(text.isEmpty() ? null : text);
         e.setRepliedAt(text.isEmpty() ? null : java.time.Instant.now());
         ratings.save(e);
-        audit.ok("EXPERT_RATING_REPLY", t.getUser(), "EXPERT_RATING", e.getId(), null);
+        // t peut venir d'une transaction déjà fermée : on relit l'expert dans la transaction courante
+        // pour initialiser son utilisateur avant le journal d'audit.
+        Trainer managed = trainers.findById(t.getId()).orElseThrow();
+        audit.ok("EXPERT_RATING_REPLY", managed.getUser(), "EXPERT_RATING", e.getId(), null);
         return map(e, false);
     }
 

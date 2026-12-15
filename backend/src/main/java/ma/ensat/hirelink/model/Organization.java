@@ -62,6 +62,13 @@ public class Organization {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
+    /** HireLink Pro : vues sponsorisées consommées sur le mois {@link #sponsoredViewsPeriod} (AAAA-MM). */
+    @Column(name = "sponsored_views_used", nullable = false)
+    private int sponsoredViewsUsed = 0;
+
+    @Column(name = "sponsored_views_period", length = 7)
+    private String sponsoredViewsPeriod;
+
     /** Legacy database column; keep new rows active without using it for access decisions. */
     @Column(name = "active", nullable = false)
     private boolean legacyActive = true;
@@ -128,6 +135,10 @@ public class Organization {
     public User getOwner() { return owner; }
     public void setOwner(User owner) { this.owner = owner; }
     public Instant getCreatedAt() { return createdAt; }
+    public int getSponsoredViewsUsed() { return sponsoredViewsUsed; }
+    public void setSponsoredViewsUsed(int sponsoredViewsUsed) { this.sponsoredViewsUsed = sponsoredViewsUsed; }
+    public String getSponsoredViewsPeriod() { return sponsoredViewsPeriod; }
+    public void setSponsoredViewsPeriod(String sponsoredViewsPeriod) { this.sponsoredViewsPeriod = sponsoredViewsPeriod; }
     public List<Membership> getMemberships() { return memberships; }
     public void setMemberships(List<Membership> memberships) { this.memberships = memberships; }
 

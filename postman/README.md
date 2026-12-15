@@ -39,9 +39,9 @@ Suite API professionnelle pour l’instance **ISO** (`http://127.0.0.1:18081`), 
 cd C:\Users\daurinia\Desktop\HireLink-iso\postman\scripts
 
 # Mots de passe = comptes seed locaux UNIQUEMENT (jamais production)
-$env:HL_CANDIDATE_PASSWORD = "<seed-candidat>"
-$env:HL_RECRUITER_PASSWORD = "<seed-recruteur>"
-$env:HL_ADMIN_PASSWORD     = "<seed-admin>"
+$env:HL_CANDIDATE_PASSWORD = "voir le fichier d'identifiants local (non versionné, non servi par l'application)"
+$env:HL_RECRUITER_PASSWORD = "voir le fichier d'identifiants local (non versionné, non servi par l'application)"
+$env:HL_ADMIN_PASSWORD     = "voir le fichier d'identifiants local (non versionné, non servi par l'application)"
 # optionnel : $env:HL_API = "http://127.0.0.1:18081/api/v1"
 
 .\run-newman.ps1

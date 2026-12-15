@@ -71,39 +71,70 @@ public class PlanCatalogMigrationService {
         report.put("plansUpserted", upsertCatalog());
         report.put("orgsAccesToEssentiel", migrateOrgs(PlanTier.ACCES, PlanTier.ESSENTIEL));
         report.put("orgsPremiumToProfessionnel", migrateOrgs(PlanTier.PREMIUM, PlanTier.PROFESSIONNEL));
+        report.put("orgsEntrepriseToPro", migrateOrgs(PlanTier.ENTREPRISE, PlanTier.PROFESSIONNEL));
         report.put("usersCandidateEssentielToGratuit", migrateCandidateEssentiel());
         report.put("usersAccesAlias", migrateUserAlias(PlanTier.ACCES, PlanTier.ESSENTIEL, Role.RECRUTEUR));
         report.put("usersPremiumAlias", migrateUserAlias(PlanTier.PREMIUM, PlanTier.PROFESSIONNEL, Role.RECRUTEUR));
         return report;
     }
 
-    static final String ESSENTIEL_FEATURES =
-            "3 offres actives\n1 siège\nPublication et suivi des candidatures\nSans crédits IA inclus";
-    static final String PROFESSIONNEL_FEATURES = "20 offres actives\n5 sièges\n100 crédits IA / mois";
-    static final String ENTREPRISE_FEATURES = "Offres actives illimitées\n25 sièges\n200 crédits IA / mois";
-    static final String GRATUIT_FEATURES =
-            "Recherche, CV, candidatures et suivi\n5 crédits IA renouvelés tous les 30 jours\nSans plafond de candidatures";
-    static final String PERFORMANCE_FEATURES =
-            "40 crédits IA / mois\nServices IA avancés\nSans plafond de candidatures\n1 pack CV avec expert inclus (abonnement annuel)";
+    // Formules validées par EL le 30/11/2026 — valeurs dans config.PlanSettings.
+    static final String ESSENTIEL_FEATURES = String.join("\n",
+            "On vous offre " + ma.ensat.hirelink.config.PlanSettings.RECRUITER_FREE_OFFERS_PER_MONTH + " offres publiées chaque mois",
+            "Vous recevez les candidatures de tous les profils, sans limite",
+            "Vous voyez le nombre de vues et de candidats de chaque offre",
+            "Votre logo et le nom de votre entreprise s'affichent sur vos offres",
+            "Vous planifiez vos entretiens : date, type et horaire",
+            "On vous offre " + ma.ensat.hirelink.config.PlanSettings.RECRUITER_FREE_MONTHLY_AI_CREDITS
+                    + " crédits IA par mois : offre assistée, résumé de CV, aide au message de refus");
+    static final String PROFESSIONNEL_FEATURES = String.join("\n",
+            "Offres publiées illimitées",
+            "Score de compatibilité sur chaque candidature, avec filtre et tri par pourcentage (80 % et plus par défaut)",
+            ma.ensat.hirelink.config.PlanSettings.SPONSORED_VIEWS_PER_MONTH
+                    + " vues sponsorisées par mois : vos offres « mises en avant » en tête des recherches pertinentes",
+            ma.ensat.hirelink.config.PlanSettings.RECRUITER_PRO_WEEKLY_AI_CREDITS + " crédits IA par semaine + "
+                    + ma.ensat.hirelink.config.PlanSettings.RECRUITER_PRO_MONTHLY_BONUS_AI_CREDITS + " crédits bonus par mois",
+            "1 crédit = un résumé de CV, une offre assistée ou une aide au message de refus");
+    /** Ancienne formule : lue comme HireLink Pro, plus proposée. */
+    static final String ENTREPRISE_FEATURES = PROFESSIONNEL_FEATURES;
+    static final String GRATUIT_FEATURES = String.join("\n",
+            "Vous cherchez parmi toutes les offres HireLink et du Web",
+            "Vous postulez gratuitement, sans limite de candidatures",
+            "Vous suivez chaque candidature étape par étape, entretiens compris",
+            "Votre CV remplit votre profil en un clic",
+            "On vous offre " + ma.ensat.hirelink.config.PlanSettings.CANDIDATE_FREE_AI_CREDITS + " crédits IA renouvelés tous les 30 jours");
+    static final String PERFORMANCE_FEATURES = String.join("\n",
+            "Alerte instantanée dès qu'une offre correspondant à votre profil est publiée",
+            "Score de compatibilité et offres qui vous correspondent",
+            "Badge « Pro » visible par les recruteurs sur vos candidatures",
+            "Qui a vu mes candidatures : les recruteurs qui ont ouvert votre dossier, et quand",
+            ma.ensat.hirelink.config.PlanSettings.CANDIDATE_PAID_MONTHLY_AI_CREDITS + " crédits IA par mois");
 
     private int upsertCatalog() {
         int n = 0;
-        n += ensure(PlanTier.ESSENTIEL, "Essentiel", "RECRUTEUR", 0, 0, 0, ESSENTIEL_FEATURES);
-        n += ensure(PlanTier.PROFESSIONNEL, "Professionnel", "RECRUTEUR", 299, 2990, 100, PROFESSIONNEL_FEATURES);
-        n += ensure(PlanTier.ENTREPRISE, "Entreprise", "RECRUTEUR", 699, 6990, 200, ENTREPRISE_FEATURES);
-        n += ensure(PlanTier.GRATUIT, "Gratuit", "CANDIDAT", 0, 0, 5, GRATUIT_FEATURES);
-        n += ensure(PlanTier.PERFORMANCE, "Performance", "CANDIDAT", 49, 490, 40, PERFORMANCE_FEATURES);
+        n += ensure(PlanTier.ESSENTIEL, ma.ensat.hirelink.config.PlanSettings.RECRUITER_FREE_LABEL, "RECRUTEUR", 0, 0,
+                ma.ensat.hirelink.config.PlanSettings.RECRUITER_FREE_MONTHLY_AI_CREDITS, ESSENTIEL_FEATURES);
+        n += ensure(PlanTier.PROFESSIONNEL, ma.ensat.hirelink.config.PlanSettings.RECRUITER_PRO_LABEL, "RECRUTEUR",
+                ma.ensat.hirelink.config.PlanSettings.RECRUITER_PRO_MONTHLY_MAD, ma.ensat.hirelink.config.PlanSettings.RECRUITER_PRO_YEARLY_MAD,
+                ma.ensat.hirelink.config.PlanSettings.RECRUITER_PRO_MONTHLY_BONUS_AI_CREDITS, PROFESSIONNEL_FEATURES);
+        n += ensure(PlanTier.GRATUIT, ma.ensat.hirelink.config.PlanSettings.CANDIDATE_FREE_LABEL, "CANDIDAT", 0, 0,
+                ma.ensat.hirelink.config.PlanSettings.CANDIDATE_FREE_AI_CREDITS, GRATUIT_FEATURES);
+        n += ensure(PlanTier.PERFORMANCE, ma.ensat.hirelink.config.PlanSettings.CANDIDATE_PAID_LABEL, "CANDIDAT",
+                ma.ensat.hirelink.config.PlanSettings.CANDIDATE_PAID_MONTHLY_MAD, ma.ensat.hirelink.config.PlanSettings.CANDIDATE_PAID_YEARLY_MAD,
+                ma.ensat.hirelink.config.PlanSettings.CANDIDATE_PAID_MONTHLY_AI_CREDITS, PERFORMANCE_FEATURES);
         // Anciennes formules : conservées pour l'historique des factures, jamais modifiées ligne à ligne.
         retireLegacy("ACCES");
         retireLegacy("PREMIUM");
+        // 30/11/2026 : ENTREPRISE n'est plus proposée ; les entreprises concernées passent sur HireLink Pro.
+        retireLegacy("ENTREPRISE");
         // Ancien code ESSENTIEL était candidat : s’il existe encore comme CANDIDAT, il redevient la formule entreprise.
         plans.findByCode("ESSENTIEL").ifPresent(p -> {
             if ("CANDIDAT".equalsIgnoreCase(p.getAudience())) {
                 p.setAudience("RECRUTEUR");
-                p.setLabel("Essentiel");
+                p.setLabel(ma.ensat.hirelink.config.PlanSettings.RECRUITER_FREE_LABEL);
                 p.setMonthlyMad(0);
                 p.setYearlyMad(0);
-                p.setCredits(0);
+                p.setCredits(ma.ensat.hirelink.config.PlanSettings.RECRUITER_FREE_MONTHLY_AI_CREDITS);
                 p.setFeatures(ESSENTIEL_FEATURES);
                 plans.save(p);
             }
@@ -170,12 +201,13 @@ public class PlanCatalogMigrationService {
                     .replaceAll("\\p{M}", "").toLowerCase(java.util.Locale.ROOT);
             if (folded.startsWith("[retire")) continue;
             if (folded.contains("paiement simule")) continue;
+            if (folded.contains("pack cv offert")) continue;
             if (folded.contains("garde-fou") || folded.contains("garde fou")) {
                 l = l.replaceAll("\\s*\\((?i:garde[- ]fou)[^)]*\\)", "").trim();
                 if (l.isEmpty()) continue;
             }
             if (folded.equals("services ia avances reellement disponibles")) {
-                l = "Outils IA avancés pour le CV et les entretiens";
+                l = "Outils IA avancés pour le CV";
             }
             kept.add(l);
         }

@@ -60,6 +60,40 @@ public class AiCreditService {
     /** Une action IA réussie = un crédit. Le coût n'est pas une variable d'ajustement invisible. */
     public static final int COST_PER_ACTION = 1;
 
+    /** Explication de score : gratuite mais plafonnée par jour pour maîtriser le coût LLM. */
+    public static final String FEATURE_SCORE_EXPLAIN = "score-explain";
+    public static final int FREE_SCORE_EXPLAIN_DAILY_LIMIT = 30;
+
+    /** Début de journée UTC : fenêtre du plafond gratuit. */
+    private static Instant startOfUtcDay() {
+        return java.time.LocalDate.now(ZoneOffset.UTC)
+                .atStartOfDay().toInstant(ZoneOffset.UTC);
+    }
+
+    @Transactional(readOnly = true)
+    public int freeScoreExplainsToday(Long userId) {
+        return (int) aiUsageLogRepository.countSince(userId, FEATURE_SCORE_EXPLAIN, startOfUtcDay());
+    }
+
+    /**
+     * Trace une action IA gratuite (0 crédit). Le compteur journalier reste alimenté même en cas d'échec
+     * provider : c'est l'appel LLM qui coûte, pas le succès.
+     */
+    @Transactional
+    public void logFreeAction(User user, String feature, LlmProvider.LlmResult result) {
+        AiUsageLog row = new AiUsageLog();
+        row.setUserId(user.getId());
+        row.setOrganizationId(user.getAssignedOrgId());
+        row.setFeature(feature);
+        row.setProvider(result == null || result.provider() == null ? "unknown" : result.provider());
+        row.setModel(result == null ? null : result.model());
+        row.setCharsIn(result == null ? 0 : result.charsIn());
+        row.setCharsOut(result == null ? 0 : result.charsOut());
+        row.setCreditsSpent(0);
+        row.setSuccess(result != null && result.success());
+        aiUsageLogRepository.save(row);
+    }
+
     public record CreditStatus(
             String plan,
             String planLabel,
@@ -96,10 +130,80 @@ public class AiCreditService {
         return billingCatalogService.require(tier).getCredits();
     }
 
+    /**
+     * HireLink Pro : {@code weekly} crédits renouvelés chaque lundi (UTC) + {@code bonus} crédits par mois civil.
+     * Les crédits de la semaine sont consommés d'abord ; au-delà, le bonus du mois prend le relais.
+     */
+    public record ProAllowance(int weekly, int weeklyUsed, int weeklyRemaining, int bonus, int bonusUsed,
+                               int bonusRemaining, int monthUsed, int daysToWeeklyReset) {
+        public int remaining() { return weeklyRemaining + bonusRemaining; }
+        public int limit() { return monthUsed + remaining(); }
+    }
+
+    static boolean usesWeeklyAllowance(PlanTier tier) {
+        return tier == PlanTier.PROFESSIONNEL || tier == PlanTier.ENTREPRISE;
+    }
+
+    /** HireLink Pro (crédits hebdomadaires + bonus). */
+    public static boolean usesWeeklyAllowancePublic(PlanTier tier) {
+        return usesWeeklyAllowance(tier);
+    }
+
+    /** Calcul pur (testable) à partir des crédits consommés par tranche « semaine ∩ mois », la dernière = en cours. */
+    static ProAllowance proAllowance(List<Integer> usedPerWeekSegment, int weekly, int bonus, int daysToWeeklyReset) {
+        int bonusUsed = 0;
+        int monthUsed = 0;
+        int current = 0;
+        for (int i = 0; i < usedPerWeekSegment.size(); i++) {
+            int u = Math.max(0, usedPerWeekSegment.get(i) == null ? 0 : usedPerWeekSegment.get(i));
+            monthUsed += u;
+            bonusUsed += Math.max(0, u - weekly);
+            if (i == usedPerWeekSegment.size() - 1) current = u;
+        }
+        int weeklyUsed = Math.min(weekly, current);
+        return new ProAllowance(weekly, weeklyUsed, Math.max(0, weekly - current), bonus, Math.min(bonus, bonusUsed),
+                Math.max(0, bonus - bonusUsed), monthUsed, daysToWeeklyReset);
+    }
+
+    /** Tranches « semaine (lundi) ∩ mois civil » jusqu'à aujourd'hui, en UTC. */
+    private ProAllowance proAllowance(Long userId, int bonus) {
+        java.time.LocalDate today = java.time.LocalDate.now(ZoneOffset.UTC);
+        YearMonth ym = YearMonth.from(today);
+        java.time.LocalDate monthStart = ym.atDay(1);
+        java.time.LocalDate monthEnd = ym.plusMonths(1).atDay(1);
+        java.time.LocalDate weekStart = monthStart.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+        List<Integer> segments = new ArrayList<>();
+        while (!weekStart.isAfter(today)) {
+            java.time.LocalDate from = weekStart.isBefore(monthStart) ? monthStart : weekStart;
+            java.time.LocalDate to = weekStart.plusWeeks(1).isAfter(monthEnd) ? monthEnd : weekStart.plusWeeks(1);
+            Integer sum = aiUsageLogRepository.sumCreditsSpent(userId,
+                    from.atStartOfDay().toInstant(ZoneOffset.UTC), to.atStartOfDay().toInstant(ZoneOffset.UTC));
+            segments.add(sum == null ? 0 : sum);
+            weekStart = weekStart.plusWeeks(1);
+        }
+        java.time.LocalDate nextMonday = today.with(java.time.temporal.TemporalAdjusters.next(java.time.DayOfWeek.MONDAY));
+        int days = (int) java.time.temporal.ChronoUnit.DAYS.between(today, nextMonday);
+        return proAllowance(segments, ma.ensat.hirelink.config.PlanSettings.RECRUITER_PRO_WEEKLY_AI_CREDITS, bonus, days);
+    }
+
+    /** Détail hebdomadaire + bonus pour l'affichage ; {@code null} hors HireLink Pro. */
+    @Transactional(readOnly = true)
+    public ProAllowance proAllowanceOf(User user) {
+        PlanTier tier = resolveTier(user);
+        if (!usesWeeklyAllowance(tier)) return null;
+        return proAllowance(user.getId(), billingCatalogService.require(tier).getCredits());
+    }
+
     @Transactional(readOnly = true)
     public CreditStatus status(User user) {
         PlanTier tier = resolveTier(user);
         ma.ensat.hirelink.model.CommercialPlan plan = billingCatalogService.require(tier);
+        if (usesWeeklyAllowance(tier)) {
+            ProAllowance a = proAllowance(user.getId(), plan.getCredits());
+            return new CreditStatus(tier.name(), plan.getLabel(), plan.getMonthlyMad(), a.limit(), a.monthUsed(),
+                    a.remaining(), COST_PER_ACTION, a.weeklyRemaining() > 0 ? a.daysToWeeklyReset() : daysToReset(),
+                    true, a.remaining() > 0);
+        }
         int limit = plan.getCredits();
         int u = tier.rollingThirtyDayCredits() ? usedLastDays(user.getId(), 30) : usedThisMonth(user.getId());
         boolean paid = tier.isPaid();
@@ -180,6 +284,24 @@ public class AiCreditService {
         entityManager.flush();
         // Calcul direct (pas status() readOnly) pour rester dans la même transaction d'écriture.
         PlanTier tier = resolveTier(user);
+        if (usesWeeklyAllowance(tier)) {
+            ProAllowance a = proAllowance(user.getId(), limitFor(tier));
+            if (a.remaining() <= 0) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.PAYMENT_REQUIRED,
+                        "Crédits IA épuisés : les " + a.weekly() + " crédits de la semaine et les " + a.bonus()
+                                + " crédits bonus du mois sont utilisés. Les crédits de la semaine repartent dans "
+                                + a.daysToWeeklyReset() + " jour" + (a.daysToWeeklyReset() > 1 ? "s" : "") + ".");
+            }
+            AiUsageLog pro = new AiUsageLog();
+            pro.setUserId(user.getId());
+            pro.setOrganizationId(user.getAssignedOrgId());
+            pro.setFeature(feature);
+            pro.setProvider("reservation");
+            pro.setCreditsSpent(COST_PER_ACTION);
+            pro.setSuccess(false);
+            return aiUsageLogRepository.saveAndFlush(pro);
+        }
         int limit = limitFor(tier);
         int used = tier.rollingThirtyDayCredits() ? usedLastDays(user.getId(), 30) : usedThisMonth(user.getId());
         if (used >= limit) {
@@ -247,64 +369,4 @@ public class AiCreditService {
         releaseStaleReservations();
     }
 
-    /**
-     * Grille structurée : catégorie + question claire + guide « ce qu'il faut écouter »
-     * (affiché au clic côté front).
-     */
-    public List<Map<String, String>> interviewKit(String jobTitle, String skills) {
-        String title = jobTitle == null || jobTitle.isBlank() ? "ce poste" : jobTitle.trim();
-        List<String> skillList = new ArrayList<>();
-        if (skills != null) {
-            for (String s : skills.split("[,;/|]+")) {
-                if (!s.isBlank()) skillList.add(s.trim());
-            }
-        }
-        String sk = skillList.isEmpty() ? "les compétences clés du poste" : skillList.get(0);
-        String sk2 = skillList.size() > 1 ? skillList.get(1) : sk;
-        List<Map<String, String>> q = new ArrayList<>();
-        q.add(kitItem(
-                "Ouverture",
-                "Parlez-moi d’un résultat concret dont vous êtes fier·e, en lien avec « " + title + " ».",
-                "Un fait mesurable (délai, volume, qualité). Pas seulement le contexte : le résultat et le rôle personnel."
-        ));
-        q.add(kitItem(
-                "Technique",
-                "Donnez un exemple où vous avez utilisé " + sk + " sous contrainte de délai.",
-                "Maîtrise réelle de " + sk + " : choix techniques, compromis, ce qui a été livré à temps."
-        ));
-        q.add(kitItem(
-                "Méthode STAR",
-                "Décrivez un projet proche de ce poste : situation, tâche, actions, résultat.",
-                "Structure claire STAR. Actions personnelles (pas « on a… »). Résultat vérifiable."
-        ));
-        q.add(kitItem(
-                "Collaboration",
-                "Comment gérez-vous un désaccord avec un métier, un collègue ou un manager ?",
-                "Écoute, reformulation, proposition, escalade propre. Pas de blâme ni d’évitement."
-        ));
-        q.add(kitItem(
-                "Priorités",
-                "Plusieurs demandes urgentes arrivent le même jour : comment priorisez-vous ?",
-                "Critères explicites (impact, échéance, risque). Communication aux parties prenantes."
-        ));
-        q.add(kitItem(
-                "Compétence clé",
-                "Où vous situez-vous sur " + sk2 + " — et que feriez-vous pour progresser en 90 jours ?",
-                "Honnêteté sur le niveau actuel + plan concret d’apprentissage (pas de jargon creux)."
-        ));
-        q.add(kitItem(
-                "Clôture",
-                "Quelles questions posez-vous pour clarifier le succès à 90 jours sur ce poste ?",
-                "Curiosité utile : objectifs, rituels d’équipe, critères de réussite. Pas seulement le salaire."
-        ));
-        return q;
-    }
-
-    private static Map<String, String> kitItem(String category, String question, String lookFor) {
-        Map<String, String> m = new LinkedHashMap<>();
-        m.put("category", category);
-        m.put("question", question);
-        m.put("lookFor", lookFor);
-        return m;
-    }
 }

@@ -22,12 +22,9 @@ import java.util.*;
 @Service
 public class PrepService {
 
-    private static final Set<String> STATUSES = Set.of(
-            "PENDING", "CONFIRMED", "SCHEDULED", "IN_PROGRESS", "COMPLETED", "CANCELLED");
     private static final Set<String> TRAINER_STATUSES = Set.of("ACTIVE", "INACTIVE", "BUSY");
     private static final Set<String> CARD_KEYS = Set.of(
             "pan", "card", "cardnumber", "number", "cvc", "cvv", "cryptogramme");
-    private static final Set<String> PAID_ONLY_STATUSES = Set.of("SCHEDULED", "IN_PROGRESS", "COMPLETED");
 
     private static final Map<String, String> STATUS_FR = Map.of(
             "PENDING", "en attente",
@@ -36,6 +33,14 @@ public class PrepService {
             "IN_PROGRESS", "en cours",
             "COMPLETED", "terminée",
             "CANCELLED", "annulée"
+    );
+
+    private static final Map<String, String> PAYMENT_FR = Map.of(
+            "UNPAID", "Non payé",
+            "AUTHORIZED", "Montant bloqué",
+            "PAID", "Payé",
+            "RELEASED", "Libéré",
+            "FAILED", "Échec"
     );
 
     private final TrainerRepository trainers;
@@ -63,7 +68,20 @@ public class PrepService {
     @Autowired
     private ma.ensat.hirelink.repository.JobOfferRepository jobOffers;
     @Autowired
-    private PlanPackCreditService planCredits;
+    private ma.ensat.hirelink.repository.PaymentTransactionRepository paymentTransactions;
+    @Autowired
+    private PaymentProvider paymentProvider;
+    @Autowired
+    private ExpertCalendarService calendar;
+    @Autowired
+    private ma.ensat.hirelink.repository.ExpertSlotRepository expertSlots;
+    @Autowired
+    private PrepWaitlistService waitlist;
+    @Autowired
+    private PrepLifecycleService lifecycle;
+
+    /** Temps laissé au candidat pour payer une fois le premier créneau retenu. */
+    public static final int FIRST_SLOT_HOLD_MINUTES = 10;
 
     public PrepService(TrainerRepository trainers, PrepPackRepository packs,
                        PrepReservationRepository reservations, AuditService audit,
@@ -127,6 +145,16 @@ public class PrepService {
         if (body.get("sessionMinutes") != null) p.setSessionMinutes(range(body.get("sessionMinutes"), 15, 240, "Durée d'une séance : de 15 à 240 minutes."));
         if (body.get("durationWeeks") != null) p.setDurationWeeks(range(body.get("durationWeeks"), 1, 12, "Durée de l'accompagnement : de 1 à 12 semaines."));
         if (body.get("maxTargetOffers") != null) p.setMaxTargetOffers(range(body.get("maxTargetOffers"), 1, 5, "Offres visées : de 1 à 5."));
+        if (body.containsKey("leadTimeHours")) {
+            String raw = body.get("leadTimeHours") == null ? "" : str(body.get("leadTimeHours")).trim();
+            if (raw.isEmpty() || "null".equals(raw)) {
+                p.setLeadTimeHours(null);
+            } else {
+                p.setLeadTimeHours(range(body.get("leadTimeHours"),
+                        (int) ExpertCalendarService.LEAD_TIME.toHours(), ExpertCalendarService.MAX_LEAD_HOURS,
+                        "Le préavis doit être compris entre 12 et 168 heures."));
+            }
+        }
         if (body.containsKey("directContact")) p.setDirectContact(bool(body.get("directContact")));
         if (body.containsKey("contactResponseHours")) {
             Object v = body.get("contactResponseHours");
@@ -136,19 +164,6 @@ public class PrepService {
         if (body.containsKey("contentSummary") && body.get("contentSummary") instanceof java.util.Collection<?>) {
             p.setContentSummary(clip(joinItems(body.get("contentSummary")), 2000));
         }
-        if (body.containsKey("includedPlan")) {
-            String plan = str(body.get("includedPlan")).toUpperCase(Locale.ROOT);
-            if (plan.isEmpty() || "NONE".equals(plan)) p.setIncludedPlan(null);
-            else if (!"PERFORMANCE".equals(plan)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Seule la formule Performance peut inclure un pack.");
-            else p.setIncludedPlan(plan);
-        }
-        if (body.containsKey("includedRule")) {
-            String rule = str(body.get("includedRule")).toUpperCase(Locale.ROOT);
-            if (!PlanPackCreditService.YEARLY.equals(rule) && !PlanPackCreditService.AFTER_3_MONTHS.equals(rule)) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Règle d'inclusion inconnue.");
-            }
-            p.setIncludedRule(rule);
-        }
         if (body.containsKey("sessionPlan")) p.setSessionPlan(clip(planText(body.get("sessionPlan")), 3000));
         packs.save(p);
         audit.ok(id == null ? "PREP_PACK_CREATED" : "PREP_PACK_UPDATED", admin, "PREP_PACK", p.getId(), p.getCode());
@@ -157,16 +172,25 @@ public class PrepService {
 
     /* ---------------- trainers ---------------- */
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ExpertProofService proofService;
+
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listTrainers(boolean activeOnly) {
         List<Trainer> list = activeOnly ? trainers.findByActiveTrueOrderByFullNameAsc()
                 : trainers.findAllByOrderByFullNameAsc();
         Map<Long, ExpertRatingService.Summary> notes = ratings.summaries(list.stream().map(Trainer::getId).toList());
+        Map<Long, Long> proofCounts = proofService == null ? Map.of() : proofService.counts(list.stream().map(Trainer::getId).toList());
         return list.stream().map(t -> {
             Map<String, Object> m = trainerMap(t);
             ExpertRatingService.Summary s = notes.get(t.getId());
             m.put("ratingAverage", s == null ? null : s.average());
             m.put("ratingCount", s == null ? 0 : s.count());
+            m.put("proofCount", proofCounts.getOrDefault(t.getId(), 0L));
+            m.put("bio", t.getBio());
+            m.put("headline", t.getHeadline());
+            m.put("yearsExperience", t.getYearsExperience());
+            m.put("profileUrl", t.getProfileUrl());
             return m;
         }).toList();
     }
@@ -193,7 +217,14 @@ public class PrepService {
             t.setDeliveryMethods(ExpertService.codes(ExpertService.list(body.get("deliveryMethods")), ExpertService.DELIVERY,
                     "Choisissez au moins une façon d'accompagner les candidats."));
         }
-        if (body.get("published") != null) t.setPublished(bool(body.get("published")));
+        if (body.get("published") != null) {
+            boolean pub = bool(body.get("published"));
+            // Publication réservée aux experts validés (verify) : un expert en attente ou refusé reste invisible.
+            if (pub && !t.isVerified()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Validez d'abord le profil de cet expert avant de le publier.");
+            }
+            t.setPublished(pub);
+        }
         if (body.get("status") != null) {
             String st = str(body.get("status")).toUpperCase(Locale.ROOT);
             if (!TRAINER_STATUSES.contains(st)) {
@@ -225,7 +256,7 @@ public class PrepService {
 
     /**
      * Réservation d'un pack au prix fixé par l'administration. Le candidat peut choisir l'expert : il doit être
-     * vérifié, publié, actif et proposer ce pack ; l'expert accepte ensuite la demande une fois le paiement fait.
+     * vérifié, publié, actif et proposer ce pack. La séance est confirmée au paiement, sans acceptation de l'expert.
      */
     @Transactional
     public Map<String, Object> reserve(User candidate, Long packId, String note, Long trainerId) {
@@ -235,6 +266,12 @@ public class PrepService {
         PrepPack pack = packs.findById(packId)
                 .filter(PrepPack::isActive)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pack introuvable ou inactif"));
+        // Un pack s'achète une fois : tant qu'il est réglé et en cours, un second achat ferait payer deux fois
+        // le même accompagnement. Après la fin du pack (ou une annulation), le rachat redevient possible.
+        if (reservations.countActivePaidPack(candidate.getId(), pack.getId()) > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Vous avez déjà « " + pack.getLabel() + " » en cours. Terminez vos séances avant d'en réserver un nouveau.");
+        }
         PrepReservation r = new PrepReservation();
         r.setCandidate(candidate);
         r.setPack(pack);
@@ -245,28 +282,255 @@ public class PrepService {
         r.setCandidateNote(clip(note, 1000));
         if (trainerId != null) {
             Trainer t = trainers.findById(trainerId)
-                    .filter(x -> x.isActive() && x.isPublished() && x.isVerified())
+                    .filter(Trainer::isVisibleToCandidates)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cet expert n'est pas disponible."));
             if (!trainerPacks.existsByTrainerIdAndPackId(t.getId(), pack.getId())) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cet expert ne propose pas ce pack.");
             }
+            if (!experts.isPackApprovedFor(t, pack.getCode())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Cet expert n'est pas encore vérifié pour « " + pack.getLabel() + " ».");
+            }
             r.setTrainer(t);
         }
-        Optional<PlanPackCredit> credit = planCredits.available(candidate, pack);
-        if (credit.isPresent()) {
-            r.setAmountTtc(0);
+        // Une seule demande en cours par pack et par expert : rouvrir le tunnel reprend la demande existante
+        // au lieu d'en créer une seconde (qui retiendrait à nouveau le crédit du pack).
+        Optional<PrepReservation> draft = reservations.findOpenDrafts(candidate.getId(), pack.getId()).stream()
+                .filter(x -> java.util.Objects.equals(x.getTrainer() == null ? null : x.getTrainer().getId(), trainerId))
+                .findFirst();
+        if (draft.isPresent()) {
+            PrepReservation existing = draft.get();
+            boolean changed = false;
+            if (!r.getCandidateNote().isBlank() && !r.getCandidateNote().equals(existing.getCandidateNote())) {
+                existing.setCandidateNote(r.getCandidateNote());
+                changed = true;
+            }
+            if (changed) reservations.save(existing);
+            return reservationCandidate(existing);
+        }
+        if (r.getTrainer() != null && experts.isFullFor(r.getTrainer(), candidate.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cet expert a atteint son plafond de " + experts.effectiveMaxActivePacks(r.getTrainer())
+                            + " candidats simultanés. Choisissez un autre expert ou laissez HireLink choisir.");
         }
         reservations.save(r);
-        credit.ifPresent(c -> {
-            planCredits.attach(c, r.getId());
-            r.setPlanCreditId(c.getId());
-            reservations.save(r);
-        });
-        audit.ok("PREP_RESERVED", candidate, "PREP_RESERVATION", r.getId(), pack.getCode() + (credit.isPresent() ? " · inclus" : ""));
+        audit.ok("PREP_RESERVED", candidate, "PREP_RESERVATION", r.getId(), pack.getCode());
         return reservationCandidate(r);
     }
 
+    /**
+     * Créneaux proposés avant le paiement. Avec un expert choisi : tous ses créneaux libres pour la séance 1 du pack
+     * sur l'horizon (28 jours). Sans expert : les 3 premiers de chaque expert validé du pack, plafonnés à 12.
+     */
     @Transactional(readOnly = true)
+    public List<Map<String, Object>> firstSlots(User candidate, Long packId, Long trainerId) {
+        if (candidate == null || candidate.getRole() != Role.CANDIDAT) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Réservé aux candidats");
+        }
+        PrepPack pack = packs.findById(packId).filter(PrepPack::isActive)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pack introuvable ou inactif"));
+        int minutes = pack.session(1).minutes();
+        List<Trainer> pool = new ArrayList<>();
+        if (trainerId != null) {
+            Trainer t = trainers.findById(trainerId).filter(Trainer::isVisibleToCandidates)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cet expert n'est pas disponible."));
+            if (!trainerPacks.existsByTrainerIdAndPackId(t.getId(), pack.getId())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cet expert ne propose pas ce pack.");
+            }
+            if (!experts.isPackApprovedFor(t, pack.getCode())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Cet expert n'est pas encore vérifié pour « " + pack.getLabel() + " ».");
+            }
+            pool.add(t);
+        } else {
+            for (Map<String, Object> m : experts.publishedExperts(null, pack.getCode())) {
+                if (Boolean.TRUE.equals(m.get("full"))) continue;
+                if (m.get("id") instanceof Number n) trainers.findById(n.longValue()).ifPresent(pool::add);
+            }
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Trainer t : pool) {
+            if (experts.isFullFor(t, candidate.getId())) continue;
+            int remaining = trainerId != null ? 200 : 3;
+            for (ExpertCalendarService.FreeSlot f : calendar.bookable(t.getId(), ExpertCalendarService.HORIZON_DAYS, minutes, pack.getId())) {
+                if (remaining-- <= 0) break;
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("slotId", f.slotId());
+                m.put("startsAt", f.start());
+                m.put("endsAt", f.start().plus(java.time.Duration.ofMinutes(minutes)));
+                m.put("source", f.source());
+                m.put("trainerId", t.getId());
+                m.put("trainerName", t.getFullName());
+                out.add(m);
+            }
+        }
+        out.sort(Comparator.comparing(m -> (Instant) m.get("startsAt")));
+        return trainerId != null || out.size() <= 12 ? out : new ArrayList<>(out.subList(0, 12));
+    }
+
+    /**
+     * Retient le premier créneau de la séance 1 avant le paiement (10 minutes). Sans expert sur la demande,
+     * le créneau choisi fixe l'expert de l'accompagnement. Le paiement rend ce créneau ferme.
+     */
+    @Transactional
+    public Map<String, Object> holdFirstSlot(User candidate, Long id, Long slotId, String startsAt, Long trainerId) {
+        if (candidate.getRole() != Role.CANDIDAT) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Réservé aux candidats");
+        }
+        PrepReservation r = reservations.findByIdAndCandidateId(id, candidate.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Réservation introuvable"));
+        if ("CANCELLED".equals(r.getStatus()) || "COMPLETED".equals(r.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette réservation est déjà clôturée.");
+        }
+        if ("AUTHORIZED".equals(r.getPaymentStatus()) || "PAID".equals(r.getPaymentStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Le paiement est déjà engagé : le créneau retenu ne peut plus être changé ici.");
+        }
+        Trainer t = r.getTrainer();
+        if (t == null && trainerId != null) {
+            t = trainers.findById(trainerId).filter(Trainer::isVisibleToCandidates)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cet expert n'est pas disponible."));
+            if (!trainerPacks.existsByTrainerIdAndPackId(t.getId(), r.getPack().getId())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cet expert ne propose pas ce pack.");
+            }
+            if (!experts.isPackApprovedFor(t, r.getPack().getCode())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Cet expert n'est pas encore vérifié pour « " + r.getPack().getLabel() + " ».");
+            }
+            if (experts.isFullFor(t, candidate.getId())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Cet expert a atteint son plafond de " + experts.effectiveMaxActivePacks(t) + " candidats simultanés.");
+            }
+            r.setTrainer(t);
+        }
+        if (t == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Choisissez un expert ou un créneau avant de retenir une date.");
+        }
+        if (slotId == null && (startsAt == null || startsAt.isBlank())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choisissez un créneau.");
+        }
+        Instant start = slotId == null ? PrepScheduleService.parse(startsAt) : null;
+        if (start != null && !start.isAfter(Instant.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ce créneau est déjà passé.");
+        }
+        // Un seul créneau retenu à la fois : le précédent redevient libre.
+        schedule.releaseFor(r);
+        Instant heldUntil = Instant.now().plus(java.time.Duration.ofMinutes(FIRST_SLOT_HOLD_MINUTES));
+        calendar.hold(t.getId(), r.getId(), 1, r.getPack().session(1).minutes(), slotId, start, heldUntil);
+        reservations.save(r);
+        audit.ok("PREP_SLOT_HELD", candidate, "PREP_RESERVATION", r.getId(),
+                t.getFullName() + " · " + FIRST_SLOT_HOLD_MINUTES + " min");
+        return reservationCandidate(r);
+    }
+
+    /* ---------------- liste d'attente « me prévenir » ---------------- */
+
+    /**
+     * Inscription à la liste d'attente d'un pack, éventuellement pour un expert précis. Refusée quand une place
+     * est réellement disponible : l'alerte ne doit pas remplacer une réservation possible.
+     */
+    @Transactional
+    public Map<String, Object> subscribeWaitlist(User candidate, Long packId, Long trainerId) {
+        if (candidate.getRole() != Role.CANDIDAT) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Réservé aux candidats");
+        }
+        PrepPack pack = packs.findById(packId).filter(PrepPack::isActive)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pack introuvable ou inactif"));
+        Trainer only = null;
+        if (trainerId != null) {
+            only = trainers.findById(trainerId).filter(Trainer::isVisibleToCandidates)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cet expert n'est pas disponible."));
+            if (!trainerPacks.existsByTrainerIdAndPackId(only.getId(), pack.getId())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cet expert ne propose pas ce pack.");
+            }
+            if (!experts.isPackApprovedFor(only, pack.getCode())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Cet expert n'est pas encore vérifié pour « " + pack.getLabel() + " ».");
+            }
+        }
+        if (!saturated(candidate, pack, only)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Des créneaux sont disponibles : réservez directement, aucune alerte n'est nécessaire.");
+        }
+        PrepWaitlist w = waitlist.subscribe(candidate, pack, only);
+        audit.ok("PREP_WAITLIST_JOINED", candidate, "PREP_WAITLIST", w.getId(),
+                pack.getCode() + (only == null ? "" : " · " + only.getFullName()));
+        return waitlistRow(w);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> listWaitlist(User candidate) {
+        if (candidate.getRole() != Role.CANDIDAT) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Réservé aux candidats");
+        }
+        return waitlist.mine(candidate.getId()).stream().map(this::waitlistRow).toList();
+    }
+
+    @Transactional
+    public Map<String, Object> unsubscribeWaitlist(User candidate, Long id) {
+        if (candidate.getRole() != Role.CANDIDAT) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Réservé aux candidats");
+        }
+        waitlist.unsubscribe(id, candidate.getId());
+        audit.ok("PREP_WAITLIST_LEFT", candidate, "PREP_WAITLIST", id, "");
+        return Map.of("deleted", true);
+    }
+
+    /** Aucune place réservable : l'expert visé est complet ou sans créneau, ou aucun expert du pack ne l'est. */
+    private boolean saturated(User candidate, PrepPack pack, Trainer only) {
+        int minutes = pack.session(1).minutes();
+        if (only != null) {
+            if (experts.isFullFor(only, candidate.getId())) return true;
+            return calendar.bookable(only.getId(), ExpertCalendarService.HORIZON_DAYS, minutes, pack.getId()).isEmpty();
+        }
+        for (Map<String, Object> m : experts.publishedExperts(null, pack.getCode())) {
+            if (!(m.get("id") instanceof Number n)) continue;
+            Trainer t = trainers.findById(n.longValue()).orElse(null);
+            if (t == null || experts.isFullFor(t, candidate.getId())) continue;
+            if (!calendar.bookable(t.getId(), ExpertCalendarService.HORIZON_DAYS, minutes, pack.getId()).isEmpty()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private Map<String, Object> waitlistRow(PrepWaitlist w) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", w.getId());
+        m.put("packId", w.getPack().getId());
+        m.put("packLabel", w.getPack().getLabel());
+        m.put("packCode", w.getPack().getCode());
+        m.put("trainerId", w.getTrainer() == null ? null : w.getTrainer().getId());
+        m.put("trainerName", w.getTrainer() == null ? null : w.getTrainer().getFullName());
+        m.put("status", w.getStatus());
+        boolean notified = PrepWaitlist.NOTIFIED.equals(w.getStatus());
+        m.put("statusLabel", notified ? "Place libérée · à réserver" : "En attente d'une place");
+        m.put("notifiedAt", w.getNotifiedAt());
+        m.put("createdAt", w.getCreatedAt());
+        m.put("position", notified ? null : waitlist.position(w));
+        return m;
+    }
+
+    @Transactional
+    public Map<String, Object> one(User user, Long id) {        if (user.getRole() == Role.CANDIDAT) {
+            PrepReservation r = reservations.findByIdAndCandidateId(id, user.getId())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Réservation introuvable"));
+            return reservationCandidate(r);
+        }
+        if (user.getRole() == Role.FORMATEUR) {
+            PrepReservation r = reservations.findById(id)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Réservation introuvable"));
+            if (r.getTrainer() == null || r.getTrainer().getUser() == null
+                    || !r.getTrainer().getUser().getId().equals(user.getId())) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Réservation introuvable");
+            }
+            return reservationCandidate(r);
+        }
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Accès refusé");
+    }
+
+    @Transactional
     public List<Map<String, Object>> mine(User candidate) {
         if (candidate.getRole() != Role.CANDIDAT) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Réservé aux candidats");
@@ -280,7 +544,8 @@ public class PrepService {
         if (candidate.getRole() != Role.CANDIDAT) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Réservé aux candidats");
         }
-        rejectCardData(body);
+        PaymentService.rejectCardData(body);
+        CardReceipt receipt = CardReceipt.from(body);
         String key = str(idempotencyKey);
         if (key.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Clé d'idempotence requise");
@@ -298,39 +563,135 @@ public class PrepService {
         if ("CANCELLED".equals(r.getStatus()) || "COMPLETED".equals(r.getStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Réservation clôturée");
         }
-        if ("PAID".equals(r.getPaymentStatus())) {
+        if ("PAID".equals(r.getPaymentStatus()) || "AUTHORIZED".equals(r.getPaymentStatus())) {
             return reservationCandidate(r);
+        }
+        if ("RELEASED".equals(r.getPaymentStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cette demande a été annulée et son montant libéré. Réservez à nouveau.");
+        }
+        if (r.getAmountTtc() <= 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cette demande ne porte pas de montant à régler. Annulez-la et réservez à nouveau le pack.");
         }
         String sc = str(scenario).toUpperCase(Locale.ROOT);
         if (!"SUCCESS".equals(sc) && !"FAILURE".equals(sc)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Scénario de paiement inconnu");
         }
+        // Case d'engagement obligatoire : le serveur refuse aussi le paiement si elle n'est pas cochée.
+        if ("SUCCESS".equals(sc) && !r.isCharterAccepted() && !bool(body == null ? null : body.get("charterAccepted"))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Cochez la case : « " + PrepLifecycleService.CHARTER_TEXT + " » Aucun montant n'a été débité.");
+        }
+        // Toutes les dates doivent être retenues, et pas depuis plus de 10 minutes.
+        if ("SUCCESS".equals(sc)) {
+            String holdIssue = lifecycle.paymentHoldIssue(r);
+            if (holdIssue != null) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, holdIssue);
+            }
+        }
         String ref = "PREP-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase(Locale.ROOT);
+        // Plafond de charge : vérifié avant tout débit. Un expert choisi au complet fait refuser la demande sans
+        // paiement ; sans expert choisi, HireLink écarte les experts complets et cherche un autre.
+        Trainer planned = r.getTrainer();
+        if (planned == null) planned = experts.suggestTrainer(candidate, r.getPack().getCode());
+        if (planned != null && !calendar.isBookable(planned)) {
+            if (r.getTrainer() != null && "SUCCESS".equals(sc)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, planned.isSuspended()
+                        ? "Cet expert est suspendu : aucun montant n'a été débité. Annulez cette demande et choisissez un autre expert."
+                        : "Cet expert n'a pas encore assez d'heures ouvertes : aucun montant n'a été débité. Annulez cette demande et choisissez un autre expert.");
+            }
+            planned = null;
+        }
+        if (planned != null && experts.isFullFor(planned, candidate.getId())) {
+            if (r.getTrainer() != null) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Cet expert vient d'atteindre son plafond de " + experts.effectiveMaxActivePacks(planned)
+                                + " candidats simultanés. Aucun montant n'a été débité : annulez cette demande et choisissez un autre expert, ou laissez HireLink choisir.");
+            }
+            planned = null;
+        }
+        // Sans expert disponible, un débit immédiat vendrait un accompagnement sans accompagnant : refus avant paiement.
+        if ("SUCCESS".equals(sc) && planned == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Aucun expert n'est disponible pour ce pack en ce moment. Aucun montant n'a été débité : réessayez un peu plus tard ou choisissez un autre pack.");
+        }
         r.setIdempotencyKey(clip(key, 80));
         if ("SUCCESS".equals(sc)) {
-            r.setPaymentStatus("PAID");
-            r.setPaymentRef(ref);
-            if ("PENDING".equals(r.getStatus())) r.setStatus("CONFIRMED");
-            audit.ok("PREP_PAY_OK", candidate, "PREP_RESERVATION", r.getId(), ref);
-            billing.issuePackInvoice(candidate, r.getPack().getCode(), r.getPack().getLabel(), r.getAmountTtc(), ref,
-                    (r.getPlanCreditId() != null ? "Inclus dans votre abonnement " + planLabel(r.getPack().getIncludedPlan())
-                            + " (valeur " + r.getPack().getPriceTtcMad() + " MAD TTC) · " : "Pack ponctuel · ")
-                            + "réservation n° " + r.getId()
-                            + (r.getTrainer() == null ? "" : " · expert " + r.getTrainer().getFullName()) + " · Prix TTC");
-            if (r.getTrainer() != null && r.getTrainer().getUser() != null && r.getTrainerAcceptedAt() == null) {
-                notifications.push("prep", r.getTrainer().getUser().getId(), "Nouvelle demande",
-                        candidate.getFullName() + " vous a choisi pour le pack « " + r.getPack().getLabel()
-                                + " ». Acceptez ou refusez la demande dans votre espace.", "INFO");
+            r.setCharterAccepted(true);
+            r.setCharterAcceptedAt(Instant.now());
+            PaymentProvider.Outcome auth = paymentProvider.authorize(
+                    String.valueOf(r.getAmountTtc()), r.getCurrency(),
+                    "Pack « " + r.getPack().getLabel() + " » · réservation n° " + r.getId(), "SUCCESS");
+            if (!auth.success()) {
+                r.setPaymentStatus("FAILED");
+                r.setPaymentRef(auth.reference());
+                schedule.releaseFor(r);
+                audit.ok("PREP_PAY_FAIL", candidate, "PREP_RESERVATION", r.getId(), auth.reference());
+            } else {
+                r.setPaymentStatus("AUTHORIZED");
+                r.setPaymentRef(auth.reference());
+                r.setAuthorizedAt(Instant.now());
+                r.setCapturedAt(null);
+                r.setReleasedAt(null);
+                r.setReleaseReason(null);
+                r.setCardLast4(receipt == null ? null : receipt.last4);
+                r.setCardBrand(receipt == null ? null : receipt.brand);
+                // Sans expert choisi, HireLink attribue le plus pertinent parmi les experts publiés et approuvés pour ce pack.
+                boolean autoAssigned = false;
+                if (r.getTrainer() == null) {
+                    r.setTrainer(planned);
+                    autoAssigned = true;
+                }
+                // Le paiement vaut confirmation : débit immédiat, facture émise, séance 1 fixée.
+                try {
+                    captureAuthorization(candidate, r);
+                } catch (ResponseStatusException e) {
+                    // Débit impossible : l'autorisation est libérée et le créneau rendu, aucun montant prélevé.
+                    paymentProvider.voidAuthorization(auth.reference());
+                    r.setPaymentStatus("FAILED");
+                    r.setReleasedAt(Instant.now());
+                    r.setReleaseReason("CAPTURE_FAILED");
+                    schedule.releaseFor(r);
+                    reservations.save(r);
+                    audit.log("PREP_CAPTURE_FAILED", candidate, "PREP_RESERVATION", r.getId(), false,
+                            String.valueOf(e.getReason()));
+                    Map<String, Object> failed = reservationCandidate(r);
+                    failed.put("paymentMode", "CARD");
+                    failed.put("paymentDisclaimer", "Le débit a échoué : aucun montant n'a été prélevé. Vous pouvez réessayer.");
+                    return failed;
+                }
+                // Les créneaux retenus avant le paiement deviennent fermes ; les séances et la fin du pack sont fixées.
+                lifecycle.materializeAfterPayment(r);
+                if ("PENDING".equals(r.getStatus())) r.setStatus("CONFIRMED");
+                notifyCandidate(r, "Séance confirmée",
+                        "Votre paiement de " + r.getAmountTtc() + " " + r.getCurrency()
+                                + " a été débité et votre facture est disponible dans Mes factures de packs."
+                                + (r.getScheduledAt() != null
+                                    ? " Votre 1re séance est fixée au " + PrepScheduleService.format(r.getScheduledAt()) + "."
+                                    : " Choisissez votre première séance dans votre espace."));
+                if (r.getTrainer() != null && r.getTrainer().getUser() != null) {
+                    notifications.push("prep", r.getTrainer().getUser().getId(), "Nouvelle séance confirmée",
+                            candidate.getFullName() + " a réservé le pack « " + r.getPack().getLabel() + " »"
+                                    + (autoAssigned ? " et HireLink vous l'a attribué" : " et vous a choisi")
+                                    + ". Le paiement est réglé"
+                                    + (r.getScheduledAt() != null
+                                        ? " ; la 1re séance est fixée au " + PrepScheduleService.format(r.getScheduledAt()) + "."
+                                        : " ; le candidat choisira la 1re séance dans son espace."),
+                            "INFO");
+                }
             }
         } else {
             r.setPaymentStatus("FAILED");
             r.setPaymentRef(ref);
+            // Échec de paiement : le créneau retenu est rendu tout de suite aux autres candidats.
+            schedule.releaseFor(r);
             audit.ok("PREP_PAY_FAIL", candidate, "PREP_RESERVATION", r.getId(), ref);
         }
         reservations.save(r);
         Map<String, Object> out = reservationCandidate(r);
-        out.put("paymentMode", "SIMULATED");
-        out.put("paymentDisclaimer", "Prestation ponctuelle, distincte des abonnements HireLink.");
+        out.put("paymentMode", "CARD");
+        out.put("paymentDisclaimer", "Le paiement débite le montant immédiatement : la séance est confirmée et la facture émise.");
         return out;
     }
 
@@ -341,109 +702,35 @@ public class PrepService {
         }
         PrepReservation r = reservations.findByIdAndCandidateId(id, candidate.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Réservation introuvable"));
-        if (!"PENDING".equals(r.getStatus()) || !"UNPAID".equals(r.getPaymentStatus())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Seule une demande en attente et non payée peut être annulée.");
+        if ("CANCELLED".equals(r.getStatus()) || "COMPLETED".equals(r.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette réservation est déjà clôturée.");
         }
+        boolean authorized = "AUTHORIZED".equals(r.getPaymentStatus());
+        boolean nothingCaptured = authorized || "UNPAID".equals(r.getPaymentStatus()) || "FAILED".equals(r.getPaymentStatus());
+        if (!nothingCaptured) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Le montant a déjà été débité : contactez le support pour un remboursement.");
+        }
+        if (authorized) releaseAuthorization(candidate, r, "CANCELLED");
+        // Le premier créneau retenu est rendu, même si le paiement n'avait pas encore eu lieu.
+        schedule.releaseFor(r);
         r.setStatus("CANCELLED");
         reservations.save(r);
-        if (r.getPlanCreditId() != null) planCredits.release(r.getId());
+        // La place occupée auprès de l'expert redevient libre : le premier inscrit de la liste d'attente est prévenu.
+        if (authorized && r.getTrainer() != null) {
+            waitlist.notifySeatFreed(r.getPack().getId(), r.getTrainer().getId());
+        }
+        if (authorized) {
+            notifyCandidate(r, "Demande annulée",
+                    "Le montant bloqué de " + r.getAmountTtc() + " " + r.getCurrency() + " a été libéré : aucun débit n'a eu lieu.");
+        }
         audit.ok("PREP_CANCELLED", candidate, "PREP_RESERVATION", r.getId(), r.getPack().getCode());
         return reservationCandidate(r);
     }
 
-    /* ---------------- admin reservations ---------------- */
-
-    @Transactional(readOnly = true)
-    public List<Map<String, Object>> listReservationsAdmin(User admin, String status) {
-        requireAdmin(admin);
-        List<PrepReservation> list = (status == null || status.isBlank())
-                ? reservations.findAllFetched()
-                : reservations.findByStatusFetched(status.trim().toUpperCase(Locale.ROOT));
-        return list.stream().map(this::reservationAdmin).toList();
-    }
-
-    @Transactional
-    public Map<String, Object> assignTrainer(User admin, Long reservationId, Long trainerId) {
-        requireAdmin(admin);
-        PrepReservation r = reservations.findById(reservationId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Réservation introuvable"));
-        Trainer t = trainers.findById(trainerId)
-                .filter(Trainer::isActive)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expert indisponible"));
-        if (!t.isVerified()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vérifiez d'abord le profil de cet expert.");
-        }
-        if (!trainerPacks.existsByTrainerIdAndPackId(t.getId(), r.getPack().getId())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Cet expert n'est pas habilité pour « " + r.getPack().getLabel() + " ».");
-        }
-        if ("CANCELLED".equals(r.getStatus()) || "COMPLETED".equals(r.getStatus())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Réservation clôturée");
-        }
-        Long previousId = r.getTrainer() == null ? null : r.getTrainer().getId();
-        boolean changed = previousId == null || !previousId.equals(t.getId());
-        r.setTrainer(t);
-        if (changed) {
-            // Nouvel expert : il doit accepter, et l'éventuel créneau de l'ancien expert est libéré.
-            r.setTrainerAcceptedAt(null);
-            schedule.releaseFor(r);
-            if ("SCHEDULED".equals(r.getStatus()) || "IN_PROGRESS".equals(r.getStatus())) r.setStatus("CONFIRMED");
-        }
-        if ("PAID".equals(r.getPaymentStatus()) && "PENDING".equals(r.getStatus())) {
-            r.setStatus("CONFIRMED");
-        }
-        reservations.save(r);
-        audit.ok("PREP_TRAINER_ASSIGNED", admin, "PREP_RESERVATION", r.getId(), t.getFullName());
-        if (changed) {
-            notifyCandidate(r, "Expert attribué",
-                    "L'expert « " + t.getFullName() + " » a été proposé pour votre pack « "
-                            + r.getPack().getLabel() + " ». Vous serez prévenu dès qu'il aura accepté.");
-            if (t.getUser() != null) {
-                notifications.push("prep", t.getUser().getId(), "Nouvelle demande",
-                        "Une demande « " + r.getPack().getLabel() + " » vous est proposée. Acceptez-la ou refusez-la depuis votre espace.", "INFO");
-            }
-        }
-        return reservationAdmin(r);
-    }
-
-    @Transactional
-    public Map<String, Object> setReservationStatus(User admin, Long reservationId, String status, String adminNote) {
-        requireAdmin(admin);
-        PrepReservation r = reservations.findById(reservationId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Réservation introuvable"));
-        String st = str(status).toUpperCase(Locale.ROOT);
-        if (!STATUSES.contains(st)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Statut invalide");
-        }
-        if (!"PAID".equals(r.getPaymentStatus()) && PAID_ONLY_STATUSES.contains(st)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Impossible de passer une demande non payée en cours ou terminée.");
-        }
-        if ("COMPLETED".equals(st) && r.getTrainer() == null) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Attribuez un expert avant de clôturer la séance.");
-        }
-        if ("COMPLETED".equals(r.getStatus()) && !"COMPLETED".equals(st)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Une séance terminée ne peut plus changer de statut.");
-        }
-        String previous = r.getStatus();
-        r.setStatus(st);
-        if ("CANCELLED".equals(st)) schedule.releaseFor(r);
-        if (adminNote != null) r.setAdminNote(clip(adminNote, 1000));
-        reservations.save(r);
-        if ("COMPLETED".equals(st)) earnings.recordFor(r);
-        audit.ok("PREP_STATUS", admin, "PREP_RESERVATION", r.getId(), st);
-        if (!st.equals(previous)) {
-            String label = STATUS_FR.getOrDefault(st, st.toLowerCase(Locale.ROOT));
-            notifyCandidate(r, "Votre préparation avance",
-                    "Votre demande pour « " + r.getPack().getLabel() + " » est désormais " + label + ".");
-        }
-        return reservationAdmin(r);
-    }
-
     /* ---------------- espace expert ---------------- */
 
-    @Transactional(readOnly = true)
+    @Transactional
     public List<Map<String, Object>> listTrainerReservations(User formateur, Long packId) {
         requireLinkedTrainer(formateur);
         return reservations.findPaidForTrainerUser(formateur.getId()).stream()
@@ -452,35 +739,108 @@ public class PrepService {
                 .toList();
     }
 
-    /** L'expert accepte la demande (messagerie et planning s'ouvrent) ou la refuse (retour à l'affectation). */
+    /** Débite l'autorisation et émet la facture du pack. Idempotent : un paiement déjà capturé n'est pas rejoué. */
+    private void captureAuthorization(User actor, PrepReservation r) {
+        if ("PAID".equals(r.getPaymentStatus())) return;
+        if (!"AUTHORIZED".equals(r.getPaymentStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Aucun montant autorisé à capturer sur cette réservation.");
+        }
+        PaymentProvider.Outcome cap = paymentProvider.capture(r.getPaymentRef(), "SUCCESS");
+        if (!cap.success()) {
+            audit.log("PREP_CAPTURE_FAILED", actor, "PREP_RESERVATION", r.getId(), false, cap.reason());
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Le débit du montant autorisé a échoué. Réessayez ou contactez le support.");
+        }
+        String capturedRef = cap.reference();
+        r.setPaymentStatus("PAID");
+        r.setCapturedAt(Instant.now());
+        r.setPaymentRef(capturedRef);
+        var invoice = billing.issuePackInvoice(r.getCandidate(), r.getPack().getCode(), r.getPack().getLabel(),
+                r.getAmountTtc(), capturedRef,
+                "Pack ponctuel · réservation n° " + r.getId()
+                        + (r.getTrainer() == null ? "" : " · expert " + r.getTrainer().getFullName()) + " · Prix TTC");
+        CardReceipt receipt = new CardReceipt(r.getCardLast4(), r.getCardBrand());
+        recordPackPayment(r.getCandidate(), invoice, r, r.getIdempotencyKey(), capturedRef, "SUCCESS", receipt);
+        audit.ok("PREP_PAY_CAPTURED", actor, "PREP_RESERVATION", r.getId(),
+                capturedRef + " · facture " + invoice.getNumber());
+    }
+
+    /** Libère une autorisation non capturée : aucun débit n'a lieu. */
+    private void releaseAuthorization(User actor, PrepReservation r, String reason) {
+        if (!"AUTHORIZED".equals(r.getPaymentStatus())) return;
+        PaymentProvider.Outcome voided = paymentProvider.voidAuthorization(r.getPaymentRef());
+        if (!voided.success()) {
+            audit.log("PREP_RELEASE_FAILED", actor, "PREP_RESERVATION", r.getId(), false, voided.reason());
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La libération du montant a échoué. Réessayez.");
+        }
+        r.setPaymentStatus("RELEASED");
+        r.setReleasedAt(Instant.now());
+        r.setReleaseReason(reason);
+        audit.ok("PREP_PAY_RELEASED", actor, "PREP_RESERVATION", r.getId(),
+                reason + " · " + r.getAmountTtc() + " " + r.getCurrency());
+    }
+
+    /**
+     * Rattrapage au démarrage : les demandes payées sous l'ancien flux (montant autorisé, en attente
+     * d'acceptation) sont débitées, facturées et confirmées comme un paiement du flux actuel.
+     * Idempotent : seules les autorisations encore ouvertes sont traitées.
+     */
     @Transactional
-    public Map<String, Object> trainerDecision(User formateur, Long reservationId, boolean accept) {
-        PrepReservation r = requirePaidAssigned(formateur, reservationId);
-        if (r.getTrainerAcceptedAt() != null) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Vous avez déjà accepté cette demande.");
+    public int confirmLegacyAuthorizations() {
+        int confirmed = 0;
+        for (PrepReservation r : reservations.findLegacyAuthorized()) {
+            if (r.getTrainer() == null) continue;
+            try {
+                // La trace de paiement exige une clé : les demandes forcées sans clé en reçoivent une stable.
+                if (r.getIdempotencyKey() == null) r.setIdempotencyKey("legacy-" + r.getId());
+                captureAuthorization(null, r);
+                lifecycle.materializeAfterPayment(r);
+                if ("PENDING".equals(r.getStatus())) r.setStatus("CONFIRMED");
+                reservations.save(r);
+                notifyCandidate(r, "Séance confirmée",
+                        "Votre paiement de " + r.getAmountTtc() + " " + r.getCurrency()
+                                + " pour « " + r.getPack().getLabel() + " » a été débité et votre facture est disponible"
+                                + " dans Mes factures de packs."
+                                + (r.getScheduledAt() != null
+                                    ? " Votre 1re séance est fixée au " + PrepScheduleService.format(r.getScheduledAt()) + "."
+                                    : " Choisissez votre première séance dans votre espace."));
+                audit.ok("PREP_LEGACY_CONFIRMED", null, "PREP_RESERVATION", r.getId(),
+                        r.getPaymentRef() + " · " + r.getAmountTtc() + " " + r.getCurrency());
+                confirmed++;
+            } catch (RuntimeException e) {
+                audit.log("PREP_LEGACY_CONFIRM_FAILED", null, "PREP_RESERVATION", r.getId(), false,
+                        String.valueOf(e.getMessage()));
+            }
         }
-        if ("CANCELLED".equals(r.getStatus()) || "COMPLETED".equals(r.getStatus())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Réservation clôturée");
+        return confirmed;
+    }
+
+    /**
+     * Job planifié : libère les créneaux retenus dont les 10 minutes de paiement sont écoulées, pour qu'ils
+     * redeviennent visibles des autres candidats. Un créneau autorisé ou déjà tenu n'est jamais libéré ici.
+     */
+    @Transactional
+    public int releaseExpiredHolds() {
+        int released = 0;
+        for (ExpertSlot s : expertSlots.findByHeldUntilBefore(Instant.now())) {
+            PrepReservation r = s.getReservationId() == null ? null
+                    : reservations.findById(s.getReservationId()).orElse(null);
+            if (r != null && ("AUTHORIZED".equals(r.getPaymentStatus()) || "PAID".equals(r.getPaymentStatus()))) continue;
+            int no = s.getSessionNo() == null ? 1 : s.getSessionNo();
+            if (s.getReservationId() != null) expertSlots.releaseSession(s.getReservationId(), no);
+            else { s.setHeldUntil(null); expertSlots.save(s); }
+            // Le créneau redevient visible : le premier inscrit en attente de cet expert est prévenu.
+            waitlist.notifyNewAvailability(s.getTrainerId(), s.getPackId());
+            if (r != null) {
+                notifyCandidate(r, "Créneau libéré",
+                        "Le créneau retenu pour « " + r.getPack().getLabel() + " » a été libéré : "
+                                + FIRST_SLOT_HOLD_MINUTES + " minutes pour payer ne suffisaient pas. "
+                                + "Choisissez un nouveau créneau dans votre demande.");
+                audit.ok("PREP_SLOT_HOLD_EXPIRED", null, "PREP_RESERVATION", r.getId(), s.getStartsAt().toString());
+            }
+            released++;
         }
-        Trainer t = r.getTrainer();
-        if (accept) {
-            r.setTrainerAcceptedAt(Instant.now());
-            reservations.save(r);
-            audit.ok("PREP_TRAINER_ACCEPTED", formateur, "PREP_RESERVATION", r.getId(), t.getFullName());
-            notifyCandidate(r, "Votre expert a accepté",
-                    t.getFullName() + " accompagne votre pack « " + r.getPack().getLabel()
-                            + " ». Indiquez vos disponibilités et réservez votre séance.");
-            return reservationTrainer(r);
-        }
-        r.setTrainer(null);
-        r.setTrainerAcceptedAt(null);
-        reservations.save(r);
-        audit.ok("PREP_TRAINER_DECLINED", formateur, "PREP_RESERVATION", r.getId(), t.getFullName());
-        // La réservation réapparaît sans expert dans la liste d'affectation de l'administration.
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("id", r.getId());
-        out.put("declined", true);
-        return out;
+        return released;
     }
 
     /**
@@ -489,33 +849,16 @@ public class PrepService {
      */
     @Transactional
     public Map<String, Object> completeSession(User formateur, Long reservationId) {
-        PrepReservation r = requirePaidAssigned(formateur, reservationId);
-        if (!"SCHEDULED".equals(r.getStatus())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Seule une séance réservée peut être indiquée comme terminée.");
-        }
-        if (r.getScheduledAt() == null || r.getScheduledAt().isAfter(Instant.now())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "La séance n'a pas encore commencé.");
-        }
-        int count = r.getPack().getSessionCount();
-        r.setSessionsDone(Math.min(count, r.getSessionsDone() + 1));
-        String label = "Séance " + r.getSessionsDone() + "/" + count;
-        if (r.getSessionsDone() >= count) {
-            r.setStatus("COMPLETED");
-            r.setScheduledAt(null);
-            reservations.save(r);
-            earnings.recordFor(r);
-            audit.ok("PREP_SESSION_COMPLETED", formateur, "PREP_RESERVATION", r.getId(), r.getPack().getCode());
-            notifyCandidate(r, "Accompagnement terminé",
-                    "Votre accompagnement « " + r.getPack().getLabel() + " » est terminé (" + label
-                            + "). Vous pouvez donner votre avis sur votre expert.");
-        } else {
-            schedule.refreshSchedule(r);
-            reservations.save(r);
-            audit.ok("PREP_SESSION_DONE", formateur, "PREP_RESERVATION", r.getId(), label);
-            notifyCandidate(r, label + " terminée",
-                    "La " + label.toLowerCase(Locale.ROOT) + " de « " + r.getPack().getLabel()
-                            + " » est terminée. Réservez la séance suivante dans votre espace.");
-        }
+        return completeSession(formateur, reservationId, null);
+    }
+
+    /**
+     * L'expert indique que la séance n° {@code sessionNo} (ou la première commencée) a eu lieu.
+     * La validation automatique a lieu 24 h après sans signalement ; le pack est libéré à la fin de toutes les séances.
+     */
+    @Transactional
+    public Map<String, Object> completeSession(User formateur, Long reservationId, Integer sessionNo) {
+        PrepReservation r = lifecycle.completeSession(formateur, reservationId, sessionNo);
         return reservationTrainer(r);
     }
 
@@ -586,61 +929,7 @@ public class PrepService {
         }).toList();
     }
 
-    /* ---------------- gestion des packs (administration) ---------------- */
-
-    /** Ventes par pack, pack le plus choisi, chiffre d'affaires et répartition expert / plateforme ; acheteurs filtrables. */
-    @Transactional(readOnly = true)
-    public Map<String, Object> packDashboard(User admin, Long packId) {
-        requireAdmin(admin);
-        List<PrepReservation> paid = reservations.findAllFetched().stream()
-                .filter(r -> "PAID".equals(r.getPaymentStatus()) && !"CANCELLED".equals(r.getStatus())).toList();
-        List<Map<String, Object>> perPack = new ArrayList<>();
-        java.math.BigDecimal revenue = java.math.BigDecimal.ZERO, expert = java.math.BigDecimal.ZERO;
-        String top = null;
-        long topCount = -1;
-        for (PrepPack p : packs.findAllByOrderBySortOrderAsc()) {
-            List<PrepReservation> rows = paid.stream().filter(r -> r.getPack().getId().equals(p.getId())).toList();
-            java.math.BigDecimal gross = java.math.BigDecimal.ZERO, share = java.math.BigDecimal.ZERO;
-            for (PrepReservation r : rows) {
-                java.math.BigDecimal g = java.math.BigDecimal.valueOf(r.getAmountTtc());
-                gross = gross.add(g);
-                java.math.BigDecimal base = r.getPlanCreditId() != null ? java.math.BigDecimal.valueOf(p.getPriceTtcMad()) : g;
-                share = share.add(PrepEarningService.expertShare(base, p.getExpertSharePct()));
-            }
-            Map<String, Object> m = packAdmin(p);
-            m.put("sales", rows.size());
-            m.put("revenueMad", gross);
-            m.put("expertMad", share);
-            m.put("platformMad", gross.subtract(share));
-            perPack.add(m);
-            revenue = revenue.add(gross);
-            expert = expert.add(share);
-            if (rows.size() > topCount) { topCount = rows.size(); top = p.getLabel(); }
-        }
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("packs", perPack);
-        out.put("totalSales", paid.size());
-        out.put("revenueMad", revenue);
-        out.put("expertMad", expert);
-        out.put("platformMad", revenue.subtract(expert));
-        out.put("mostChosen", topCount > 0 ? top : null);
-        out.put("buyers", paid.stream().filter(r -> packId == null || r.getPack().getId().equals(packId)).map(r -> {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("reservationId", r.getId());
-            m.put("candidateName", r.getCandidate().getFullName());
-            m.put("candidateEmail", r.getCandidate().getEmail());
-            m.put("packId", r.getPack().getId());
-            m.put("packLabel", r.getPack().getLabel());
-            m.put("amountTtc", r.getAmountTtc());
-            m.put("trainerName", r.getTrainer() == null ? null : r.getTrainer().getFullName());
-            m.put("status", r.getStatus());
-            m.put("statusLabel", STATUS_FR.getOrDefault(r.getStatus(), r.getStatus()));
-            m.put("progressLabel", "Séance " + r.getSessionsDone() + "/" + r.getPack().getSessionCount());
-            m.put("paidAt", r.getUpdatedAt());
-            return m;
-        }).toList());
-        return out;
-    }
+    /* ---------------- validation et réglages ---------------- */
 
     private static int range(Object v, int min, int max, String msg) {
         int n;
@@ -682,10 +971,12 @@ public class PrepService {
         Map<String, Object> m = reservationCandidate(r);
         User c = r.getCandidate();
         m.put("candidateName", c == null ? null : c.getFullName());
-        // Coordonnées du candidat seulement après acceptation (contact possible hors application).
-        m.put("candidateEmail", c == null || r.getTrainerAcceptedAt() == null ? null : c.getEmail());
+        // Coordonnées du candidat seulement quand le paiement est réglé (contact possible hors application).
+        m.put("candidateEmail", c == null || !"PAID".equals(r.getPaymentStatus()) ? null : c.getEmail());
         m.put("expertSharePct", r.getPack().getExpertSharePct());
-        m.put("expertAmount", PrepEarningService.expertShare(java.math.BigDecimal.valueOf(r.getAmountTtc()), r.getPack().getExpertSharePct()));
+        m.put("expertAmount", "PAID".equals(r.getPaymentStatus())
+                ? lifecycle.netExpertAmount(r)
+                : PrepEarningService.expertShare(java.math.BigDecimal.valueOf(r.getAmountTtc()), r.getPack().getExpertSharePct()));
         return m;
     }
 
@@ -697,8 +988,8 @@ public class PrepService {
         requireLinkedTrainer(formateur);
         PrepReservation r = reservations.findById(reservationId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Réservation introuvable"));
-        if (!"PAID".equals(r.getPaymentStatus())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Réservation non payée");
+        if (!"PAID".equals(r.getPaymentStatus()) && !"AUTHORIZED".equals(r.getPaymentStatus())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Le paiement de cette réservation n'est pas engagé");
         }
         if (r.getTrainer() == null || r.getTrainer().getUser() == null
                 || !r.getTrainer().getUser().getId().equals(formateur.getId())) {
@@ -768,9 +1059,10 @@ public class PrepService {
         m.put("contentSummary", p.getContentSummary());
         m.put("priceTtcMad", p.getPriceTtcMad());
         m.put("currency", p.getCurrency());
+        m.put("expertSharePct", p.getExpertSharePct());
         m.put("kind", "ONE_SHOT_PACK");
         m.put("notSubscription", true);
-        m.put("paymentMode", "SIMULATED");
+        m.put("paymentMode", "CARD");
         m.put("sessionCount", p.getSessionCount());
         m.put("sessionMinutes", p.getSessionMinutes());
         m.put("durationWeeks", p.getDurationWeeks());
@@ -783,30 +1075,11 @@ public class PrepService {
         }).toList());
         m.put("totalMinutes", p.sessions().stream().mapToInt(PrepPack.Session::minutes).sum());
         m.put("includedDocuments", p.getIncludedDocuments());
+        m.put("leadTimeHours", ExpertCalendarService.effectiveLeadHours(p.getLeadTimeHours(), null));
         m.put("directContact", p.isDirectContact());
         m.put("contactResponseHours", p.getContactResponseHours());
         m.put("maxTargetOffers", p.getMaxTargetOffers());
         m.put("format", "Séances en visioconférence");
-        m.put("includedPlan", p.getIncludedPlan());
-        m.put("includedPlanLabel", p.getIncludedPlan() == null ? null : planLabel(p.getIncludedPlan()));
-        m.put("includedRule", p.getIncludedRule());
-        m.put("includedRuleLabel", p.getIncludedPlan() == null ? null : PlanPackCreditService.ruleLabel(p.getIncludedRule()));
-        return m;
-    }
-
-    private static String planLabel(String code) {
-        try { return PlanTier.valueOf(code).displayLabel(); } catch (RuntimeException e) { return code; }
-    }
-
-    /** Le candidat a-t-il un pack inclus dans son abonnement pour ce pack ? (affichage avant réservation) */
-    @Transactional
-    public Map<String, Object> inclusion(User candidate, Long packId) {
-        PrepPack p = packs.findById(packId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pack introuvable"));
-        boolean ok = planCredits.available(candidate, p).isPresent();
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("included", ok);
-        m.put("amountToPay", ok ? 0 : p.getPriceTtcMad());
-        m.put("label", ok ? "Inclus dans votre abonnement " + planLabel(p.getIncludedPlan()) : null);
         return m;
     }
 
@@ -824,6 +1097,7 @@ public class PrepService {
         m.put("id", t.getId());
         m.put("fullName", t.getFullName());
         m.put("specialties", t.getSpecialties());
+        m.put("maxPacks", experts.maxPacks());
         m.put("availabilityNote", t.getAvailabilityNote());
         m.put("status", t.getStatus());
         m.put("active", t.isActive());
@@ -848,8 +1122,20 @@ public class PrepService {
         m.put("verificationStatus", t.getVerificationStatus());
         m.put("verificationNote", t.getVerificationNote());
         m.put("verifiedAt", t.getVerifiedAt());
+        Map<String, Object> checks = new LinkedHashMap<>();
+        checks.put("identity", t.isVerifyIdentity());
+        checks.put("qualification", t.isVerifyQualification());
+        checks.put("experience", t.isVerifyExperience());
+        m.put("checks", checks);
+        m.put("checklistAt", t.getVerifyChecklistAt());
         m.put("createdAt", t.getCreatedAt());
         m.put("packIds", experts.packIdsOf(t.getId()));
+        m.put("commitmentAccepted", t.isCommitmentAccepted());
+        m.put("commitmentAcceptedAt", t.getCommitmentAcceptedAt());
+        m.put("penaltyStrikes", t.getPenaltyStrikes());
+        m.put("suspended", t.isSuspended());
+        m.put("suspendedAt", t.getSuspendedAt());
+        m.put("reducedVisibility", t.isReducedVisibility());
         return m;
     }
 
@@ -861,54 +1147,167 @@ public class PrepService {
         m.put("packLabel", r.getPack().getLabel());
         m.put("status", r.getStatus());
         m.put("paymentStatus", r.getPaymentStatus());
+        m.put("paymentStatusLabel", PAYMENT_FR.getOrDefault(r.getPaymentStatus(), r.getPaymentStatus()));
         m.put("paymentRef", r.getPaymentRef());
+        m.put("authorizedAt", r.getAuthorizedAt());
+        m.put("capturedAt", r.getCapturedAt());
+        m.put("releasedAt", r.getReleasedAt());
+        m.put("releaseReason", r.getReleaseReason());
         m.put("amountTtc", r.getAmountTtc());
         m.put("currency", r.getCurrency());
+        m.put("reschedules", r.getReschedules());
+        m.put("reportLimit", 1);
+        m.put("reportWindowHours", PrepScheduleService.REPORT_WINDOW.toHours());
+        m.put("rescheduleWindowHours", PrepLifecycleService.RESCHEDULE_WINDOW.toHours());
+        m.put("charterText", PrepLifecycleService.CHARTER_TEXT);
+        m.put("charterAccepted", r.isCharterAccepted());
+        m.put("charterAcceptedAt", r.getCharterAcceptedAt());
+        m.put("pricePerSession", lifecycle.sessionPricePaid(r));
+        m.put("packEndsAt", r.getPackEndsAt());
+        m.put("refundedTotal", r.getRefundedTotal());
+        m.put("finalizedAt", r.getFinalizedAt());
         m.put("candidateNote", r.getCandidateNote());
         Trainer t = r.getTrainer();
-        boolean accepted = t != null && r.getTrainerAcceptedAt() != null;
+        boolean paid = "PAID".equals(r.getPaymentStatus());
         m.put("trainerName", t == null ? null : t.getFullName());
         m.put("trainerId", t == null ? null : t.getId());
-        m.put("trainerAccepted", accepted);
         m.put("trainerDelivery", t == null ? List.of() : ExpertService.labels(t.getDeliveryMethods(), ExpertService.DELIVERY));
-        // E-mail de l'expert communiqué au candidat seulement après acceptation.
-        m.put("trainerEmail", accepted ? t.getEmail() : null);
+        // E-mail de l'expert communiqué au candidat une fois le paiement réglé.
+        m.put("trainerEmail", paid && t != null ? t.getEmail() : null);
         m.put("scheduledAt", r.getScheduledAt());
+        // Premier créneau : retenu 10 min le temps de payer, puis ferme dès que le paiement est débité.
+        ExpertSlot first = expertSlots.findByReservationIdOrderBySessionNoAsc(r.getId()).stream()
+                .filter(x -> x.getSessionNo() != null && x.getSessionNo() == 1).findFirst().orElse(null);
+        if (first != null) {
+            Map<String, Object> fs = new LinkedHashMap<>();
+            fs.put("startsAt", first.getStartsAt());
+            fs.put("endsAt", first.getEndsAt());
+            fs.put("holdsUntil", first.getHeldUntil());
+            fs.put("trainerId", t == null ? null : t.getId());
+            fs.put("trainerName", t == null ? null : t.getFullName());
+            boolean held = first.getHeldUntil() != null;
+            fs.put("state", held ? "HELD" : "BOOKED");
+            m.put("firstSlot", fs);
+            m.put("dateCertaine", !held);
+        } else {
+            m.put("firstSlot", null);
+            m.put("dateCertaine", false);
+        }
+        m.put("firstSlotHoldMinutes", FIRST_SLOT_HOLD_MINUTES);
         m.put("sessionCount", r.getPack().getSessionCount());
         m.put("sessionsDone", r.getSessionsDone());
         m.put("progressLabel", "Séance " + Math.min(r.getPack().getSessionCount(), r.getSessionsDone() + ("COMPLETED".equals(r.getStatus()) ? 0 : 1))
                 + "/" + r.getPack().getSessionCount());
         m.put("durationWeeks", r.getPack().getDurationWeeks());
-        m.put("sessions", "PAID".equals(r.getPaymentStatus()) ? schedule.sessionsOf(r, true) : List.of());
+        m.put("sessions", paid ? lifecycle.sessionsApi(r, true) : List.of());
+        boolean draft = "UNPAID".equals(r.getPaymentStatus()) || "FAILED".equals(r.getPaymentStatus());
+        m.put("heldSessions", draft ? lifecycle.heldSessions(r) : List.of());
+        m.put("allSessionsHeld", draft && lifecycle.allSessionsHeld(r));
+        m.put("holdExpiresAt", draft ? lifecycle.holdExpiresAt(r) : null);
+        m.put("holdIssue", draft ? lifecycle.paymentHoldIssue(r) : null);
         m.put("directContact", r.getPack().isDirectContact());
         m.put("contactResponseHours", r.getPack().getContactResponseHours());
         m.put("includedDocuments", r.getPack().getIncludedDocuments());
+        m.put("leadTimeHours", ExpertCalendarService.effectiveLeadHours(r.getPack().getLeadTimeHours(),
+                r.getTrainer() == null ? null : r.getTrainer().getLeadTimeHours()));
         m.put("maxTargetOffers", r.getPack().getMaxTargetOffers());
         m.put("targets", targetsOf(r));
-        m.put("includedInPlan", r.getPlanCreditId() != null);
-        m.put("includedLabel", r.getPlanCreditId() == null ? null : "Inclus dans votre abonnement " + planLabel(r.getPack().getIncludedPlan()));
         m.put("statusLabel", STATUS_FR.getOrDefault(r.getStatus(), r.getStatus()));
         m.put("ratingStars", ratings.starsByReservation(List.of(r.getId())).get(r.getId()));
         m.put("canRate", "COMPLETED".equals(r.getStatus()) && t != null && m.get("ratingStars") == null);
         m.put("createdAt", r.getCreatedAt());
         m.put("updatedAt", r.getUpdatedAt());
-        m.put("paymentMode", "SIMULATED");
+        m.put("paymentMode", "CARD");
         m.put("kind", "ONE_SHOT_PACK");
+        if (r.getPaymentRef() != null && !r.getPaymentRef().isBlank()) {
+            paymentTransactions.findByReference(r.getPaymentRef()).ifPresent(tx -> {
+                m.put("cardLast4", tx.getCardLast4() == null ? "" : tx.getCardLast4());
+                m.put("cardBrand", tx.getCardBrand() == null ? "" : tx.getCardBrand());
+                m.put("provider", CardReceipt.displayProvider(tx.getProvider()));
+            });
+        }
+        // Avant la capture, la transaction n'existe pas encore : le reçu saisi à l'autorisation reste affichable.
+        if (m.get("cardLast4") == null && r.getCardLast4() != null) {
+            m.put("cardLast4", r.getCardLast4());
+            m.put("cardBrand", r.getCardBrand() == null ? "" : r.getCardBrand());
+            m.put("provider", CardReceipt.providerCode());
+        }
         return m;
     }
 
-    /** Vue admin : pas de CV ni téléphone ; e-mail pour contact organisationnel uniquement. */
-    private Map<String, Object> reservationAdmin(PrepReservation r) {
-        Map<String, Object> m = reservationCandidate(r);
-        User c = r.getCandidate();
-        m.put("candidateId", c.getId());
-        m.put("candidateName", c.getFullName());
-        m.put("candidateEmail", c.getEmail());
-        m.put("trainerId", r.getTrainer() == null ? null : r.getTrainer().getId());
-        m.put("adminNote", r.getAdminNote());
-        m.put("sessions", "PAID".equals(r.getPaymentStatus()) ? schedule.sessionsOf(r, false) : List.of());
-        m.put("piiNote", "Aucun document CV n'est exposé ici. Contact e-mail réservé à l'administration.");
-        return m;
+    /* ---------------- cycle de vie des séances : délégation ---------------- */
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> proposedDates(User candidate, Long reservationId) {
+        return lifecycle.proposedDates(candidate, reservationId);
+    }
+
+    @Transactional
+    public Map<String, Object> scheduleAll(User candidate, Long reservationId, Map<String, Object> body) {
+        lifecycle.scheduleAll(candidate, reservationId, body);
+        PrepReservation r = reservations.findById(reservationId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Réservation introuvable"));
+        Map<String, Object> out = reservationCandidate(r);
+        out.put("holdExpiresAt", lifecycle.holdExpiresAt(r));
+        return out;
+    }
+
+    @Transactional(noRollbackFor = ResponseStatusException.class)
+    public Map<String, Object> rescheduleSlots(User candidate, Long reservationId, Integer sessionNo) {
+        return lifecycle.rescheduleSlots(candidate, reservationId, sessionNo);
+    }
+
+    @Transactional(noRollbackFor = ResponseStatusException.class)
+    public Map<String, Object> reschedule(User candidate, Long reservationId, Integer sessionNo, Map<String, Object> body) {
+        PrepReservation r = lifecycle.reschedule(candidate, reservationId, sessionNo, body);
+        return reservationCandidate(r);
+    }
+
+    @Transactional
+    public Map<String, Object> reportProblem(User actor, Long reservationId, Integer sessionNo, Map<String, Object> body) {
+        PrepReservation r = lifecycle.reportProblem(actor, reservationId, sessionNo, body);
+        return actor != null && actor.getRole() == Role.FORMATEUR ? reservationTrainer(r) : reservationCandidate(r);
+    }
+
+    @Transactional
+    public Map<String, Object> resolveExpertCancel(User candidate, Long reservationId, Integer sessionNo, Map<String, Object> body) {
+        PrepReservation r = lifecycle.resolveExpertCancel(candidate, reservationId, sessionNo, body);
+        return reservationCandidate(r);
+    }
+
+    @Transactional
+    public Map<String, Object> expertCancel(User formateur, Long reservationId, Integer sessionNo, Map<String, Object> body) {
+        PrepReservation r = lifecycle.expertCancel(formateur, reservationId, sessionNo, body);
+        return reservationTrainer(r);
+    }
+
+    @Transactional
+    public Map<String, Object> expertPacks(User formateur, String month) {
+        return lifecycle.expertPacks(formateur, month);
+    }
+
+    @Transactional
+    public Map<String, Object> acceptCommitment(User user) {
+        lifecycle.acceptCommitment(user);
+        return experts.me(user);
+    }
+
+    @Transactional
+    public Map<String, Object> lifecycleSettings(User admin) {
+        requireAdmin(admin);
+        return lifecycle.settings(admin);
+    }
+
+    @Transactional
+    public Map<String, Object> updateLifecycleSettings(User admin, Map<String, Object> body) {
+        requireAdmin(admin);
+        return lifecycle.updateSettings(admin, body);
+    }
+
+    @Transactional
+    public Map<String, Object> runLifecycle(User admin) {
+        requireAdmin(admin);
+        return lifecycle.processAutomatic();
     }
 
     private void requireAdmin(User u) {
@@ -917,14 +1316,29 @@ public class PrepService {
         }
     }
 
-    static void rejectCardData(Map<String, Object> body) {
-        if (body == null) return;
-        for (String k : body.keySet()) {
-            if (k != null && CARD_KEYS.contains(k.toLowerCase(Locale.ROOT))) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Données bancaires interdites : le paiement est traité côté serveur.");
-            }
+    private void recordPackPayment(User candidate, ma.ensat.hirelink.model.BillingInvoice invoice,
+                                   PrepReservation r, String idempotencyKey, String ref,
+                                   String scenario, CardReceipt receipt) {
+        if (invoice == null) return;
+        if (paymentTransactions.findByIdempotencyKey(idempotencyKey).isPresent()) return;
+        ma.ensat.hirelink.model.PaymentTransaction tx = new ma.ensat.hirelink.model.PaymentTransaction();
+        tx.setInvoice(invoice);
+        tx.setActorUserId(candidate.getId());
+        tx.setIdempotencyKey(idempotencyKey);
+        tx.setProvider(CardReceipt.providerCode());
+        tx.setReference(ref);
+        tx.setAmountTtc(r.getAmountTtc());
+        tx.setCurrency(r.getCurrency() == null ? "MAD" : r.getCurrency());
+        tx.setScenario(scenario);
+        tx.setCompletedAt(java.time.Instant.now());
+        tx.setStatus("SUCCESS".equals(scenario)
+                ? ma.ensat.hirelink.model.PaymentTransaction.Status.SUCCEEDED
+                : ma.ensat.hirelink.model.PaymentTransaction.Status.FAILED);
+        if (receipt != null) {
+            tx.setCardLast4(receipt.last4);
+            tx.setCardBrand(receipt.brand);
         }
+        paymentTransactions.save(tx);
     }
 
     private static String str(Object o) { return o == null ? "" : String.valueOf(o).trim(); }

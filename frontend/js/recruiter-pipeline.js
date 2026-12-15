@@ -56,10 +56,12 @@
       ? '<ol class="hl-timeline">' +
         list
           .map((h) => {
-            const from = STATUS_TL[h.from] || h.from || "—";
-            const to = STATUS_TL[h.to] || h.to || "—";
-            const d = h.at ? new Date(h.at) : null;
-            const when = d && !Number.isNaN(d.getTime()) ? d.toLocaleString("fr-FR") : (h.at ? "Date non renseignée" : "");
+            let p = null;
+            try { p = h.payload ? JSON.parse(h.payload) : null; } catch (_) { p = null; }
+            // Changement d'étape : nom de l'étape (personnalisée comprise) plutôt que le seul statut.
+            const from = esc((p && p.fromStageLabel) || STATUS_TL[h.from] || h.from || "—");
+            const to = esc((h.to === "REJECTED" || h.to === "WITHDRAWN" ? null : p && p.stageLabel) || STATUS_TL[h.to] || h.to || "—");
+            const when = h.at ? window.HireLinkDates.dateTime(h.at, null, "Date non renseignée") : "";
             return (
               "<li><strong>" +
               from +
@@ -102,6 +104,43 @@
   };
   const LIST_TONE = { SUBMITTED: "", SCREENING: "warn", SHORTLISTED: "info", INTERVIEW: "ok", REJECTED: "danger", WITHDRAWN: "" };
   const urlBoot = new URLSearchParams(location.search);
+  function currentOffer() {
+    const oid = selectedOfferId();
+    if (oid == null) return null;
+    return (ownedOffers || []).find((o) => Number(o.id) === Number(oid)) || null;
+  }
+  function isConsultOnly() {
+    const params = new URLSearchParams(location.search);
+    if (params.get("consultation") === "1" || params.get("consult") === "1") return true;
+    const o = currentOffer();
+    if (o && RC.canTreatOffer && !RC.canTreatOffer(o)) return true;
+    return false;
+  }
+  function paintConsultBanner() {
+    let bar = document.getElementById("pipe-consult-banner");
+    const consult = isConsultOnly();
+    const o = currentOffer();
+    const dept = (o && o.departmentName) ? o.departmentName : "sans département";
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "pipe-consult-banner";
+      bar.className = "pipe-consult-banner";
+      bar.setAttribute("role", "status");
+      const anchor = document.querySelector(".rc-head") || document.getElementById("rc-content");
+      if (anchor) anchor.insertAdjacentElement(anchor.classList && anchor.classList.contains("rc-head") ? "afterend" : "afterbegin", bar);
+      else return;
+    }
+    if (!consult) {
+      bar.hidden = true;
+      bar.textContent = "";
+    } else {
+      bar.hidden = false;
+      bar.textContent = "Consultation · département " + dept + " · vous ne pouvez pas traiter ces candidatures";
+    }
+    document.body.classList.toggle("pipe-consult-only", consult);
+    const stagesBtn = document.getElementById("btn-stages");
+    if (stagesBtn) stagesBtn.hidden = consult;
+  }
   let uiView = urlBoot.get("view") === "list" || urlBoot.get("layout") === "list" ? "list" : "kanban";
   let listStatus = Object.prototype.hasOwnProperty.call(LIST_GROUPS, urlBoot.get("status") || "")
     ? urlBoot.get("status")
@@ -113,10 +152,66 @@
     return v === "all" || !v ? null : Number(v);
   }
 
-  function appsForScope() {
+  /* HireLink Pro : le serveur ne renvoie le score qu'aux entreprises Pro (matchLocked sinon). */
+  const MIN_MATCH_KEY = "hl.pipe.minMatch";
+  function matchLocked() {
+    return allApps.some((a) => a && a.matchLocked);
+  }
+  function minMatch() {
+    if (matchLocked()) return 0;
+    const sel = document.getElementById("pipe-minmatch");
+    const raw = sel ? sel.value : localStorage.getItem(MIN_MATCH_KEY);
+    const n = raw == null || raw === "" ? 80 : Number(raw);
+    return Number.isFinite(n) ? n : 80;
+  }
+  function proBadge(a) {
+    return a && a.candidatePro ? ' <span class="hl-pro-badge" title="Candidat abonné Pro">Pro</span>' : "";
+  }
+
+  function appsForOffer() {
     const oid = selectedOfferId();
     if (oid == null || Number.isNaN(oid)) return allApps.slice();
     return allApps.filter((a) => Number(a.jobOfferId) === oid);
+  }
+
+  function appsForScope() {
+    const rows = appsForOffer();
+    const min = minMatch();
+    if (!min) return rows;
+    return rows.filter((a) => a.matchScore != null && Math.round(a.matchScore) >= min);
+  }
+
+  /** Barre « filtre de compatibilité » : Pro = sélecteur, Gratuit = offre HireLink Pro. */
+  function applyMatchChrome() {
+    const locked = matchLocked();
+    const sel = document.getElementById("pipe-minmatch");
+    const note = document.getElementById("pipe-minmatch-note");
+    const hot = document.querySelector('#pipe-chips [data-pipe="hot"]');
+    const sortMatch = document.querySelector('#list-sort option[value="match"]');
+    const th = document.getElementById("pipe-th-match");
+    if (sel) sel.hidden = locked || !allApps.length;
+    if (hot) hot.hidden = locked;
+    if (sortMatch) {
+      sortMatch.hidden = locked;
+      sortMatch.disabled = locked;
+      const ls = document.getElementById("list-sort");
+      if (locked && ls && ls.value === "match") ls.value = "recent";
+    }
+    if (th) th.hidden = locked;
+    if (locked) {
+      const fv = document.getElementById("pipe-filter");
+      if (fv && fv.value === "hot") fv.value = "all";
+    }
+    if (!note) return;
+    if (locked && allApps.length) {
+      note.hidden = false;
+      note.innerHTML = 'Score de compatibilité et filtre ≥ 80 % : <a href="../checkout.html?plan=recruiter">inclus dans HireLink Pro</a>';
+      return;
+    }
+    const min = minMatch();
+    const hiddenCount = min ? appsForOffer().length - appsForScope().length : 0;
+    note.hidden = !hiddenCount;
+    note.textContent = hiddenCount ? RC.plural(hiddenCount, "dossier") + " sous " + min + " % masqué" + (hiddenCount > 1 ? "s" : "") : "";
   }
 
   function activeColumns() {
@@ -128,6 +223,7 @@
         label: s.label,
         tone: s.systemCode === "INTERVIEW" ? "ok" : s.systemCode === "SHORTLISTED" ? "info" : s.systemCode === "SCREENING" ? "warn" : "neutral",
         end: s.systemCode === "INTERVIEW",
+        custom: !s.systemCode,
       }));
     }
     return COLUMNS;
@@ -156,114 +252,83 @@
     } catch (_) { offerStages = []; }
   }
 
+  /** Charge l'éditeur d'étapes partagé avec l'assistant de création d'offre. */
+  function ensureStageEditor() {
+    if (window.HireLinkStageEditor) return Promise.resolve(window.HireLinkStageEditor);
+    if (!document.querySelector("link[data-pst]")) {
+      const l = document.createElement("link");
+      l.rel = "stylesheet"; l.href = "../css/pipeline-stages.css?v=20261130p1"; l.setAttribute("data-pst", "");
+      document.head.appendChild(l);
+    }
+    return new Promise((resolve, reject) => {
+      const sc = document.createElement("script");
+      sc.src = "../js/pipeline-stage-editor.js?v=20261130p1";
+      sc.onload = () => resolve(window.HireLinkStageEditor);
+      sc.onerror = reject;
+      document.head.appendChild(sc);
+    });
+  }
+
+  function stageRows() {
+    return offerStages.map((s) => ({
+      key: String(s.id), id: s.id, label: s.label, candidateLabel: s.candidateLabel,
+      systemCode: s.systemCode, custom: !!s.custom, count: s.applicationCount || 0,
+    }));
+  }
+
   async function manageStages() {
+    if (isConsultOnly()) {
+      RC.toast("Consultation", "Vous pouvez consulter cette offre, mais vous ne pouvez pas modifier ses étapes.", "warn");
+      return;
+    }
     const oid = selectedOfferId();
     if (oid == null) return;
+    let ed;
+    try { ed = await ensureStageEditor(); } catch (_) { HireLink.toast("Pipeline", "Éditeur d’étapes indisponible", "danger"); return; }
     await refreshOfferStages();
-    const rows = offerStages.map((s) =>
-      '<li data-id="' + s.id + '" style="display:flex;gap:.45rem;align-items:center;margin:.35rem 0">' +
-      '<span style="flex:1"><strong>' + esc(s.label) + "</strong>" +
-      (s.custom ? ' <span class="muted">personnalisée</span>' : "") +
-      (s.applicationCount ? ' · ' + s.applicationCount + " dossier(s)" : "") +
-      "</span>" +
-      '<button type="button" class="btn btn-ghost btn-sm js-up" title="Monter">↑</button>' +
-      '<button type="button" class="btn btn-ghost btn-sm js-down" title="Descendre">↓</button>' +
-      '<button type="button" class="btn btn-ghost btn-sm js-ren">Renommer</button>' +
-      (s.custom ? '<button type="button" class="btn btn-ghost btn-sm js-del">Supprimer</button>' : "") +
-      "</li>"
-    ).join("");
-    const ok = await HireLink.openModal({
+    const base = "/offers/" + oid + "/pipeline-stages";
+    async function reloadRows() {
+      await refreshOfferStages();
+      paint();
+      return stageRows();
+    }
+    const ops = {
+      async add(d) {
+        await HireLinkAPI.api(base, { method: "POST", body: { label: d.label, candidateLabel: d.candidateLabel || null, afterStageId: d.atStart ? 0 : (d.afterKey ? Number(d.afterKey) : null) } });
+        return reloadRows();
+      },
+      async rename(key, d) {
+        await HireLinkAPI.api(base + "/" + key, { method: "PUT", body: { label: d.label, candidateLabel: d.candidateLabel || "" } });
+        return reloadRows();
+      },
+      async move(key, delta) {
+        const ids = offerStages.map((s) => s.id);
+        const i = ids.indexOf(Number(key));
+        const j = i + delta;
+        if (i < 0 || j < 0 || j >= ids.length) return stageRows();
+        const t = ids[i]; ids[i] = ids[j]; ids[j] = t;
+        await HireLinkAPI.api(base + "/reorder", { method: "PUT", body: { orderedIds: ids } });
+        return reloadRows();
+      },
+      async remove(key, reassignKey) {
+        await HireLinkAPI.api(base + "/" + key + (reassignKey ? "?reassignTo=" + encodeURIComponent(reassignKey) : ""), { method: "DELETE" });
+        return reloadRows();
+      },
+    };
+    await HireLink.openModal({
       title: "Étapes du pipeline",
-      description: "Personnalisez les étapes de cette offre. La suppression d’une étape avec dossiers demande une réaffectation.",
-      bodyHtml: '<ol id="stage-editor" style="padding-left:0;list-style:none;margin:0">' + rows + "</ol>" +
-        '<div class="rc-row" style="margin-top:.75rem;gap:.45rem"><input id="stage-new" maxlength="80" placeholder="Nouvelle étape" style="flex:1"/><button type="button" class="btn btn-soft btn-sm" id="stage-add">Ajouter</button></div>',
+      description: "Ajoutez, renommez, déplacez ou supprimez les étapes de cette offre. Les étapes par défaut se renomment et se déplacent, mais ne se suppriment pas.",
+      bodyHtml: '<div id="stage-editor-host"></div>',
       confirmLabel: "Fermer",
       hideCancel: true,
+      large: true,
       onReady: (api) => {
-        const root = api.root.querySelector("#stage-editor");
-        async function reload() {
-          await refreshOfferStages();
-          paint();
-          api.close(true);
-          manageStages();
-        }
-        api.root.querySelector("#stage-add").onclick = async () => {
-          const label = (api.root.querySelector("#stage-new").value || "").trim();
-          if (!label) return;
-          try {
-            await HireLinkAPI.api("/offers/" + oid + "/pipeline-stages", { method: "POST", body: { label } });
-            HireLink.toast("Pipeline", "Étape ajoutée", "ok");
-            reload();
-          } catch (err) { HireLink.toast("Pipeline", err.message, "danger"); }
-        };
-        root.querySelectorAll("li").forEach((li) => {
-          const id = Number(li.dataset.id);
-          const ren = li.querySelector(".js-ren");
-          const del = li.querySelector(".js-del");
-          const up = li.querySelector(".js-up");
-          const down = li.querySelector(".js-down");
-          if (ren) ren.onclick = async () => {
-            const current = li.querySelector("strong").textContent;
-            const renamed = await HireLink.openModal({
-              title: "Renommer l’étape",
-              confirmLabel: "Enregistrer",
-              bodyHtml: "<div class='rc-form'><div class='rc-field is-full'><label for='stage-ren'>Nom</label>" +
-                "<input id='stage-ren' maxlength='80' value='" + esc(current) + "' /></div></div>"
-            });
-            if (!renamed) return;
-            const label = (document.getElementById("stage-ren").value || "").trim();
-            if (!label) return;
-            try {
-              await HireLinkAPI.api("/offers/" + oid + "/pipeline-stages/" + id, { method: "PUT", body: { label } });
-              reload();
-            } catch (err) { HireLink.toast("Pipeline", err.message, "danger"); }
-          };
-          if (del) del.onclick = async () => {
-            const stage = offerStages.find((s) => Number(s.id) === id);
-            let url = "/offers/" + oid + "/pipeline-stages/" + id;
-            if (stage && stage.applicationCount > 0) {
-              const others = offerStages.filter((s) => Number(s.id) !== id);
-              const opts = others.map((s) => "<option value='" + s.id + "'>" + esc(s.label) + " (" + s.applicationCount + ")</option>").join("");
-              const reassigned = await HireLink.openModal({
-                title: "Réaffecter puis supprimer",
-                description: "Cette étape contient " + stage.applicationCount + " candidature(s).",
-                confirmLabel: "Supprimer",
-                bodyHtml: "<div class='rc-form'><div class='rc-field is-full'><label for='stage-reassign'>Étape de destination</label>" +
-                  "<select id='stage-reassign'>" + opts + "</select></div></div>"
-              });
-              if (!reassigned) return;
-              const pick = (document.getElementById("stage-reassign") || {}).value;
-              if (!pick) return;
-              url += "?reassignTo=" + encodeURIComponent(pick);
-            } else {
-              const sure = window.Mascotte && Mascotte.confirm
-                ? await Mascotte.confirm({ title: "Supprimer cette étape ?", description: "Action irréversible pour l’étape vide.", confirmLabel: "Supprimer", danger: true })
-                : await HireLink.openModal({ title: "Supprimer cette étape ?", confirmLabel: "Supprimer" });
-              if (!sure) return;
-            }
-            try {
-              await HireLinkAPI.api(url, { method: "DELETE" });
-              HireLink.toast("Pipeline", "Étape retirée", "ok");
-              reload();
-            } catch (err) { HireLink.toast("Pipeline", err.message, "danger"); }
-          };
-          async function reorder(delta) {
-            const ids = offerStages.map((s) => s.id);
-            const i = ids.indexOf(id);
-            const j = i + delta;
-            if (i < 0 || j < 0 || j >= ids.length) return;
-            const tmp = ids[i]; ids[i] = ids[j]; ids[j] = tmp;
-            try {
-              await HireLinkAPI.api("/offers/" + oid + "/pipeline-stages/reorder", { method: "PUT", body: { orderedIds: ids } });
-              reload();
-            } catch (err) { HireLink.toast("Pipeline", err.message, "danger"); }
-          }
-          if (up) up.onclick = () => reorder(-1);
-          if (down) down.onclick = () => reorder(1);
-        });
+        const host = api.root.querySelector("#stage-editor-host");
+        ed.mount(host, { stages: stageRows(), ops, showCounts: true });
       },
     });
-    if (ok) paint();
+    await refreshOfferStages();
+    paint();
   }
 
   function offerCatalog() {
@@ -529,22 +594,65 @@
     }
   });
 
+  function availabilityLabel(d) {
+    if (!d) return "—";
+    if (d.availability === "NOW") return "Immédiatement";
+    if (d.availability === "DELAY") {
+      const t = String(d.delayText || "").trim();
+      if (!t) return "Délai indiqué";
+      return /^dans\s/i.test(t) ? t : "Dans " + t;
+    }
+    if (d.availableFrom) {
+      return "À partir du " + window.HireLinkDates.date(d.availableFrom, "");
+    }
+    return "—";
+  }
+  function salaryLabel(d) {
+    if (!d || !d.salary) return "";
+    return Number(d.salary).toLocaleString("fr-FR") + " " + (d.salaryUnit || "MAD / mois");
+  }
+  function experienceLabel(raw) {
+    if (window.HireLinkOffer && HireLinkOffer.experienceLabel) return HireLinkOffer.experienceLabel(raw);
+    const v = String(raw || "").trim();
+    if (!v) return "";
+    const map = {
+      NONE: "Aucune expérience requise", JUNIOR: "Débutant (moins de 2 ans)", INTERMEDIATE: "Confirmé (2 à 5 ans)",
+      SENIOR: "Senior (5 à 10 ans)", EXPERT: "Expert (plus de 10 ans)",
+      Stagiaire: "Aucune expérience requise", Junior: "Débutant (moins de 2 ans)", "Confirmé": "Confirmé (2 à 5 ans)",
+      Senior: "Senior (5 à 10 ans)", Lead: "Expert (plus de 10 ans)", Manager: "Expert (plus de 10 ans)",
+    };
+    return map[v] || v;
+  }
+  function cvOriginLabel(src) {
+    if (src === "UPLOAD") return "Fichier envoyé avec la candidature";
+    if (src === "LIBRARY") return "Bibliothèque";
+    if (src === "PROFILE") return "Profil HireLink";
+    return src ? String(src) : "";
+  }
+
   /** Disponibilité, préavis, prétentions… saisis par le candidat dans le parcours de candidature. */
   function detailsHtml(c) {
     let d = null;
     try { d = c.applicationDetails ? JSON.parse(c.applicationDetails) : null; } catch (_) { d = null; }
-    if (!d) return "";
-    let when = "—";
-    if (d.availability === "NOW") when = "Immédiatement";
-    else if (d.availableFrom) { const p = String(d.availableFrom).split("-"); when = "À partir du " + new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }); }
-    return '<div class="hl-dossier-section"><h5>Disponibilité et attentes</h5><div class="hl-fact-grid">' +
-      fact("Disponible", when) +
-      fact("Préavis", d.notice || "—") +
-      fact("Prétentions", d.salary ? Number(d.salary).toLocaleString("fr-FR") + " MAD / mois" : "Non communiquées") +
-      fact("Mode de travail", d.workMode || "—") +
-      fact("Mobilité", d.relocation ? "Prêt(e) à déménager" : "Non précisée") +
-      fact("Source", d.source || "—") +
-      "</div></div>";
+    const answers = Array.isArray(c.questionAnswers) ? c.questionAnswers : [];
+    if (!d && !answers.length) return "";
+    let html = "";
+    if (d) {
+      html += '<div class="hl-dossier-section"><h5>3. Disponibilité et attentes</h5><div class="hl-fact-grid">' +
+        fact("Disponible", availabilityLabel(d)) +
+        fact("Préavis", d.notice || "—") +
+        (d.salary ? fact("Prétentions", salaryLabel(d)) : "") +
+        (d.workMode ? fact("Mode de travail", d.workMode) : "") +
+        (d.relocation ? fact("Mobilité", "Prêt(e) à déménager") : "") +
+        (d.source ? fact("Comment avez-vous connu l’offre ?", d.source) : "") +
+        "</div></div>";
+    }
+    if (answers.length) {
+      html += '<div class="hl-dossier-section"><h5>4. Réponses aux questions</h5><div class="hl-fact-grid">' +
+        answers.map((a) => fact(a.question || "Question", a.choice || "—")).join("") +
+        "</div></div>";
+    }
+    return html;
   }
 
   function dossierHtml(c, opts) {
@@ -578,9 +686,10 @@
       '<div class="hl-dossier-hero-main">' +
       "<h4>" +
       esc(c.candidateName || "Candidat") +
+      proBadge(c) +
       "</h4>" +
       '<div class="hl-dossier-mail">' +
-      esc(c.candidateEmail || "Email non renseigné") +
+      esc(c.candidateEmail || "E-mail non renseigné") +
       "</div>" +
       '<div style="margin-top:0.35rem"><span class="badge badge-chrome">' +
       esc(statusLabel) +
@@ -597,28 +706,34 @@
       "</div></div>";
 
     if (!opts.compact) {
-      const sent = c.submittedAt ? new Date(c.submittedAt).toLocaleString("fr-FR") : "—";
-      const cvOrigin = c.cvSource === "UPLOAD" ? "Fichier envoyé avec la candidature" : "Profil HireLink";
+      const sent = c.submittedAt ? window.HireLinkDates.dateTime(c.submittedAt) : "—";
+      const cvOrigin = cvOriginLabel(c.cvSource);
       html +=
         '<div class="hl-dossier-section"><h5>1. Candidature</h5><div class="hl-fact-grid">' +
         fact("Poste", c.jobTitle || "—") +
         fact("Envoyée le", sent) +
         fact("Statut", statusLabel) +
-        fact("Score actuel", matchPct != null ? matchPct + " %" : "Correspondance non disponible") +
-        fact("Score au dépôt", c.matchScoreAtSubmission != null ? Math.round(c.matchScoreAtSubmission) + " %" : "Non enregistré") +
+        (c.matchLocked
+          ? fact("Compatibilité", "Incluse dans HireLink Pro")
+          : fact("Score actuel", matchPct != null ? matchPct + " %" : "Correspondance non disponible") +
+            fact("Score au dépôt", c.matchScoreAtSubmission != null ? Math.round(c.matchScoreAtSubmission) + " %" : "Non enregistré")) +
         "</div>" +
         (c.matchBreakdown ? '<div style="margin-top:.75rem" data-match-slot></div>' : "") +
         "</div>" +
         '<div class="hl-dossier-section"><h5>2. Profil</h5><div class="hl-fact-grid">' +
         fact("Nom", c.candidateName || "—") +
         fact("E-mail", c.candidateEmail || "—") +
+        (c.candidateSchool ? fact("École ou université principale", c.candidateSchool) : "") +
+        (c.candidateEducationDomain ? fact("Domaine de formation", c.candidateEducationDomain) : "") +
+        (c.candidateGraduationYear != null ? fact("Année d’obtention (ou prévue)", String(c.candidateGraduationYear)) : "") +
+        (c.candidateExperienceLevel ? fact("Niveau d'expérience", experienceLabel(c.candidateExperienceLevel)) : "") +
         "</div>" +
         (c.candidateSkills
           ? "<div style='margin-top:.65rem' data-sk-slot></div>"
           : "<p class='muted'>Aucune compétence renseignée.</p>") +
         "</div>" +
         detailsHtml(c) +
-        '<div class="hl-dossier-section"><h5>3. CV</h5><article class="doc-card"><strong>' +
+        '<div class="hl-dossier-section"><h5>5. CV</h5><article class="doc-card"><strong>' +
         esc(cvTxt) +
         "</strong><p class='muted'>" +
         esc(cvOrigin) +
@@ -642,7 +757,7 @@
         const letterName =
           "lettre-" + String(c.candidateName || "candidat").replace(/\s+/g, "-").toLowerCase() + ".txt";
         html +=
-          '<div class="hl-dossier-section"><h5>4. Lettre de motivation</h5>' +
+          '<div class="hl-dossier-section"><h5>6. Lettre de motivation</h5>' +
           (c.coverLetter
             ? letterFile
               ? '<article class="doc-card"><strong>' +
@@ -666,10 +781,10 @@
           "</div>";
       }
       if (opts.interviewSlot && c.interviewAt) {
-        html += '<div class="hl-dossier-section"><h5>5. Entretien</h5><div data-iv-slot></div></div>';
+        html += '<div class="hl-dossier-section"><h5>7. Entretien</h5><div data-iv-slot></div></div>';
       }
       if ((c.advanceNote && opts.showNote !== false) || c.rejectionReason) {
-        html += '<div class="hl-dossier-section"><h5>6. Suivi</h5>';
+        html += '<div class="hl-dossier-section"><h5>8. Suivi</h5>';
         if (c.rejectionReason) {
           html += "<p><strong>Motif de refus.</strong> " + esc(c.rejectionReason) + "</p>";
         }
@@ -759,7 +874,22 @@
   }
 
   async function advance(c) {
-    const nextCol = nextStageFor(c);
+    if (isConsultOnly()) {
+      RC.toast("Consultation", "Vous ne pouvez pas traiter ces candidatures.", "warn");
+      return;
+    }
+    let nextCol = nextStageFor(c);
+    // Vue « toutes les offres » : suivre le vrai pipeline de l'offre, sans sauter une étape personnalisée.
+    if (selectedOfferId() == null && c.jobOfferId != null && c.pipelineStageId != null) {
+      try {
+        const st = await HireLinkAPI.api("/offers/" + c.jobOfferId + "/pipeline-stages");
+        const i = Array.isArray(st) ? st.findIndex((s) => Number(s.id) === Number(c.pipelineStageId)) : -1;
+        if (i >= 0) {
+          const s = st[i + 1];
+          nextCol = s ? { key: "stage:" + s.id, stageId: s.id, systemCode: s.systemCode, label: s.label } : null;
+        }
+      } catch (_) { /* repli : étape suivante d'après le statut */ }
+    }
     if (!nextCol) {
       HireLink.toast("Dossier clôturé", "Cette candidature n’a plus d’étape suivante.", "info");
       return;
@@ -860,14 +990,19 @@
       '<label for="reject-message" style="display:block;margin-top:.7rem">Message au candidat <small>facultatif</small></label>' +
       '<textarea id="reject-message" rows="4" maxlength="2000" placeholder="Vous pouvez rédiger vous-même, ou demander un brouillon puis le modifier."></textarea>' +
       '<p id="reject-ai-hint" class="muted" style="margin:.4rem 0"></p>' +
+      '<div id="reject-ai-review" hidden></div>' +
       '<div class="rc-row" style="gap:.4rem;flex-wrap:wrap">' +
-      '<button type="button" class="btn btn-ghost btn-sm" id="reject-ai">Aide IA</button>' +
+      '<button type="button" class="btn btn-ghost btn-sm" id="reject-ai" data-ai-cost>Aide IA</button>' +
       '<button type="button" class="btn btn-ghost btn-sm" id="reject-clear">Effacer le message</button>' +
       "</div></div>"
     );
   }
 
   async function rejectFlow(c) {
+    if (isConsultOnly()) {
+      RC.toast("Consultation", "Vous ne pouvez pas traiter ces candidatures.", "warn");
+      return;
+    }
     if (!refusalCatalog.length) {
       try {
         refusalCatalog = (await HireLinkAPI.api("/refusal-reasons")) || [];
@@ -921,6 +1056,7 @@
           };
         }
         const aiBtn = document.getElementById("reject-ai");
+        const aiReview = document.getElementById("reject-ai-review");
         if (aiBtn) {
           aiBtn.onclick = async () => {
             const code = ((reasonEl() || {}).value || "").trim();
@@ -932,33 +1068,34 @@
               code === "REF06"
                 ? ((document.getElementById("reject-other") || {}).value || "").trim() || reasonLabel(code)
                 : reasonLabel(code);
-            if (!HireLinkCredits.preflight()) return;
             RC.busy(aiBtn, true);
             try {
-              const data = await HireLinkAPI.api("/ai/refusal-draft", {
-                method: "POST",
-                body: {
+              // T3 : le brouillon est une proposition — Accepter / Régénérer / Refuser, jamais un écrasement.
+              await HireLinkCredits.review({
+                host: aiReview || aiBtn.parentNode,
+                fetch: () => HireLinkCredits.run("/ai/refusal-draft", {
                   reasonCode: code,
                   reasonLabel: label,
                   jobTitle: c.jobTitle || "",
+                }, { timeoutMs: 60000 }).then((data) => String((data && data.content) || "").trim()),
+                onAccept: (text) => {
+                  const ta = msgEl();
+                  if (!ta) return;
+                  ta.value = text;
+                  ta.focus();
+                  HireLink.toast("Brouillon accepté", "Modifiez le texte si besoin, puis confirmez le refus.", "ok");
+                  refresh();
                 },
-                timeoutMs: 60000,
+                onRefuse: () => HireLink.toast("Aide IA", "Proposition refusée — votre message est inchangé.", "info"),
               });
-              const ta = msgEl();
-              if (ta) {
-                ta.value = String(data.content || "").trim();
-                ta.focus();
-              }
-              HireLink.toast("Brouillon prêt", "Modifiez le texte avant de confirmer.", "ok");
-              HireLinkCredits.spend();
             } catch (err) {
-              if (!HireLinkCredits.guard(err)) HireLink.toast("Aide IA", err.message, "danger");
+              if (!(err && err.handled)) HireLink.toast("Aide IA", (err && err.message) || "Échec", "danger");
             } finally {
               RC.busy(aiBtn, false);
-              refresh();
             }
           };
         }
+        if (window.HireLinkCredits) HireLinkCredits.paintCosts(api.root);
         refresh();
       },
     });
@@ -999,10 +1136,16 @@
 
   async function openDossier(c) {
     currentDossierCandidate = c;
-    const canAdvance = !!NEXT[c.status];
+    // « Qui a vu mes candidatures » côté candidat : on enregistre l'ouverture (sans bloquer l'affichage).
+    if (c && c.id != null) {
+      HireLinkAPI.api("/applications/" + encodeURIComponent(c.id) + "/opened", { method: "POST" }).catch(() => {});
+    }
+    const consult = isConsultOnly();
+    const canAdvance = !consult && !!nextStageFor(c);
     await HireLink.openDrawer({
       title: "Dossier · " + c.candidateName,
-      description: (c.jobTitle || "") + " · " + (RC.STATUS_FR[c.status] || c.status),
+      description: (c.jobTitle || "") + " · " + (c.stageLabel || RC.STATUS_FR[c.status] || c.status) +
+        (consult ? " · Consultation seulement" : ""),
       bodyHtml:
         dossierHtml(c, { interviewSlot: true }) +
         '<div class="hl-drawer-actions-inline">' +
@@ -1010,12 +1153,12 @@
         (canAdvance
           ? '<button type="button" class="btn btn-primary btn-sm" id="btn-adv-from">Avancer</button>'
           : "") +
-        (c.status === "INTERVIEW" && (!c.interviewAt || c.interviewStatus === "CANCELLED" || c.interviewPlanningState === "TO_SCHEDULE" || c.interviewPlanningState === "CANCELLED")
+        (!consult && c.status === "INTERVIEW" && (!c.interviewAt || c.interviewStatus === "CANCELLED" || c.interviewPlanningState === "TO_SCHEDULE" || c.interviewPlanningState === "CANCELLED")
           ? '<button type="button" class="btn btn-secondary btn-sm" id="btn-plan-from">' +
             (c.interviewStatus === "CANCELLED" ? "Planifier un nouvel entretien" : "Planifier un entretien") +
             "</button>"
           : "") +
-        '<button type="button" class="btn btn-ghost btn-sm" id="btn-rej-from">Refuser</button>' +
+        (consult ? "" : '<button type="button" class="btn btn-ghost btn-sm" id="btn-rej-from">Refuser</button>') +
         "</div>" +
         "",
       confirmLabel: "Fermer",
@@ -1029,6 +1172,44 @@
         if (mSlot && window.HireLinkMatch) {
           const p = HireLinkMatch.panel(c.matchBreakdown, { audience: "recruiter", compact: true });
           if (p) mSlot.appendChild(p);
+          // Explication IA du score : gratuite (plafond journalier côté serveur), sans débit de crédit.
+          const wrap = document.createElement("div");
+          wrap.className = "hl-score-explain";
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "btn btn-ghost btn-sm";
+          btn.setAttribute("data-ai-free", "");
+          btn.textContent = "Expliquer ce score";
+          const out = document.createElement("div");
+          out.className = "coach-log hl-ai-out";
+          out.hidden = true;
+          btn.addEventListener("click", async () => {
+            out.hidden = false;
+            out.innerHTML = Mascotte.waiting("Génération en cours…");
+            btn.disabled = true;
+            try {
+              const data = await HireLinkAPI.api("/ai/score-explain",
+                { method: "POST", body: { applicationId: c.id }, timeoutMs: 60000 });
+              const row = document.createElement("article");
+              row.className = "coach-msg";
+              const t = document.createElement("strong");
+              t.textContent = data.title || "Explication du score";
+              const tx = document.createElement("div");
+              tx.textContent = data.content || "";
+              row.append(t, tx);
+              out.replaceChildren(row);
+            } catch (err) {
+              out.hidden = true;
+              out.innerHTML = "";
+              HireLink.toast("Explication du score", err.message || "Service indisponible.", "danger");
+            } finally {
+              btn.disabled = false;
+              if (window.HireLinkCredits && HireLinkCredits.paintCosts) HireLinkCredits.paintCosts(document);
+            }
+          });
+          wrap.append(btn, out);
+          mSlot.appendChild(wrap);
+          if (window.HireLinkCredits && HireLinkCredits.paintCosts) HireLinkCredits.paintCosts(mSlot);
         }
         const ivSlot = document.querySelector("[data-iv-slot]");
         if (ivSlot) {
@@ -1093,42 +1274,119 @@
     });
   }
 
-  function paintList(q) {
-    const scoped = appsForScope();
+  /* Vue liste : pagination côté serveur (GET /applications/pipeline/page), ordre stable et total exact.
+     Mêmes critères que l'écran : offre, compatibilité minimale Pro (80 / 60 / 40 / toutes), recherche, statut, tri. */
+  const LIST_PAGE_SIZE = 25;
+  let listPage = 0;
+  let listSeq = 0;
+  let listItems = [];
+  let listKey = "";
+
+  function listRowHtml(a) {
+    const sla = a.slaRemainingDays;
+    const late = a.slaBreached || (sla != null && sla < 0);
+    const open = ACTIVE.has(a.status);
+    const slaCell = !open ? "—" : late ? '<span class="rc-pill rc-pill--danger">En retard</span>' : sla == null ? "—" : '<span class="rc-pill' + (sla <= 2 ? " rc-pill--warn" : "") + '">' + (sla === 0 ? "Dernier jour" : sla + " j") + "</span>";
+    void slaCell;
+    const m = a.matchScore != null ? Math.round(a.matchScore) : null;
+    return '<tr class="rc-fade"><td><div class="rc-person"><div class="rc-avatar">' + esc(RC.initials(a.candidateName)) + '</div><div><span class="rc-cell-main">' + esc(a.candidateName) + proBadge(a) +
+      '</span><span class="rc-cell-sub">' + esc(a.candidateEmail || "") + "</span></div></div></td><td>" + esc(a.jobTitle || "—") +
+      '</td><td><span class="rc-pill' + (LIST_TONE[a.status] ? " rc-pill--" + LIST_TONE[a.status] : "") + '">' + esc(RC.STATUS_FR[a.status] || a.status) + "</span></td>" +
+      (a.matchLocked ? "" : "<td>" +
+      (m != null ? '<span class="badge ' + matchBadgeClass(m, belowHalf(a)).replace(" match-hot", "") + '" title="Correspondance ' + matchLevel(m, belowHalf(a)) + '">' + m + " %</span>" : "Non disponible") +
+      "</td>") + "<td>" + RC.fmtDate(a.submittedAt) +
+      '</td><td><div class="rc-row-actions"><button type="button" class="btn btn-soft btn-sm" data-open-app="' + a.id + '">Voir le dossier</button></div></td></tr>';
+  }
+
+  function listPager() {
+    let box = document.getElementById("pipe-list-pager");
+    if (!box) {
+      const panel = document.getElementById("pipe-list-panel");
+      if (!panel) return null;
+      box = document.createElement("div");
+      box.id = "pipe-list-pager";
+      box.className = "rc-row";
+      box.style.cssText = "display:flex;gap:8px;align-items:center;justify-content:flex-end;padding:10px 14px";
+      panel.appendChild(box);
+    }
+    return box;
+  }
+
+  function paintListPager(data) {
+    const box = listPager();
+    if (!box) return;
+    box.replaceChildren();
+    const pages = Number(data.totalPages || 0);
+    const total = Number(data.totalElements || 0);
+    const info = document.createElement("span");
+    info.className = "muted";
+    const from = total ? data.page * data.size + 1 : 0;
+    const to = Math.min(total, (data.page + 1) * data.size);
+    info.textContent = total ? from + "–" + to + " sur " + total + (pages > 1 ? " · page " + (data.page + 1) + " / " + pages : "") : "";
+    box.appendChild(info);
+    if (pages <= 1) return;
+    const prev = document.createElement("button");
+    prev.type = "button"; prev.className = "btn btn-soft btn-sm"; prev.textContent = "Précédent";
+    prev.disabled = data.page <= 0;
+    prev.addEventListener("click", () => { listPage = Math.max(0, data.page - 1); paintList(currentListQuery(), true); });
+    const next = document.createElement("button");
+    next.type = "button"; next.className = "btn btn-soft btn-sm"; next.textContent = "Suivant";
+    next.disabled = data.page + 1 >= pages;
+    next.addEventListener("click", () => { listPage = data.page + 1; paintList(currentListQuery(), true); });
+    box.append(prev, next);
+  }
+
+  function currentListQuery() {
+    return ((document.getElementById("rc-search") || {}).value || "").trim();
+  }
+
+  async function paintList(q, keepPage) {
     const chips = document.getElementById("list-chips");
+    const sort = (document.getElementById("list-sort") || {}).value || "recent";
+    const oid = selectedOfferId();
+    const key = [oid, listStatus, minMatch(), q, sort].join("|");
+    if (!keepPage && key !== listKey) listPage = 0;
+    listKey = key;
+    const params = new URLSearchParams();
+    if (oid != null && !Number.isNaN(oid)) params.set("offerId", String(oid));
+    params.set("status", listStatus || "active");
+    params.set("minScore", String(minMatch() || 0));
+    if (q) params.set("q", q);
+    params.set("sort", sort);
+    params.set("page", String(listPage));
+    params.set("size", String(LIST_PAGE_SIZE));
+    const seq = ++listSeq;
+    const body = document.getElementById("pipe-list-body");
+    const totalEl = document.getElementById("kanban-total");
+    let data;
+    try {
+      data = await HireLinkAPI.api("/applications/pipeline/page?" + params.toString());
+    } catch (err) {
+      if (seq !== listSeq) return;
+      if (body) {
+        body.innerHTML = '<tr><td colspan="7"></td></tr>';
+        RC.errorState(body.firstChild.firstChild, (err && err.message) || "Liste indisponible.", () => paintList(q, true));
+      }
+      return;
+    }
+    if (seq !== listSeq) return;
+    // Page vidée (dossier déplacé, filtre plus strict) : on revient à la dernière page existante.
+    if (data.totalPages > 0 && data.page >= data.totalPages) { listPage = data.totalPages - 1; paintList(q, true); return; }
+    listItems = Array.isArray(data.items) ? data.items : [];
+    const counts = data.statusCounts || {};
     if (chips) {
       chips.querySelectorAll("button[data-v]").forEach((b) => {
         const k = b.dataset.v;
         b.classList.toggle("is-on", k === listStatus);
         let em = b.querySelector("em");
         if (!em) { em = document.createElement("em"); b.appendChild(em); }
-        em.textContent = String(scoped.filter(LIST_GROUPS[k] || LIST_GROUPS.all).length);
+        em.textContent = String(counts[k] != null ? counts[k] : 0);
       });
     }
-    let list = scoped.filter(LIST_GROUPS[listStatus] || LIST_GROUPS.all);
-    list = HireLinkSearch.rank(list, q, [
-      { get: (a) => a.candidateName, weight: 3 }, { get: (a) => a.jobTitle, weight: 2 },
-      { get: (a) => a.candidateSkills, weight: 2 }, { get: (a) => a.candidateEmail, weight: 1 },
-    ]);
-    const sort = (document.getElementById("list-sort") || {}).value || "recent";
-    if (!q) {
-      list.sort((a, b) => {
-        if (sort === "match") {
-          if (a.matchScore == null && b.matchScore == null) return 0;
-          if (a.matchScore == null) return 1;
-          if (b.matchScore == null) return -1;
-          return b.matchScore - a.matchScore;
-        }
-        if (sort === "sla") return (a.slaRemainingDays == null ? 999 : a.slaRemainingDays) - (b.slaRemainingDays == null ? 999 : b.slaRemainingDays);
-        if (sort === "name") return String(a.candidateName || "").localeCompare(String(b.candidateName || ""), "fr");
-        return new Date(b.submittedAt || 0) - new Date(a.submittedAt || 0);
-      });
-    }
-    const body = document.getElementById("pipe-list-body");
-    const totalEl = document.getElementById("kanban-total");
-    if (totalEl) totalEl.textContent = RC.plural(list.length, "candidature");
+    if (totalEl) totalEl.textContent = RC.plural(Number(data.totalElements || 0), "candidature");
+    paintListPager(data);
     if (!body) return;
-    if (!list.length) {
+    if (!listItems.length) {
       body.innerHTML = '<tr><td colspan="7"></td></tr>';
       const cell = body.firstChild.firstChild;
       if (q) HireLinkSearch.emptyState(cell, q, { onClear: () => { const s = document.getElementById("rc-search"); if (s) s.value = ""; paint(); } });
@@ -1137,22 +1395,11 @@
         : { title: "Aucune candidature reçue", text: "Les dossiers apparaîtront ici dès qu’un candidat postule." });
       return;
     }
-    body.innerHTML = list.map((a) => {
-      const sla = a.slaRemainingDays;
-      const late = a.slaBreached || (sla != null && sla < 0);
-      const open = ACTIVE.has(a.status);
-      const slaCell = !open ? "—" : late ? '<span class="rc-pill rc-pill--danger">En retard</span>' : sla == null ? "—" : '<span class="rc-pill' + (sla <= 2 ? " rc-pill--warn" : "") + '">' + (sla === 0 ? "Dernier jour" : sla + " j") + "</span>";
-      const m = a.matchScore != null ? Math.round(a.matchScore) : null;
-      return '<tr class="rc-fade"><td><div class="rc-person"><div class="rc-avatar">' + esc(RC.initials(a.candidateName)) + '</div><div><span class="rc-cell-main">' + esc(a.candidateName) +
-        '</span><span class="rc-cell-sub">' + esc(a.candidateEmail || "") + "</span></div></div></td><td>" + esc(a.jobTitle || "—") +
-        '</td><td><span class="rc-pill' + (LIST_TONE[a.status] ? " rc-pill--" + LIST_TONE[a.status] : "") + '">' + esc(RC.STATUS_FR[a.status] || a.status) + "</span></td><td>" +
-        (m != null ? '<span class="badge ' + matchBadgeClass(m, belowHalf(a)).replace(" match-hot", "") + '" title="Correspondance ' + matchLevel(m, belowHalf(a)) + '">' + m + " %</span>" : "Non disponible") +
-        "</td><td>" + RC.fmtDate(a.submittedAt) +
-        '</td><td><div class="rc-row-actions"><button type="button" class="btn btn-soft btn-sm" data-open-app="' + a.id + '">Voir le dossier</button></div></td></tr>';
-    }).join("");
+    body.innerHTML = listItems.map(listRowHtml).join("");
     body.querySelectorAll("[data-open-app]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const app = allApps.find((x) => String(x.id) === String(btn.getAttribute("data-open-app")));
+        const id = String(btn.getAttribute("data-open-app"));
+        const app = allApps.find((x) => String(x.id) === id) || listItems.find((x) => String(x.id) === id);
         if (app) openDossier(app);
       });
     });
@@ -1164,6 +1411,7 @@
     // voir l'offre qu'il a filtrée dans l'URL et dans la puce de contexte.
     if (loaded || allApps.length) { syncPipeUrl(); paintCtxChip(); }
     applyViewChrome();
+    paintConsultBanner();
     const root = document.getElementById("kanban");
     const filter = (document.getElementById("pipe-filter") || {}).value || "all";
     const scope = appsForScope().filter((a) => RENDERED.has(a.status));
@@ -1205,6 +1453,7 @@
     ]);
     const offerSel = document.getElementById("pipe-offer");
     if (offerSel) offerSel.classList.toggle("is-filtered", offerSel.value !== "all");
+    applyMatchChrome();
     refreshFunnel();
     if (uiView === "list") {
       paintList(q);
@@ -1216,6 +1465,8 @@
       const cards = filtered
         .filter((a) => {
           if (col.stageId != null) {
+            // Refusées / retirées : elles gardent l'étape atteinte, mais ne sont plus dans la colonne.
+            if (!RENDERED.has(a.status)) return false;
             if (a.pipelineStageId != null) return Number(a.pipelineStageId) === Number(col.stageId);
             return col.systemCode && a.status === col.systemCode;
           }
@@ -1238,6 +1489,15 @@
       el.dataset.focus = "stage:" + col.key;
       el.innerHTML = '<div class="rc-col-head"><span></span><em></em></div><div class="rc-col-body"></div>';
       el.querySelector(".rc-col-head span").textContent = col.label;
+      if (col.custom) {
+        el.classList.add("rc-col--custom");
+        const tag = document.createElement("small");
+        tag.className = "rc-col-tag";
+        tag.textContent = "Perso.";
+        tag.title = "Étape personnalisée de cette offre (sans statut propre : le statut suit sa place dans le pipeline)";
+        tag.style.cssText = "margin:0 .35rem 0 auto;flex:none;padding:.05rem .4rem;border-radius:999px;background:rgba(201,166,107,.25);color:#6b4f1d;font-size:.66rem;font-weight:700";
+        el.querySelector(".rc-col-head").insertBefore(tag, el.querySelector(".rc-col-head em"));
+      }
       el.querySelector(".rc-col-head em").textContent = String(cards.length);
       const body = el.querySelector(".rc-col-body");
       if (!cards.length) {
@@ -1264,6 +1524,7 @@
           (canAdvance ? "<button type='button' class='btn btn-sm btn-primary js-adv'>Avancer →</button>" : "") +
           "<button type='button' class='btn btn-sm btn-ghost rc-ico-only js-rej' title='Refuser' aria-label='Refuser'>✕</button></div>";
         card.querySelector("h3").textContent = c.candidateName || "Candidat";
+        if (c.candidatePro) card.querySelector("h3").insertAdjacentHTML("beforeend", proBadge(c));
         const scoped = selectedOfferId() != null;
         let sub = scoped ? "" : c.jobTitle || "";
         if (c.status === "INTERVIEW") {
@@ -1281,9 +1542,12 @@
         const bar = card.querySelector(".rc-bar");
         if (matchPct == null) bar.hidden = true;
         else card.querySelector(".rc-bar > i").style.width = Math.min(100, c.matchScore) + "%";
-        const mb = card.querySelector(".badge");
-        mb.className = "badge " + matchBadgeClass(matchPct, belowHalf(c));
-        mb.textContent = matchPct != null ? matchPct + " % · " + matchLevel(matchPct, belowHalf(c)) : "Non disponible";
+        const mb = card.querySelector(".rc-card-meta .badge");
+        if (c.matchLocked) mb.remove();
+        else {
+          mb.className = "badge " + matchBadgeClass(matchPct, belowHalf(c));
+          mb.textContent = matchPct != null ? matchPct + " % · " + matchLevel(matchPct, belowHalf(c)) : "Non disponible";
+        }
         const pill = card.querySelector(".js-sla");
         if (sla == null && !breached) pill.remove();
         else {
@@ -1306,7 +1570,7 @@
     if (totalEl) {
       totalEl.textContent = filtered.filter((a) =>
         columns.some((c) => c.stageId != null
-          ? Number(a.pipelineStageId) === Number(c.stageId) || (!a.pipelineStageId && c.systemCode === a.status)
+          ? RENDERED.has(a.status) && (Number(a.pipelineStageId) === Number(c.stageId) || (!a.pipelineStageId && c.systemCode === a.status))
           : c.key === a.status)
       ).length + " dossiers";
     }
@@ -1484,6 +1748,15 @@
   }
   const listSort = document.getElementById("list-sort");
   if (listSort) listSort.addEventListener("change", paint);
+  const minSel = document.getElementById("pipe-minmatch");
+  if (minSel) {
+    const saved = localStorage.getItem(MIN_MATCH_KEY);
+    if (saved != null && Array.from(minSel.options).some((o) => o.value === saved)) minSel.value = saved;
+    minSel.addEventListener("change", () => {
+      try { localStorage.setItem(MIN_MATCH_KEY, minSel.value); } catch (_) { /* stockage indisponible */ }
+      paint();
+    });
+  }
   if (params.get("q")) {
     const search = document.getElementById("rc-search");
     if (search) search.value = params.get("q");

@@ -43,6 +43,18 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
             Pageable pageable);
     List<AuditLog> findTop2000ByActionOrderByIdDesc(String action);
 
+    /**
+     * Historique d'un compte : ce qu'il a fait lui-même, et ce qui a été décidé sur lui
+     * (ciblage targetType = USER). La fiche d'administration ne doit pas dépendre d'un filtre front.
+     */
+    @Query("""
+            select a from AuditLog a
+            where a.actorUserId = :actorId
+               or (a.targetType = 'USER' and a.targetId = :targetId)
+            order by a.id desc
+            """)
+    List<AuditLog> historyOf(@Param("actorId") Long actorId, @Param("targetId") String targetId, Pageable pageable);
+
     /** Journal d'audit : on garde un an, pas davantage — la table ne sert qu'à relire une décision récente. */
     @Modifying
     @Query("delete from AuditLog a where a.createdAt < :limit")

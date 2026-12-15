@@ -38,6 +38,6 @@ Guide destiné au professeur / jury. Comptez environ 10 à 15 minutes la premiè
 
 ## Limites honnêtes
 
-- Sans SMTP : e-mails **journalisés** (statut LOGGED / hint SMTP_OFF), pas « envoyés ».
+- Sans SMTP : e-mails **journalisés** (statut LOGGED / hint SMTP_OFF) : ne pas présenter comme « envoyés ».
 - Sans clé LLM : analyse en **repli local**.
 - Paiement : démonstration, aucun débit réel.

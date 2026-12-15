@@ -44,7 +44,7 @@ Note : source de démonstration retirée. Les mentions historiques ci-dessous d�
 
 ## 2. Règles exactes de validation des URLs
 
-**Principe :** une URL `https` syntaxiquement correcte **ne prouve pas** que l’annonce existe encore. Aucun téléchargement HTML / scraping. Les contrôles HTTP (404, redirection) ne sont utilisés que via `classifyAfterRedirect` (tests / future sonde admin), pas à l’import courant.
+**Principe :** une URL `https` syntaxiquement correcte **ne prouve pas** que l’annonce existe encore. Aucun téléchargement HTML / scraping. Les contrôles HTTP (404, redirection) ne sont utilisés que via `classifyAfterRedirect` (tests / future sonde adminvoir le fichier d'identifiants local (non versionné, non servi par l'application) à l’import courant.
 
 ### Classification `originUrl`
 

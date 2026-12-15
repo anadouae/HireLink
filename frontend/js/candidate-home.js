@@ -3,7 +3,7 @@
   let scheduleSearch = function () {};
   const session = HireLinkApp.mount({
     search: {
-      placeholder: "développeur, infirmier, commercial…",
+      placeholder: "Rechercher une offre (facultatif)",
       onQuery: (q) => { setSearchVal(q || ""); scheduleSearch(); },
     },
   });
@@ -16,7 +16,7 @@
   const scrim = document.getElementById("cs-scrim");
   const matchToggle = document.getElementById("match-only");
   const FILTERS = [
-    "f-where", "f-mode", "f-since", "f-company", "f-opportunity-type", "f-source",
+    "f-where", "f-mode", "f-contract", "f-since", "f-company", "f-opportunity-type", "f-source",
     "f-experience", "f-sector", "f-salary", "f-origin", "f-skill", "f-sent", "f-pace",
   ];
   /** Filtres rangés sous « Plus de filtres ». */
@@ -41,6 +41,8 @@
   let webFacets = null;
   let hlSalaryAvailable = undefined;
   let webState = "off"; // off | loading | done | failed
+  /** Critères de la dernière recherche web lancée : évite de la relancer en revenant sur la page 1. */
+  let webQueryKey = "";
   let webMeta = null;
   let loadSeq = 0;
   let reloadTimer = 0;
@@ -48,9 +50,14 @@
   const FILTER_DEBOUNCE_MS = 300;
   let appliedByOffer = new Map();
   let selectedId = initialParams.get("offer");
-  let hasSearched = !!(selectedId || initialParams.get("apply") || initialParams.get("q")
-    || initialParams.get("scope") === "external");
+  /* Recherche libre : la page affiche toujours des offres (toutes, sans mot-clé), jamais un écran d'attente. */
+  let hasSearched = true;
   let matchOnly = false;
+  /* Gratuit : score et « offres qui vous correspondent » réservés à l'abonnement Pro (renvoyé par le serveur). */
+  let matchLocked = false;
+  let matchLockedMessage = "";
+  /* Profil vide : sans compétence, langue, expérience ni formation confirmée, aucun score n'est calculé. */
+  let hasProfileData = true;
   try { matchOnly = localStorage.getItem(MATCH_KEY) === "1"; } catch (_) {}
   if (new URLSearchParams(location.search).get("scope") === "mine") matchOnly = true;
 
@@ -88,7 +95,7 @@
     ADZUNA: "https://www.adzuna.com",
   };
   const FILTER_CHIP_LABELS = {
-    "f-where": "Où", "f-mode": "Mode", "f-since": "Date",
+    "f-where": "Où", "f-mode": "Mode", "f-contract": "Contrat", "f-since": "Date",
     "f-company": "Entreprise", "f-opportunity-type": "Type", "f-source": "Source",
     "f-experience": "Expérience", "f-salary": "Salaire", "f-sector": "Secteur",
   };
@@ -117,10 +124,10 @@
     }
     if (!window.HireLinkApply) { HireLink.toast("Erreur", "Assistant de candidature indisponible", "danger"); return; }
     if (window.HireLinkApplyGate && typeof HireLinkApplyGate.ensureCompleteThenApply === "function") {
-      HireLinkApplyGate.ensureCompleteThenApply(o, () => load(true, false));
+      HireLinkApplyGate.ensureCompleteThenApply(o, () => load(true));
       return;
     }
-    HireLinkApply.start(o, () => load(true, false));
+    HireLinkApply.start(o, () => load(true));
   }
 
   function fillSelect(id, values, labelFn) {
@@ -216,7 +223,11 @@
   function scheduleReload() {
     paintActiveChips();
     clearTimeout(reloadTimer);
-    reloadTimer = setTimeout(() => { if (hasSearched) load(false, false); }, FILTER_DEBOUNCE_MS);
+    reloadTimer = setTimeout(() => {
+      if (!hasSearched) return;
+      page = 0;
+      load(false);
+    }, FILTER_DEBOUNCE_MS);
   }
 
   /** Vide les filtres (pas la recherche ni le tri). */
@@ -229,7 +240,8 @@
     clearFilters();
     if ($("f-sort")) $("f-sort").value = "relevance";
     setSearchVal("");
-    hasSearched = false;
+    hasSearched = true;
+    page = 0;
     paintActiveChips();
   }
 
@@ -343,14 +355,11 @@
     offerList.replaceChildren();
     const box = document.createElement("div");
     box.className = "cs-empty";
-    box.innerHTML = "<h2>Commencez par une recherche</h2>"
-      + "<p>Aucune offre n’est affichée tant que vous n’avez pas saisi un métier. Exemples : développeur, infirmier, commercial.</p>";
+    box.innerHTML = "<h2>Aucune offre ne correspond pour le moment</h2>";
     offerList.appendChild(box);
     closeDrawer();
-    $("filter-summary").textContent = "En attente d’une recherche";
-    $("match-hint").textContent = "Lancez une recherche pour voir les résultats.";
-    const pager = $("catalog-pager");
-    if (pager) pager.hidden = true;
+    $("filter-summary").textContent = "";
+    [$("catalog-pager-top"), $("catalog-pager")].forEach((pager) => { if (pager) pager.hidden = true; });
   }
 
   function paintWebBanner(data) {
@@ -358,9 +367,10 @@
     const fresh = $("catalog-freshness");
     if (!el) return;
     const bits = [];
-    if (webState === "loading") bits.push("Recherche web en direct en cours sur les sites d’emploi publics…");
-    else if (webState === "failed") bits.push("Recherche web momentanément indisponible : les offres HireLink restent affichées.");
-    else if (webState === "done" && data && Array.isArray(data.webSearchSources) && data.webSearchAvailable !== false) {
+    // Les offres web n'accompagnent que la page 1 : le bilan web n'a de sens que là.
+    if (page === 0 && webState === "loading") bits.push("Recherche web en direct en cours sur les sites d’emploi publics…");
+    else if (page === 0 && webState === "failed") bits.push("Recherche web momentanément indisponible : les offres HireLink restent affichées.");
+    else if (page === 0 && webState === "done" && data && Array.isArray(data.webSearchSources) && data.webSearchAvailable !== false) {
       // Bilan lisible : offres web réellement affichées, sites qui ont répondu, sites ignorés.
       const used = data.webSearchSources.filter((s) => s && s.status === "OK" && s.hits > 0).map((s) => s.label || s.code);
       const down = data.webSearchSources.filter((s) => s && (s.status === "ERROR" || s.status === "TIMEOUT"
@@ -372,7 +382,7 @@
       txt += " Rien n’est stocké chez nous.";
       bits.push(txt);
     }
-    else if (data && data.webSearchAvailable === false && data.webSearchStatus !== "SKIPPED" && data.webSearchStatus !== "DEFERRED") {
+    else if (page === 0 && data && data.webSearchAvailable === false && data.webSearchStatus !== "SKIPPED" && data.webSearchStatus !== "DEFERRED") {
       bits.push("Recherche web indisponible pour le moment : le catalogue déjà importé reste affiché.");
     }
     if (bits.length) { el.hidden = false; el.textContent = bits.join(" "); }
@@ -380,11 +390,10 @@
     if (fresh) {
       const at = data && data.importedLastSyncAt;
       if (at) {
-        const d = new Date(at);
         fresh.hidden = false;
-        fresh.textContent = Number.isNaN(d.getTime())
-          ? "Catalogue importé à jour"
-          : "Catalogue importé · dernière synchro " + d.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+        fresh.textContent = window.HireLinkDates.date(at, "")
+          ? "Catalogue importé · dernière synchro " + window.HireLinkDates.dateTime(at)
+          : "Catalogue importé à jour";
       } else {
         fresh.hidden = true;
         fresh.textContent = "";
@@ -395,9 +404,7 @@
   function fmtDate(o) {
     const raw = o.publishedAt || o.createdAt || o.cacheFreshnessAt;
     if (!raw) return "";
-    const d = new Date(raw);
-    if (isNaN(d.getTime())) return "";
-    return d.toLocaleDateString("fr-FR");
+    return window.HireLinkDates.date(raw, "");
   }
 
   function fmtSalary(o) {
@@ -503,6 +510,13 @@
     badge.className = "cs-origin-badge";
     badge.textContent = o.external ? "Offre externe" : "Offre HireLink";
     meta.appendChild(badge);
+    if (o.sponsored) {
+      const sp = document.createElement("span");
+      sp.className = "hl-sponsored-badge";
+      sp.textContent = o.sponsoredLabel || "Mis en avant";
+      sp.title = "Offre mise en avant par l’entreprise";
+      meta.appendChild(sp);
+    }
     const compat = compatPercent(o);
     if (compat != null) {
       const c = document.createElement("span");
@@ -528,7 +542,19 @@
     return btn;
   }
 
+  /** Compteur « vues » de l'offre pour le recruteur : une fois par offre et par session d'onglet. */
+  function countView(o) {
+    if (!o || o.external || !/^\d+$/.test(String(o.id || ""))) return;
+    const key = "hl.viewed." + o.id;
+    try {
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, "1");
+    } catch (_) { /* stockage indisponible : on compte quand même */ }
+    HireLinkAPI.api("/offers/" + encodeURIComponent(o.id) + "/view", { method: "POST" }).catch(() => {});
+  }
+
   function showDetail(o) {
+    countView(o);
     selectedId = o.id;
     offerList.querySelectorAll(".cs-card").forEach((n) => n.classList.toggle("is-selected", false));
     // re-render selection lightly
@@ -576,7 +602,25 @@
     }
     const matchBlock = document.createElement("div");
     matchBlock.className = "cs-match-block";
-    if (o.matchBreakdown && window.HireLinkMatch && typeof HireLinkMatch.panel === "function") {
+    if (o.matchLocked) {
+      const note = document.createElement("div");
+      note.className = "hl-upsell-note";
+      if (!hasProfileData) {
+        note.textContent = "Votre profil est vide : aucun score n’est calculé, même avec l’abonnement Pro. "
+          + "Complétez votre profil (compétences, langues, expériences ou formations) pour activer la correspondance. ";
+        const prof = document.createElement("a");
+        prof.href = "candidate-profile.html";
+        prof.textContent = "Compléter mon profil";
+        note.appendChild(prof);
+      } else {
+        note.textContent = (matchLockedMessage || "Score de compatibilité avec votre profil : inclus dans l’abonnement Pro.") + " ";
+        const up = document.createElement("a");
+        up.href = "../checkout.html?plan=candidate&back=candidate.html";
+        up.textContent = "Découvrir Pro";
+        note.appendChild(up);
+      }
+      matchBlock.appendChild(note);
+    } else if (o.matchBreakdown && window.HireLinkMatch && typeof HireLinkMatch.panel === "function") {
       const panel = HireLinkMatch.panel(o.matchBreakdown, { audience: "candidate" });
       if (panel) matchBlock.appendChild(panel);
     } else if ((o.skillsPresent && o.skillsPresent.length) || (o.skillsMissing && o.skillsMissing.length)) {
@@ -647,12 +691,12 @@
   function paintEmptyResults(box, facets) {
     const q = searchVal().trim();
     const h = document.createElement("h2");
-    h.textContent = "Aucun résultat";
+    h.textContent = "Aucune offre ne correspond pour le moment";
     const p = document.createElement("p");
     const sugg = emptySuggestions(facets);
     p.textContent = sugg.length
-      ? "Aucune offre pour « " + q + " » avec ces filtres. Retirez un filtre pour élargir la recherche :"
-      : "Aucune offre pour « " + q + " ». Essayez un mot-clé plus général ou un synonyme (ex. « développeur » plutôt que « développeur React senior »).";
+      ? "Ces filtres ne laissent aucune offre. Vous pouvez en retirer un :"
+      : (q ? "Aucune offre ne contient « " + q + " » pour l’instant." : "La liste est vide pour l’instant.");
     box.append(h, p);
     const actions = document.createElement("div");
     actions.className = "cs-empty-actions";
@@ -692,6 +736,14 @@
       scope.textContent = "Chercher dans toutes les offres";
       scope.addEventListener("click", () => setScope("all", true));
       actions.appendChild(scope);
+    }
+    if (q || sugg.length || currentScope() !== "all") {
+      const reset = document.createElement("button");
+      reset.type = "button";
+      reset.className = "btn btn-soft btn-sm";
+      reset.textContent = "Effacer la recherche et les filtres";
+      reset.addEventListener("click", () => { clearAll(); load(false); });
+      actions.appendChild(reset);
     }
     if (actions.childNodes.length) box.appendChild(actions);
   }
@@ -740,7 +792,7 @@
     offerList.className = "cs-grid";
     offerList.replaceChildren();
     if (!list.length) {
-      if (webState === "loading") {
+      if (webState === "loading" && page === 0) {
         offerList.appendChild(webPendingNode());
         return;
       }
@@ -752,14 +804,14 @@
       return;
     }
     list.forEach((o) => offerList.appendChild(card(o, String(o.id) === String(selectedId))));
-    if (webState === "loading") offerList.appendChild(webPendingNode());
+    if (webState === "loading" && page === 0) offerList.appendChild(webPendingNode());
     S.mark(offerList, searchVal().trim());
   }
 
   /** Ajoute les cartes web à la suite des cartes HireLink déjà affichées (pas de re-rendu, pas de saut). */
   function appendWebCards() {
     const pending = $("cs-web-pending");
-    if (!hlItems.length || !offerList.classList.contains("cs-grid") || !pending) { renderGrid(false); return; }
+    if (page !== 0 || !hlItems.length || !offerList.classList.contains("cs-grid") || !pending) { renderGrid(false); return; }
     pending.remove();
     const frag = document.createDocumentFragment();
     webItems.forEach((o) => frag.appendChild(card(o, String(o.id) === String(selectedId))));
@@ -793,39 +845,92 @@
   }
 
   function paintCounts() {
-    totalElements = hlTotal + webTotal;
+    // La pagination ne compte que les offres HireLink ; les offres web complètent la page 1.
+    totalElements = hlTotal + (page === 0 ? webTotal : 0);
     const facets = mergedFacets();
     paintFacets(facets || null, facets ? facets.salaryAvailable : hlSalaryAvailable);
-    let summary = totalElements + " résultat" + (totalElements > 1 ? "s" : "");
+    let summary = hlTotal + " offre" + (hlTotal > 1 ? "s" : "") + " HireLink";
+    if (page === 0 && webTotal > 0) summary += " · + " + webTotal + " offre" + (webTotal > 1 ? "s" : "") + " web";
     if (totalPages > 1) summary += " · page " + (page + 1) + " / " + totalPages;
-    if (webState === "loading") summary += " · recherche web en cours…";
+    if (webState === "loading" && page === 0) summary += " · recherche web en cours…";
     $("filter-summary").textContent = summary;
     const parts = [hlTotal + " offre" + (hlTotal > 1 ? "s" : "") + " HireLink"];
     if (webState === "done") parts.push(webTotal + " offre" + (webTotal > 1 ? "s" : "") + " web");
-    $("match-hint").textContent = matchOnly
-      ? "Reclassement par compatibilité + compétences présentes/manquantes (pas un filtre magique)."
-      : parts.join(" · ") + ".";
+    if (matchLocked) {
+      const hint = $("match-hint");
+      if (!hasProfileData) {
+        hint.textContent = "Votre profil est vide : aucun score n’est calculé, même avec l’abonnement Pro. "
+          + "Complétez votre profil pour activer la correspondance. ";
+        const prof = document.createElement("a");
+        prof.href = "candidate-profile.html";
+        prof.textContent = "Compléter mon profil";
+        hint.appendChild(prof);
+      } else {
+        hint.textContent = (matchLockedMessage || "Offres qui vous correspondent et score de compatibilité : inclus dans l’abonnement Pro.") + " ";
+        const up = document.createElement("a");
+        up.href = "../checkout.html?plan=candidate&back=candidate.html";
+        up.textContent = "Découvrir Pro";
+        hint.appendChild(up);
+      }
+    } else if (!hasProfileData) {
+      const hint = $("match-hint");
+      hint.textContent = "Votre profil est vide : aucun score n’est calculé, même avec l’abonnement Pro. "
+        + "Complétez votre profil (compétences, langues, expériences ou formations) pour activer la correspondance. ";
+      const prof = document.createElement("a");
+      prof.href = "candidate-profile.html";
+      prof.textContent = "Compléter mon profil";
+      hint.appendChild(prof);
+    } else {
+      $("match-hint").textContent = matchOnly
+        ? "Reclassement par compatibilité + compétences présentes/manquantes (pas un filtre magique)."
+        : parts.join(" · ") + ".";
+    }
     paintWebBanner(webMeta);
   }
 
+  /** Mêmes contrôles en haut et en bas de la liste : Précédente / page courante / Suivante. */
   function paintPager() {
-    const box = $("catalog-pager");
-    if (!box) return;
-    box.replaceChildren();
-    if (!hasSearched || totalPages <= 1) { box.hidden = true; return; }
-    box.hidden = false;
-    const label = document.createElement("span");
-    label.className = "muted";
-    label.textContent = "Page " + (page + 1) + " / " + totalPages + " · " + hlTotal + " offre(s) HireLink";
-    box.appendChild(label);
-    if (page + 1 < totalPages) {
-      const more = document.createElement("button");
-      more.type = "button";
-      more.className = "btn btn-soft btn-sm";
-      more.textContent = "Charger plus d’offres";
-      more.addEventListener("click", () => { page += 1; load(true, true); });
-      box.appendChild(more);
-    }
+    const boxes = [$("catalog-pager-top"), $("catalog-pager")].filter(Boolean);
+    if (!boxes.length) return;
+    const show = hasSearched && totalPages > 1;
+    boxes.forEach((box) => {
+      box.replaceChildren();
+      box.hidden = !show;
+      if (!show) return;
+      const prev = document.createElement("button");
+      prev.type = "button";
+      prev.className = "btn btn-soft btn-sm";
+      prev.textContent = "← Précédente";
+      prev.disabled = loading || page <= 0;
+      prev.addEventListener("click", () => goToPage(page - 1));
+      const label = document.createElement("span");
+      label.className = "cs-pager-info";
+      if (loading) {
+        label.textContent = "Chargement de la page " + (page + 1) + " sur " + totalPages + "…";
+      } else {
+        const first = page * PAGE_SIZE + 1;
+        const last = Math.min((page + 1) * PAGE_SIZE, hlTotal);
+        label.textContent = "Offres " + first + " à " + last + " sur " + hlTotal
+          + (page === 0 && webTotal > 0 ? " (+ " + webTotal + " web)" : "")
+          + " · page " + (page + 1) + " sur " + totalPages;
+      }
+      const next = document.createElement("button");
+      next.type = "button";
+      next.className = "btn btn-soft btn-sm";
+      next.textContent = "Suivante →";
+      next.disabled = loading || page + 1 >= totalPages;
+      next.addEventListener("click", () => goToPage(page + 1));
+      box.append(prev, label, next);
+    });
+  }
+
+  /** Change de page : la grille est remplacée, une seule requête à la fois, retour en haut de la liste. */
+  function goToPage(target) {
+    if (loading || target === page || target < 0 || target >= totalPages) return;
+    page = target;
+    load(false);
+    const anchor = $("catalog-pager-top") || offerList;
+    if (anchor && anchor.scrollIntoView) anchor.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   async function loadWeb(seq) {
@@ -844,10 +949,12 @@
       webFacets = null;
       webState = "failed";
     }
-    cached = hlItems.concat(webItems);
+    cached = page === 0 ? hlItems.concat(webItems) : hlItems;
     paintCounts();
-    if (webItems.length) appendWebCards();
-    else renderGrid(false);
+    if (page === 0) {
+      if (webItems.length) appendWebCards();
+      else renderGrid(false);
+    }
     const pending = $("cs-web-pending");
     if (pending) pending.remove();
     if (selectedId) {
@@ -856,48 +963,61 @@
     }
   }
 
-  async function load(quiet, append) {
+  async function load(quiet) {
     if (!hasSearched) { paintEmptyFirst(); return; }
-    if (append && loading) return;
     // Toute nouvelle recherche remplace la précédente : une réponse arrivée en retard est ignorée.
     const seq = ++loadSeq;
     loading = true;
-    if (!quiet && !append) {
+    paintPager();
+    if (!quiet) {
       offerList.className = "";
       offerList.replaceChildren();
       offerList.appendChild(loaderNode("main"));
     }
     try {
-      if (!append) page = 0;
       const qs = buildCatalogQuery(page);
-      const [data, mine] = await Promise.all([
+      const [data, mine, onboard] = await Promise.all([
         HireLinkAPI.api("/catalog/offers?" + qs + "&web=false"),
         HireLinkAPI.api("/applications/mine").catch(() => []),
+        HireLinkAPI.api("/onboarding/me", { noDedupe: true }).catch(() => null),
         HireLinkPlaces.ready(),
       ]);
       if (seq !== loadSeq) return;
       if (!data || !Array.isArray(data.items)) throw new Error("Catalogue temporairement indisponible");
       hlTotal = Number(data.totalElements || 0);
       totalPages = Number(data.totalPages || 0);
-      hlItems = append ? hlItems.concat(data.items) : data.items;
-      if (!append) {
-        webItems = [];
-        webTotal = 0;
-        webFacets = null;
-        hlFacets = data.facets || null;
-        hlSalaryAvailable = data.salaryAvailable;
+      hlItems = data.items;
+      hlFacets = data.facets || null;
+      hlSalaryAvailable = data.salaryAvailable;
+      // Les offres web complètent la page 1 : un changement de critères les invalide, revenir en page 1 les garde.
+      if (page === 0) {
         webMeta = data;
-        webState = data.webDeferred ? "loading" : "off";
+        const webKey = buildWebQuery();
+        if (webKey !== webQueryKey) {
+          webItems = [];
+          webTotal = 0;
+          webFacets = null;
+          webQueryKey = webKey;
+          webState = data.webDeferred ? "loading" : "off";
+        }
       }
-      cached = hlItems.concat(webItems);
+      cached = page === 0 ? hlItems.concat(webItems) : hlItems;
       appliedByOffer = new Map((mine || []).map((a) => [a.jobOfferId, { appId: a.id, status: a.status }]));
+      matchLocked = !!data.matchLocked;
+      matchLockedMessage = data.matchLockedMessage || "";
+      hasProfileData = !(onboard && onboard.flags && onboard.flags.hasProfileData === false);
+      if (matchLocked && matchOnly) {
+        matchOnly = false;
+        try { localStorage.setItem(MATCH_KEY, "0"); } catch (_) {}
+      }
+      matchToggle.disabled = matchLocked;
       matchToggle.checked = matchOnly;
       paintCounts();
       paintActiveChips();
       renderGrid();
       paintPager();
       const applyId = new URLSearchParams(location.search).get("apply");
-      if (applyId && !quiet && !append) {
+      if (applyId && !quiet && page === 0) {
         history.replaceState(null, "", location.pathname);
         const target = cached.find((o) => String(o.id) === String(applyId));
         if (target) openApply(target);
@@ -905,28 +1025,26 @@
         const target = cached.find((o) => String(o.id) === String(selectedId));
         if (target) showDetail(target);
       }
-      if (!append && data.webDeferred) loadWeb(seq);
+      if (page === 0 && data.webDeferred && webState === "loading") loadWeb(seq);
     } catch (err) {
       if (seq !== loadSeq) return;
       offerList.className = "";
-      offerList.replaceChildren();
-      const p = document.createElement("p");
-      p.className = "muted";
-      p.setAttribute("role", "alert");
-      p.textContent = "Catalogue temporairement indisponible";
-      offerList.appendChild(p);
+      HireLinkApp.errorState(offerList, "Le catalogue n'a pas pu être chargé. Vérifiez la connexion puis réessayez.", () => load(false));
     } finally {
-      if (seq === loadSeq) loading = false;
+      if (seq === loadSeq) {
+        loading = false;
+        paintPager();
+      }
     }
   }
 
   scheduleSearch = function () {
     const q = searchVal().trim();
     setSearchVal(q);
-    hasSearched = q.length > 0;
-    if (!hasSearched) { cached = []; paintEmptyFirst(); return; }
+    // Toute saisie est acceptée (vide = toutes les offres, une lettre, un mot générique…).
+    hasSearched = true;
     page = 0;
-    load(false, false);
+    load(false);
   };
 
   function setMatchOnly(on) {
@@ -937,7 +1055,7 @@
   }
 
   matchToggle.addEventListener("change", () => setMatchOnly(matchToggle.checked));
-  $("btn-clear-filters").addEventListener("click", () => { clearAll(); paintEmptyFirst(); });
+  $("btn-clear-filters").addEventListener("click", () => { clearAll(); load(false); });
   const clearChips = $("btn-clear-chips");
   if (clearChips) {
     clearChips.addEventListener("click", () => {
@@ -1028,9 +1146,9 @@
   }
   if (scrim) scrim.addEventListener("click", closeDrawer);
 
-  if (hasSearched) load(false, false);
+  if (hasSearched) load(false);
   else paintEmptyFirst();
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && hasSearched) load(true, false);
+    if (!document.hidden && hasSearched) load(true);
   });
 })();

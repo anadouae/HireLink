@@ -13,7 +13,7 @@ Ce README décrit le code, la configuration et les scripts présents dans ce dé
 - Créer et gérer son profil, ses compétences, ses expériences, ses formations, ses langues et ses préférences.
 - Importer un CV en **PDF contenant du texte sélectionnable ou DOCX**. Les images, PDF scannés et autres formats sont refusés. Le texte et les sections proposés restent à vérifier par le candidat avant enregistrement.
 - Rechercher les offres HireLink et consulter séparément des résultats Web externes. Les offres externes renvoient vers leur source et ne créent pas une candidature HireLink.
-- Consulter les offres compatibles, les critères présents/manquants et le score indicatif.
+- Consulter les offres, les critères présents/manquants et, avec la formule Pro, le score de compatibilité.
 - Postuler, suivre l’état de ses candidatures, consulter les entretiens et notifications, suivre des organisations et créer des critères d’alerte.
 
 ### Recruteur et organisation
@@ -23,7 +23,7 @@ Ce README décrit le code, la configuration et les scripts présents dans ce dé
 - Gérer les membres d’une organisation, les invitations, les rôles, les événements et les informations de l’entreprise.
 - Utiliser la préparation d’entretien, les brouillons assistés et les outils d’aide à la décision; les résultats automatiques n’effectuent pas de décision de recrutement.
 
-Rôles d’organisation : **OWNER** (affiché « Créateur »), **RECRUTEUR** et **HIRING_MANAGER** (affiché « Accès limité »). Ils sont distincts des rôles de plateforme.
+Rôles d’organisation (distincts des rôles de plateforme) : **OWNER** affiché « Créateur », **RECRUTEUR** affiché « Recruteur », **HIRING_MANAGER** affiché « Accès limité ». Seul le Créateur invite, change un rôle, met un membre en pause ou transfère le rôle de créateur. On ne peut pas inviter un Créateur ni un Accès limité : seule l’invitation d’un Recruteur est proposée. Le rôle Accès limité existe encore en base pour les membres qui l’ont déjà ; il n’est plus attribué. Un compte n’a qu’un seul espace actif. Un recruteur sans département traite toutes les offres de l’espace. Un recruteur rattaché à un département voit toutes les offres (cases colorées, cadenas sur les autres départements) et ne peut traiter que celles de son département ; le Créateur traite tout. Sièges : 1 en Gratuit, 5 en HireLink Pro (un espace déjà au-delà conserve ses membres).
 
 ### Administrateur
 
@@ -33,7 +33,7 @@ Rôles d’organisation : **OWNER** (affiché « Créateur »), **RECRUTEUR** et
 
 ### Parcours principaux
 
-1. **Candidat** : profil et CV → recherche/compatibilité → candidature → notifications et suivi.
+1. **Candidat** : profil et CV → recherche/compatibilité → candidature (Offre en lecture, CV, Lettre, Votre situation, Questions de l’offre le cas échéant, Envoi) → notifications et suivi.
 2. **Recruteur** : espace d’organisation → création/publication d’offre → pipeline → entretien → décision.
 3. **Administrateur** : supervision → modération → gestion des comptes, offres, organisations et paramètres de facturation.
 
@@ -104,7 +104,7 @@ Controller → Service → Repository → MariaDB / MySQL
 - **Catalogue et recherche** : offres HireLink, filtres, suggestions, normalisation des accents/fautes, synonymes, classement « pour toi », compatibilité et propositions de termes soumises à modération.
 - **Recrutement** : offres, organisations et membres, candidatures, transitions de pipeline, entretiens, événements, notes, refus et scorecards.
 - **Notifications et messagerie** : notifications persistées avec flux SSE, e-mails transactionnels et boîte d’envoi administrateur.
-- **Facturation** : plans, quotas/crédits, abonnements, factures PDF et promotions; le prestataire de paiement du dépôt est simulé.
+- **Facturation** : plans, quotas/crédits, abonnements, factures PDF et promotions. L’écran propose un **paiement par carte**. Aucun numéro de carte complet ni cryptogramme n’est conservé. Aucun débit bancaire n’est effectué tant qu’un prestataire de paiement n’est pas branché.
 - **Administration et conformité** : rôles admin, audit, modération, consentements légaux, export de données et opérations de gestion.
 
 ### API principale
@@ -233,7 +233,7 @@ set HIRELINK_REALDB_CONFIRMATION=I_CONFIRM_HIRELINK_REALDB
 scripts\LANCER-BACKEND.bat
 ```
 
-Remplacer `C:\chemin\vers\HireLink` par le dossier du clone. Le lanceur exige cette confirmation explicite, utilise `hirelink` et démarre le backend sur `8081`. Il suppose MySQL sur `127.0.0.1:3306` et `root` sans mot de passe; configurer `HIRELINK_REALDB_URL`, `HIRELINK_REALDB_USERNAME` et `HIRELINK_REALDB_PASSWORD` si nécessaire.
+Remplacer `C:\chemin\vers\HireLink` par le dossier du clone. Le lanceur exige cette confirmation explicite, utilise `hirelink` et démarre le backend sur `8081`. Il suppose MySQL sur `127.0.0.1:3306` et root sans mot de passe; configurer HIRELINK_REALDB_URL, HIRELINK_REALDB_USER et `HIRELINK_REALDB_PASSWORD` si nécessaire.
 
 Pour les tests backend, sans serveur permanent ni base conservée :
 
@@ -266,37 +266,54 @@ Ouvrir `http://localhost:5500/`. Connexion : `http://localhost:5500/auth.html?mo
 
 ## 8. Comptes de démonstration
 
-Ces comptes sont présents uniquement si la base utilisée contient déjà le jeu de données de démonstration. Le seed est désactivé par défaut; `LANCER-BACKEND-TEST.bat` ne crée donc pas ces comptes. Il faut une base de test déjà peuplée ou activer explicitement le seed sur une base de test jetable.
+Les comptes de démonstration vivent dans une base séparée, **`hirelink_demo`**, jamais dans la base officielle `hirelink`. Le profil Spring `demo` (`backend/src/main/resources/application-demo.properties`) pointe sur cette base et y active le seed. Les profils `realdb` et `prod` forcent `hirelink.seed.enabled=false` et `hirelink.demo.enabled=false` : aucune donnée de démonstration n’y est créée.
 
-| Email | Mot de passe | Rôle |
-|-------|--------------|------|
-| `candidat@hirelink.ma` | `Candidat123!` | Candidat |
-| `s.elamrani@gmail.com` | `Candidat123!` | Candidat |
-| `a.tazi@gmail.com` | `Candidat123!` | Candidat |
-| `n.bennani@atlasdigital.ma` | `Recruteur123!` | Owner · Atlas Digital |
-| `k.benali@atlasdigital.ma` | `Recruteur123!` | Recruteur · Atlas Digital |
-| `m.alaoui@atlasdigital.ma` | `Recruteur123!` | Hiring Manager · Atlas Digital |
-| `recruteur@hirelink.ma` | `Recruteur123!` | Recruteur · Atlas Digital |
+Préparation et démarrage de la démonstration :
 
-Il n’existe pas de compte administrateur de démonstration fixe. L’amorçage d’un administrateur nécessite les variables `HIRELINK_ADMIN_EMAIL` et `HIRELINK_ADMIN_PASSWORD`, et une activation explicite de la configuration de seed sur une base de test.
+```powershell
+# 1) Créer ou recréer le schéma de démonstration (V000 puis V001…V047)
+powershell -NoProfile -ExecutionPolicy Bypass -File database\apply-migrations-demo.ps1 -Fresh
 
-Les données de démonstration comprennent Atlas Digital, une vingtaine de grandes entreprises marocaines et des entreprises fictives, avec leurs offres, candidatures, entretiens et abonnements. **Données fictives et pédagogiques** : ce n’est pas une copie de production.
+# 2) Démarrer l’API avec le profil demo (port 8082 si le backend officiel occupe 8081)
+cd backend
+mvn spring-boot:run "-Dspring-boot.run.profiles=demo" "-Dspring-boot.run.arguments=--server.port=8082"
+```
+
+Variables facultatives : `HIRELINK_DEMO_DB_URL`, `HIRELINK_DEMO_DB_USER`, `HIRELINK_DEMO_DB_PASSWORD`. Le script `apply-migrations-demo.ps1` refuse toute autre base que `hirelink_demo` ; `-Fresh` ne supprime que cette base jetable. Le script `database/apply-migrations.ps1` reste réservé aux schémas temporaires `hirelink_ci_tmp_*`.
+
+Tout compte créé par le seed ou les comptes de test porte le drapeau `is_demo` (migration `V047`) : un badge **Démo** apparaît dans l’en-tête de l’application et dans les listes et fiches d’administration.
+
+Mot de passe : voir le fichier d'identifiants local (non versionné, non servi par l'application).
+
+| E-mail | Rôle affiché |
+|--------|----------------|
+| `candidat@hirelink.ma` | Candidat |
+| `s.elamrani@gmail.com` | Candidat |
+| `a.tazi@gmail.com` | Candidat |
+| `n.bennani@atlasdigital.ma` | Créateur · Atlas Digital |
+| `k.benali@atlasdigital.ma` | Recruteur · Atlas Digital |
+| `m.alaoui@atlasdigital.ma` | Accès limité · Atlas Digital (rôle historique, plus proposé à l’invitation) |
+| `recruteur@hirelink.ma` | Recruteur · Atlas Digital |
+| `admin@hirelink.ma` | Administrateur (créé par le seed de démo lorsqu’il s’exécute) |
+
+En production, l’amorçage d’un premier administrateur, s’il n’en existe pas, se fait avec `HIRELINK_ADMIN_EMAIL` et `HIRELINK_ADMIN_PASSWORD`. Ne pas copier ces valeurs dans la documentation.
+
 
 ---
 
 ## 9. Parcours de test recommandés
 
 1. **Candidat** : connexion → offres → candidature + CV → suivi.
-2. **Recruteur / Owner** : pipeline → changement d’étape → entretien → lecture du CV.
+2. **Recruteur / Créateur** : création d’offre (dont l’étape Pipeline à la création) → publication → candidatures → pipeline → entretien → décision.
 3. **Administrateur** : tableau de bord → entreprises → comptes → journal d’activité et e-mails.
-4. **Abonnement** : choix d’une des cinq formules → facture.
+4. **Abonnement** : choix d’une formule (entreprise : Gratuit ou HireLink Pro ; candidat : Gratuit ou Pro) → paiement par carte → facture.
 5. **Négatif** : un candidat ne peut pas lire le CV d’une candidature qui n’est pas la sienne (403/404).
 
 ---
 
 ## 10. Paiement
 
-Le paiement est une démonstration : il crée des enregistrements locaux (abonnement / facture). **Aucun débit bancaire.** Les libellés de la page d’accueil correspondent aux cinq formules ci-dessus.
+L’écran est un **paiement par carte**. Il crée des enregistrements locaux (abonnement / facture). **Aucun débit bancaire** n’est effectué tant qu’un prestataire n’est pas branché. Aucun numéro de carte complet ni cryptogramme n’est conservé. Les formules affichées sont Gratuit et HireLink Pro pour l’entreprise, Gratuit et Pro pour le candidat (les anciens codes ACCES, PREMIUM et ENTREPRISE sont lus comme ces formules).
 
 ---
 
@@ -316,7 +333,7 @@ Le paiement est une démonstration : il crée des enregistrements locaux (abonne
 | Base existe déjà | Ne pas choisir un autre nom pour créer une base durable; tests seulement via les schémas temporaires du runner |
 | Le frontend n’atteint pas l’API | CORS : `HIRELINK_FE_ORIGIN` doit correspondre à l’URL réelle du frontend |
 | MFA admin | Voir `docs/ADMIN_MFA_DEMO.md` |
-| Connexion refusée | Vérifier MySQL, l’existence de `hirelink`, puis `HIRELINK_REALDB_URL` et ses identifiants |
+| Connexion refusée | Vérifier MySQL, l’existence de `hirelink`, puis HIRELINK_REALDB_URL et ses identifiants |
 | Échec `ddl-auto=validate` | Comparer le schéma avec les migrations; ne pas contourner en passant à `update` sans comprendre l’écart |
 
 ---

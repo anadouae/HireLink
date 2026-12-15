@@ -252,6 +252,22 @@
   color: inherit;
 }
 .cs-filter-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 0.75rem; }
+/* Pagination : mêmes contrôles au-dessus et au-dessous de la grille. */
+.cs-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  margin: 0 0 0.75rem;
+}
+.cs-layout > .cs-pager { margin: 0.85rem 0 0; }
+.cs-pager .btn[disabled] { opacity: 0.55; cursor: default; }
+.cs-pager-info {
+  font-size: 0.9rem;
+  color: var(--muted, #64748b);
+  font-variant-numeric: tabular-nums;
+}
 .cs-active-chips {
   display: flex;
   flex-wrap: wrap;

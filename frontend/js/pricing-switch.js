@@ -10,11 +10,11 @@
   const copy = {
     candidat: {
       title: "Des formules simples, pour chaque rôle",
-      lead: "Candidats : cherchez et postulez gratuitement, passez en Performance pour plus d’aides IA.",
+      lead: "Candidats : cherchez et postulez gratuitement, passez à Pro pour une longueur d’avance.",
     },
     recruteur: {
       title: "Des formules simples, pour chaque équipe",
-      lead: "Entreprises : Essentiel (1 siège), Professionnel (5 sièges) ou Entreprise (25 sièges), selon la taille de l’équipe.",
+      lead: "Entreprises : on vous offre 20 offres par mois ; HireLink Pro pour les meilleurs profils d’abord et des offres mises en avant.",
     },
   };
 
@@ -30,6 +30,21 @@
     if (c && titleEl) titleEl.textContent = c.title;
     if (c && leadEl) leadEl.textContent = c.lead;
   }
+
+  // Prix réels du catalogue (modifiables dans l'administration) ; le texte statique sert de repli.
+  try {
+    const base = window.HIRELINK_API_BASE || "http://" + (location.hostname || "localhost") + ":8081/api/v1";
+    fetch(base + "/billing/public-plans", { credentials: "omit" })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((rows) => {
+        (Array.isArray(rows) ? rows : []).forEach((p) => {
+          document.querySelectorAll('[data-plan-price="' + String(p.code || "").toUpperCase() + '"]').forEach((el) => {
+            if (Number(p.monthlyMad) > 0) el.textContent = String(p.monthlyMad);
+          });
+        });
+      })
+      .catch(() => {});
+  } catch (_) { /* repli : prix affichés dans la page */ }
 
   tabC.addEventListener("click", () => show("candidat"));
   tabR.addEventListener("click", () => show("recruteur"));

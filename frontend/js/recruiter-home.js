@@ -49,7 +49,7 @@
     const tiles = [
       { icon: "inbox", title: "Candidatures à trier", count: toSort.length, sub: "Nouvelles, jamais ouvertes", calm: "Tout est trié", href: "recruiter-pipeline.html?focus=stage:SUBMITTED" },
       { icon: "calendar", title: "Entretiens aujourd’hui", count: ivToday.length, tone: "info",
-        sub: nextIv ? "Prochain à " + new Date(nextIv.interviewAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + " · " + (nextIv.candidateName || "") : "",
+        sub: nextIv ? "Prochain à " + window.HireLinkDates.time(nextIv.interviewAt) + " · " + (nextIv.candidateName || "") : "",
         calm: "Journée sans entretien", href: "recruiter-agenda.html?view=day&date=" + ymd(today) },
       { icon: "clock", title: "Réponses à risque", count: urgent.length, tone: urgent.some(isLate) ? "danger" : "warn",
         sub: urgent.some(isLate) ? RC.plural(urgent.filter(isLate).length, "délai") + " déjà dépassé" + (urgent.filter(isLate).length > 1 ? "s" : "") : "Délai promis dans 2 jours ou moins",
@@ -65,7 +65,7 @@
     [toSort, ivToday, urgent].forEach((list) => list.forEach((a) => todo.add(a.id)));
     const total = todo.size + (RC.canManage() ? expiring.length : 0);
     $("wins-line").textContent = total
-      ? new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }).replace(/^./, (c) => c.toUpperCase()) + " · " + RC.plural(total, "action") + " en attente"
+      ? window.HireLinkDates.dateWithWeekday(new Date()) + " · " + RC.plural(total, "action") + " en attente"
       : "Rien d’urgent aujourd’hui. Bonne journée !";
   }
 
@@ -155,11 +155,11 @@
       const d = new Date(a.interviewAt);
       const t = RC.interviewTypeUi(a.interviewType);
       const soon = d.getTime() - now < 2 * 3600e3 && d.getTime() > now - 3600e3;
-      const day = sameDay(d, today) ? "Aujourd’hui" : sameDay(d, new Date(now + 864e5)) ? "Demain" : d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" });
+      const day = sameDay(d, today) ? "Aujourd’hui" : sameDay(d, new Date(now + 864e5)) ? "Demain" : window.HireLinkDates.dayMonth(d);
       return '<a class="db-ev ' + t.cls + (soon ? " is-soon" : "") + '" href="recruiter-agenda.html?view=day&date=' + ymd(d) + "&focus=interview:" + a.id + '">' +
         '<span class="db-ev-ico" aria-hidden="true">' + ico(t.icon) + "</span>" +
         '<span class="db-ev-main"><strong>' + esc(a.candidateName || "Candidat") + "</strong><span>" + [KIND_FR[a.interviewKind] || "Entretien", t.label, esc(a.jobTitle || "")].filter((v, i, all) => v && all.indexOf(v) === i).join(" · ") + "</span></span>" +
-        '<span class="db-ev-when"><b>' + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + "</b><small>" + esc(day) + "</small></span></a>";
+        '<span class="db-ev-when"><b>' + window.HireLinkDates.time(d) + "</b><small>" + esc(day) + "</small></span></a>";
     }).join("");
   }
 
@@ -167,8 +167,6 @@
     if (!ready.apps) return;
     renderActions(); renderInbox(); renderEvents(); renderFunnel(); renderKpis();
   }
-
-  function verifyBanner(org) { $("verify-banner").hidden = !org || !!org.verified; }
 
   /** Les deux seules distinctions du tableau de bord, calculées sur des délais déjà constatés. */
   function renderSignals() {
@@ -196,9 +194,8 @@
     RC.data.pace((p) => { pace = p; renderSignals(); }, () => {});
   }
 
-  document.addEventListener("rc:org", (e) => { org = e.detail; verifyBanner(org); renderSignals(); });
+  document.addEventListener("rc:org", (e) => { org = e.detail; renderSignals(); });
   org = RC.getOrg();
-  verifyBanner(org);
   load();
   document.addEventListener("hirelink:push", () => { RC.data.invalidate(); load(); });
 })(window);

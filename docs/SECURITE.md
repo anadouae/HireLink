@@ -10,14 +10,14 @@ Chaque mesure a été testée sur l'application en fonctionnement (voir « Tests
 | Domaine | Choix |
 |---|---|
 | Mots de passe | BCrypt coût 12 (mise à niveau automatique à la connexion des anciens hachages), 12 à 64 caractères, liste de mots de passe interdits, pas d'e-mail ni de nom dans le mot de passe, hachage factice pour les comptes inconnus (pas de différence de temps) |
-| Session | Jeton d'accès JWT signé HMAC (**HS512** avec la clé générée automatiquement ; HS256 si vous fournissez un secret de 32 à 63 caractères : en prod, choisissez-en un d'au moins 64) de 15 min (`iss`, `aud`, `typ`, `jti`, `sid`) + jeton de rafraîchissement **opaque** stocké uniquement haché (SHA-256) dans `user_sessions`, cookie `hl_rt` `HttpOnly` `SameSite=Strict` limité à `/api/v1/auth` |
+| Session | Jeton d'accès JWT signé HMAC (**HS512** avec la clé générée automatiquement ; HS256 si vous fournissez un secret de 32 à 63 caractères : en prod, choisissez-en un d'au moins 64) de 15 min (`iss`, `aud`, `typ`, `jti`, `sid`) + jeton de rafraîchissement **opaque** stocké uniquement haché (SHA-256) dans `user_sessions`, cookie `hl_rt` HttpOnly `SameSite=Strict` limité à `/api/v1/auth` |
 | Rotation | Chaque rafraîchissement remplace le jeton ; la réutilisation d'un ancien jeton **révoque toute la session** (détection de vol) |
 | Durées | Inactivité : 120 min ; durée absolue : 168 h (`hirelink.session.idle-minutes`, `hirelink.session.absolute-hours`) |
 | MFA | TOTP (RFC 6238) activable par tout compte, 10 codes de secours à usage unique ; **imposé à l'administrateur** par `hirelink.security.admin-mfa-required=true` (profil `prod`), désactivé en démonstration locale |
 | Passkeys | WebAuthn (bibliothèque Yubico) optionnel pour candidat et recruteur ; administrateur = passkey **ou** mot de passe (+ TOTP si le durcissement est actif) |
 | Actions sensibles | Ré-authentification (mot de passe ou code e-mail, + TOTP si activé) valable quelques minutes |
-| Anti-abus | Verrouillage de compte (5 échecs / 15 min → 429 + `Retry-After`), limites par IP, OTP, MFA, ré-authentification, mot de passe oublié, plafond global |
-| Secrets | Aucun secret dans le dépôt : variables d'environnement (`.env.example`) ou `application-local.properties` (ignoré par Git) |
+| Anti-abus | Verrouillage de compte (5 échecs / 15 min → 429 + Retry-After), limites par IP, OTP, MFA, ré-authentification, mot de passe oublié, plafond global |
+| Secrets | Aucun secret dans le dépôt : variables d'environnement (`.env.example`) ou application-local.properties (ignoré par Git) |
 
 ## 2. Table de correspondance OWASP Top 10 2021 / ASVS 4.0 niveau 2
 
@@ -44,7 +44,7 @@ Chaque mesure a été testée sur l'application en fonctionnement (voir « Tests
 
 ## 3. Sessions
 
-* `POST /auth/login` renvoie le jeton d'accès (15 min) et pose le cookie `hl_rt`.
+* `POST /auth/refresh` renvoie le jeton d'accès (15 min) et pose le cookie `hl_rt`.
 * `POST /auth/refresh` (cookie + en-tête `X-HireLink-CSRF` + `Origin` autorisé) : nouveau couple de jetons, ancien jeton invalidé. Si l'ancien jeton est présenté de nouveau → session révoquée, événement `SESSION_TOKEN_REUSE`.
 * À **chaque requête**, `JwtAuthFilter` vérifie : signature, expiration (tolérance 60 s), `iss`, `aud`, `typ`, que le compte est actif, que la session `sid` existe et n'est pas révoquée.
 * La page `Sécurité` liste les sessions actives (appareil, IP, dernière activité) et permet de les révoquer une à une ou toutes ensemble.
@@ -60,7 +60,7 @@ Chaque mesure a été testée sur l'application en fonctionnement (voir « Tests
 ### 4.1 Notifications en temps réel et e-mails
 
 * **Flux SSE** : le jeton d'accès ne transite jamais dans l'URL. Le client demande un *ticket* (`POST /notifications/stream-ticket`, authentifié) à usage unique, valable 30 secondes et lié à l'utilisateur ; le flux (`GET /notifications/stream?ticket=…`) n'envoie que les notifications de ce compte. Huit flux simultanés au maximum par utilisateur ; la déconnexion ferme le flux ; CSP inchangée (`connect-src` vers l'API uniquement).
-* **E-mails** : le mot de passe SMTP ne figure que dans les variables `HIRELINK_MAIL_*` ou dans `application-local.properties` (ignoré par Git) ; le dépôt ne contient que des valeurs modèles. Le contenu dynamique des messages HTML est échappé. Les codes et liens secrets ne sont pas conservés dans la boîte d'envoi, qui est réservée à l'administrateur (aperçu dans une fenêtre isolée `sandbox`) et purgée après 30 jours. Les e-mails de sécurité sont toujours envoyés ; les messages de suivi respectent la préférence de l'utilisateur.
+* **E-mails** : le mot de passe SMTP ne figure que dans les variables application-local.properties ou dans application-local.properties (ignoré par Git) ; le dépôt ne contient que des valeurs modèles. Le contenu dynamique des messages HTML est échappé. Les codes et liens secrets ne sont pas conservés dans la boîte d'envoi, qui est réservée à l'administrateur (aperçu dans une fenêtre isolée `sandbox`) et purgée après 30 jours. Les e-mails de sécurité sont toujours envoyés ; les messages de suivi respectent la préférence de l'utilisateur.
 * **Vérification d'entreprise** : modifier l'ICE ou la raison sociale relance la vérification ; les autres champs de la fiche ne modifient jamais le statut.
 
 ## 5. Secrets – ce qui était dans le dépôt
@@ -84,8 +84,8 @@ Tous les tests ont été exécutés sur l'application réellement démarrée (ba
 
 | Domaine | Vérifié |
 |---|---|
-| Connexion / mot de passe | politique (trop court, liste noire, e-mail dans le mot de passe), réponse identique compte inconnu / mot de passe faux, verrouillage au 6ᵉ échec (429 + `Retry-After`), limites par IP |
-| Sessions | rotation du refresh, **réutilisation d'un ancien jeton → session révoquée**, expiration par inactivité et durée absolue (horodatages avancés en base), liste et révocation des sessions, révocation lors du changement/de la réinitialisation du mot de passe et de la suspension, cookie `HttpOnly` + `SameSite=Strict`, CSRF/Origin sur `/auth/refresh` |
+| Connexion / mot de passe | politique (trop court, liste noire, e-mail dans le mot de passe), réponse identique compte inconnu / mot de passe faux, verrouillage au 6ᵉ échec (429 + Retry-After), limites par IP |
+| Sessions | rotation du refresh, **réutilisation d'un ancien jeton → session révoquée**, expiration par inactivité et durée absolue (horodatages avancés en base), liste et révocation des sessions, révocation lors du changement/de la réinitialisation du mot de passe et de la suspension, cookie HttpOnly + `SameSite=Strict`, CSRF/Origin sur `/auth/refresh` |
 | MFA / passkeys | enrôlement TOTP administrateur (QR + clé manuelle), code TOTP rejoué refusé, codes de secours à usage unique, passkey virtuelle dans Chrome (ajout, connexion sans e-mail, suppression), le jeton d'enrôlement/MFA n'est pas un jeton d'accès |
 | Ré-authentification | action sensible sans confirmation → 403, avec mot de passe (+ TOTP si activé) → OK, échecs limités |
 | Mot de passe oublié | réponse neutre, lien à usage unique, expiration, mot de passe faible refusé, sessions révoquées |
@@ -104,7 +104,7 @@ Les rôles ne peuvent pas changer après la création du profil (`403`), donc il
 
 1. **Limitation de débit en mémoire** : les compteurs (verrouillage, IP) sont remis à zéro au redémarrage et ne sont pas partagés entre plusieurs instances. En production multi-instance, utiliser Redis ou un proxy (nginx, Cloudflare).
 2. **CSP : `style-src 'unsafe-inline'`** reste autorisé (styles en ligne de l'interface) ; les scripts en ligne, eux, sont interdits.
-3. **Jeton d'accès dans `localStorage`** : choix de compromis pour une application à pages statiques ; une faille XSS permettrait de le voler pendant 15 min. Atténuations : CSP stricte, échappement systématique, durée de vie courte, refresh `HttpOnly` non lisible par JavaScript. Une évolution possible est de ne garder le jeton qu'en mémoire.
+3. **Jeton d'accès dans `localStorage`** : choix de compromis pour une application à pages statiques ; une faille XSS permettrait de le voler pendant 15 min. Atténuations : CSP stricte, échappement systématique, durée de vie courte, refresh token non lisible par JavaScript. Une évolution possible est de ne garder le jeton qu'en mémoire.
 4. **Base de données réellement exercée ici : MariaDB 10.4.32** (celle de XAMPP, `SELECT VERSION()`). MySQL 8 n'a pas été testé : les scripts de schéma et de dump ne sont pas interchangeables entre les deux moteurs.
 5. **E-mails** : par défaut, `hirelink.otp.log-to-console=false` — aucun code ni lien secret n'est écrit dans la console ni dans les journaux. Pour une démonstration locale sans SMTP, il faut le réclamer explicitement (`-Dhirelink.otp.log-to-console=true`) et le serveur affiche alors le code. En production, un serveur SMTP est obligatoire : sans lui, les messages de sécurité ne partent nulle part (le démarrage le signale par un avertissement).
 6. **Comptes de démonstration** : leurs anciens mots de passe faibles sont conservés pour la démo ; ils ne sont créés qu'avec `hirelink.seed.enabled=true` (désactivé en prod).

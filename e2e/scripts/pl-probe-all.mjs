@@ -1,0 +1,21 @@
+import { chromium } from "playwright";
+const FE="http://localhost:5500", API="http://127.0.0.1:8081/api/v1";
+const lr = await fetch(API+"/auth/login",{method:"POST",headers:{"Content-Type":"application/json","X-HireLink-CSRF":"1"},body:JSON.stringify({email:"pro.recruteur@hirelink.test",password:process.env.HIRELINK_DEMO_PASSWORD})});
+const a = await lr.json();
+const b = await chromium.launch(); const p = await (await b.newContext({viewport:{width:1360,height:900}})).newPage();
+await p.goto(FE+"/auth.html");
+await p.evaluate(({a,API})=>{localStorage.setItem("hirelink.token",a.accessToken);localStorage.setItem("hirelink.session",JSON.stringify({userId:a.userId,email:a.email,fullName:a.fullName||"",role:a.role,planTier:a.planTier||null,emailVerified:true,mfaEnabled:false}));localStorage.setItem("hirelink.api",API);},{a,API});
+await p.goto(FE+"/app/recruiter-pipeline.html",{waitUntil:"networkidle"}); await p.waitForTimeout(1500);
+console.log("offer sel", await p.locator("#pipe-offer").inputValue(), "minmatch", await p.locator("#pipe-minmatch").isVisible());
+const card = p.locator(".rc-col", { hasText: "Shortlist" }).locator(".rc-card-k", { hasText: "[E2E pipeline-etapes]" }).first();
+console.log("cards", await card.count());
+await card.locator(".js-adv").click(); await p.waitForTimeout(1200);
+const ov = p.locator("#hl-overlay, .hl-modal, [role=dialog]").last();
+console.log("modal", JSON.stringify((await ov.innerText().catch(()=>"" )).slice(0,500)));
+await p.screenshot({ path: "live-results/pipeline-etapes/21-toutes-offres-avancer-vers-etape-perso.png" });
+for (const id of ["chk-id","chk-cv","chk-sla"]) { const c = p.locator("#"+id); if (await c.count()) await c.check().catch(()=>{}); }
+const btn = p.locator("button", { hasText: /Confirmer/ }).last(); console.log("confirm btn", await btn.count(), await btn.innerText().catch(()=>""));
+await btn.click(); await p.waitForTimeout(1800);
+for (const c of await p.locator(".rc-col").all()) console.log(JSON.stringify((await c.innerText()).slice(0,200)));
+await p.screenshot({ path: "live-results/pipeline-etapes/22-toutes-offres-apres-avancer.png" });
+await b.close();

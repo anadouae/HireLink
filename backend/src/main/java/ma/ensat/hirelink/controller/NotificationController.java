@@ -20,10 +20,13 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/v1/notifications")
 @Validated
+@Tag(name = "Notifications", description = "Notifications in-app de l'utilisateur connecté.")
 public class NotificationController {
 
     private static final int DEFAULT_LIMIT = 300;
@@ -42,6 +45,7 @@ public class NotificationController {
      * Avec paramètres : le filtrage est fait par la base, et `limit` plafonne la réponse — la page affiche
      * alors une mention « résultats les plus récents » plutôt de laisser croire que rien d'autre n'existe.
      */
+    @Operation(summary = "Lister les ressources")
     @GetMapping
     public List<Map<String, Object>> list(@AuthenticationPrincipal User user,
                                           @RequestParam(required = false) @Pattern(regexp = "[A-Za-z_]{2,20}", message = "Type de notification inconnu.") String kind,
@@ -83,23 +87,27 @@ public class NotificationController {
     }
 
     /** Ticket à usage unique (30 s) à échanger contre le flux temps réel : le jeton d'accès ne passe jamais dans une URL. */
+    @Operation(summary = "Stream ticket")
     @PostMapping("/stream-ticket")
     public Map<String, String> streamTicket(@AuthenticationPrincipal User user, Authentication auth) {
         return Map.of("ticket", streamService.issueTicket(user, (String) auth.getDetails()));
     }
 
     /** Flux Server-Sent Events ; l'authentification est le ticket (route ouverte dans SecurityConfig). */
+    @Operation(summary = "Stream")
     @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter stream(@RequestParam @Size(max = 64) String ticket) {
         return streamService.open(ticket);
     }
 
+    @Operation(summary = "Read")
     @PostMapping("/{id}/read")
     public Map<String, Object> read(@AuthenticationPrincipal User user, @PathVariable Long id) {
         notificationService.markRead(user, id);
         return Map.of("status", "READ", "id", id);
     }
 
+    @Operation(summary = "Supprimer une ressource")
     @DeleteMapping("/{id}")
     public Map<String, Object> delete(@AuthenticationPrincipal User user, @PathVariable Long id) {
         notificationService.delete(user, id);

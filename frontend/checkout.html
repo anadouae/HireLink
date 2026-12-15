@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
@@ -8,7 +8,7 @@
   <link rel="icon" type="image/png" href="assets/logo-hirelink-icon.png" />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/tokens.css?v=20261103a" />
-  <link rel="stylesheet" href="css/checkout.css?v=20261112f" />
+  <link rel="stylesheet" href="css/checkout.css?v=20261130pk" />
 </head>
 <body class="ck-body">
   <header class="ck-top">
@@ -69,8 +69,8 @@
           <div class="ck-input-wrap">
             <input type="text" id="ck-pan" name="cc-number" inputmode="numeric" autocomplete="cc-number" maxlength="19" placeholder="XXXX XXXX XXXX XXXX" />
             <span class="ck-card-brands" aria-hidden="true">
-              <span class="ck-visa">VISA</span>
-              <span class="ck-mc">MC</span>
+              <svg class="ck-logo" viewBox="0 0 46 30" role="img" aria-label="Visa"><rect x=".5" y=".5" width="45" height="29" rx="5" fill="#fff" stroke="#e3dcd6"/><text x="23" y="19.6" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12.5" font-style="italic" font-weight="800" letter-spacing=".4" fill="#1a1f71">VISA</text></svg>
+              <svg class="ck-logo" viewBox="0 0 46 30" role="img" aria-label="Mastercard"><rect x=".5" y=".5" width="45" height="29" rx="5" fill="#fff" stroke="#e3dcd6"/><circle cx="19" cy="15" r="8" fill="#eb001b"/><circle cx="27" cy="15" r="8" fill="#f79e1b"/><path d="M23 8.07A8 8 0 0 1 23 21.93A8 8 0 0 1 23 8.07Z" fill="#ff5f00"/></svg>
             </span>
           </div>
         </label>
@@ -84,7 +84,7 @@
           <label class="ck-field">
             <span>Code de sécurité</span>
             <div class="ck-input-wrap">
-              <input type="password" id="ck-cvc" name="cc-csc" inputmode="numeric" autocomplete="cc-csc" maxlength="3" placeholder="CVC" />
+              <input type="password" id="ck-cvc" name="cc-csc" inputmode="numeric" autocomplete="cc-csc" maxlength="4" placeholder="CVC" />
             </div>
           </label>
         </div>
@@ -156,7 +156,7 @@
   </main>
 
   <script src="js/config.js?v=20261109a"></script>
-  <script src="js/api.js?v=20261130c"></script>
-  <script src="js/checkout.js?v=20261118c"></script>
+  <script src="js/api.js?v=20261214b"></script>
+  <script src="js/checkout.js?v=20261130pro"></script>
 </body>
 </html>

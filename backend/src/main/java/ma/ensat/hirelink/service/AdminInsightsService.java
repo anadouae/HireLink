@@ -38,7 +38,7 @@ import java.util.Map;
 public class AdminInsightsService {
 
     private static final ZoneId ZONE = ZoneId.of("Africa/Casablanca");
-    private static final List<PlanTier> COMPANY_PLANS = List.of(PlanTier.ESSENTIEL, PlanTier.PROFESSIONNEL, PlanTier.ENTREPRISE);
+    private static final List<PlanTier> COMPANY_PLANS = List.of(PlanTier.ESSENTIEL, PlanTier.PROFESSIONNEL);
     private static final List<PlanTier> CANDIDATE_PLANS = List.of(PlanTier.GRATUIT, PlanTier.PERFORMANCE);
 
     private final UserRepository users;
@@ -100,7 +100,7 @@ public class AdminInsightsService {
 
         List<Map<String, Object>> revenueByPlan = new ArrayList<>();
         int monthly = 0;
-        for (PlanTier t : List.of(PlanTier.ESSENTIEL, PlanTier.PROFESSIONNEL, PlanTier.ENTREPRISE, PlanTier.PERFORMANCE)) {
+        for (PlanTier t : List.of(PlanTier.ESSENTIEL, PlanTier.PROFESSIONNEL, PlanTier.PERFORMANCE)) {
             CommercialPlan plan = catalog.require(t);
             int count = t == PlanTier.PERFORMANCE ? candidateCount.get(t) : companyCount.get(t);
             int unit = plan.getMonthlyMad();
@@ -115,10 +115,11 @@ public class AdminInsightsService {
             revenueByPlan.add(row);
         }
 
-        // ---- encaissé (factures réglées)
+        // ---- encaissé (factures réglées), abonnements et packs ponctuels séparés
         double collected = 0, collected30 = 0, unpaidAmount = 0;
         int unpaid = 0;
         Map<String, Double> collectedByPlan = new LinkedHashMap<>();
+        Map<String, double[]> packSales = new LinkedHashMap<>(); // libellé -> {achats, montant}
         Instant d30 = now.minus(30, ChronoUnit.DAYS);
         for (BillingInvoice inv : invoices.findAll()) {
             String st = inv.canonicalStatus();
@@ -126,8 +127,15 @@ public class AdminInsightsService {
                 collected += inv.getAmountTtc();
                 Instant at = inv.getPaidAt() != null ? inv.getPaidAt() : inv.getIssuedAt();
                 if (at != null && at.isAfter(d30)) collected30 += inv.getAmountTtc();
-                String label = planLabel(inv.getPlanCode(), inv.getPlanLabel());
-                collectedByPlan.merge(label, inv.getAmountTtc(), Double::sum);
+                if (inv.getPlanCode() != null && inv.getPlanCode().startsWith("PACK_")) {
+                    String label = inv.getPlanLabel() == null || inv.getPlanLabel().isBlank() ? "Pack" : inv.getPlanLabel().trim();
+                    double[] agg = packSales.computeIfAbsent(label, k -> new double[]{0, 0});
+                    agg[0]++;
+                    agg[1] += inv.getAmountTtc();
+                } else {
+                    String label = planLabel(inv.getPlanCode(), inv.getPlanLabel());
+                    collectedByPlan.merge(label, inv.getAmountTtc(), Double::sum);
+                }
             } else if (inv.payable()) {
                 unpaid++;
                 unpaidAmount += inv.getAmountTtc();
@@ -142,6 +150,24 @@ public class AdminInsightsService {
         List<Map<String, Object>> cbp = new ArrayList<>();
         collectedByPlan.forEach((k, v) -> cbp.add(Map.of("label", k, "amount", round(v))));
         revenue.put("collectedByPlan", cbp);
+
+        // Packs ponctuels : achat unique, donc revenu = factures payées (pas de « × / mois »).
+        List<Map<String, Object>> packs = new ArrayList<>();
+        double packsCollected = 0;
+        int packsSold = 0;
+        for (Map.Entry<String, double[]> e : packSales.entrySet()) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("label", e.getKey());
+            row.put("sold", (int) e.getValue()[0]);
+            row.put("collected", round(e.getValue()[1]));
+            packs.add(row);
+            packsCollected += e.getValue()[1];
+            packsSold += (int) e.getValue()[0];
+        }
+        packs.sort((a, b) -> Double.compare((double) b.get("collected"), (double) a.get("collected")));
+        revenue.put("packs", packs);
+        revenue.put("packsCollected", round(packsCollected));
+        revenue.put("packsSold", packsSold);
 
         Map<String, Object> distribution = new LinkedHashMap<>();
         distribution.put("companies", tierRows(companyCount));

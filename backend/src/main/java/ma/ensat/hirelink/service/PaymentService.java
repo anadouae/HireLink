@@ -18,8 +18,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +32,7 @@ import java.util.Set;
 public class PaymentService {
 
     private static final ZoneId ZONE = ZoneId.of("Africa/Casablanca");
+    private static final java.time.format.DateTimeFormatter DAY = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final Set<String> CARD_KEYS = Set.of("pan", "card", "cardnumber", "number", "cvc", "cvv", "cryptogramme");
 
     private final BillingCatalogService billing;
@@ -69,7 +72,7 @@ public class PaymentService {
         PlanTier target = resolveTargetPaidTier(user, planCode);
         Map<String, Object> quote = billing.quote(target, cycle);
         quote.put("role", user.getRole().name());
-        quote.put("paymentMode", "SIMULATED");
+        quote.put("paymentMode", "CARD");
         if (promoCode != null && !promoCode.isBlank()) {
             // Délégué au service promotions via BillingController ; ici filet simple non appliqué.
             quote.put("promoRequested", promoCode.trim());
@@ -82,7 +85,7 @@ public class PaymentService {
             if (planCode == null || planCode.isBlank()) return PlanTier.PERFORMANCE;
             PlanTier t = parseTier(planCode);
             if (t != PlanTier.PERFORMANCE) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Formule candidat payante : Performance uniquement.");
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Formule candidat payante : " + ma.ensat.hirelink.config.PlanSettings.CANDIDATE_PAID_LABEL + " uniquement.");
             }
             return t;
         }
@@ -93,9 +96,11 @@ public class PaymentService {
             }
             if (planCode == null || planCode.isBlank()) return PlanTier.PROFESSIONNEL;
             PlanTier t = parseTier(planCode);
-            if (t != PlanTier.PROFESSIONNEL && t != PlanTier.ENTREPRISE) {
+            // Une seule formule entreprise payante : HireLink Pro (l'ancien code ENTREPRISE y est ramené).
+            if (t == PlanTier.ENTREPRISE) t = PlanTier.PROFESSIONNEL;
+            if (t != PlanTier.PROFESSIONNEL) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Formule entreprise payante : Professionnel ou Entreprise.");
+                        "Formule entreprise payante : " + ma.ensat.hirelink.config.PlanSettings.RECRUITER_PRO_LABEL + ".");
             }
             return t;
         }
@@ -164,6 +169,7 @@ public class PaymentService {
     @Transactional
     public Map<String, Object> pay(User user, Map<String, Object> body) {
         rejectCardData(body);
+        CardReceipt receipt = CardReceipt.from(body);
         long invoiceId = longOf(body.get("invoiceId"));
         String scenario = String.valueOf(body.get("scenario") == null ? "" : body.get("scenario")).trim().toUpperCase();
         if (!"SUCCESS".equals(scenario) && !"FAILURE".equals(scenario)) {
@@ -200,7 +206,9 @@ public class PaymentService {
         tx.setInvoice(invoice);
         tx.setActorUserId(user.getId());
         tx.setIdempotencyKey(key);
-        tx.setProvider(provider.name());
+        tx.setProvider(CardReceipt.displayProvider(provider.name()));
+        tx.setCardLast4(receipt.last4);
+        tx.setCardBrand(receipt.brand);
         tx.setReference(outcome.reference());
         tx.setAmountTtc(invoice.getAmountTtc());
         tx.setCurrency("MAD");
@@ -279,19 +287,173 @@ public class PaymentService {
         return cancelView(org.getPlanTier().name(), org.getSubscriptionEndsAt());
     }
 
+    /** Factures du compte connecté (scope=mine) ou de son entreprise (scope=company), avec filtres et pagination. */
     @Transactional(readOnly = true)
-    public List<Map<String, Object>> list(User user, String scope) {
-        List<BillingInvoice> rows;
-        if ("company".equals(scope)) {
-            if (user.getRole() != Role.RECRUTEUR) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Réservé à l'entreprise.");
-            }
-            Membership m = organizations.requireMembership(user);
-            rows = invoices.findByOrganizationIdOrderByIssuedAtDesc(m.getOrganization().getId());
+    public Map<String, Object> list(User user, String scope, InvoiceFilters filters) {
+        List<BillingInvoice> scoped = "company".equals(scope) ? companyInvoices(user) : personalInvoices(user);
+        return page(user, scoped, filters);
+    }
+
+    /** Toutes les factures de la plateforme, pour l'administration : mêmes filtres, mêmes totaux. */
+    @Transactional(readOnly = true)
+    public Map<String, Object> listAll(InvoiceFilters filters) {
+        return page(null, invoices.findAllByOrderByIssuedAtDesc(), filters);
+    }
+
+    private Map<String, Object> page(User viewer, List<BillingInvoice> scoped, InvoiceFilters filters) {
+        List<BillingInvoice> perimeter = filters.parties(scoped);
+        List<BillingInvoice> selected = filters.select(perimeter);
+        List<Map<String, Object>> views;
+        if (viewer == null) {
+            views = selected.stream().map(billing::toInvoice).toList();
         } else {
-            rows = invoices.findByDebtorUserIdOrderByIssuedAtDesc(user.getId());
+            views = selected.stream().filter(row -> canView(viewer, row)).map(row -> view(viewer, row)).toList();
         }
-        return rows.stream().filter(row -> canView(user, row)).map(row -> view(user, row)).toList();
+        List<Map<String, Object>> matched = filters.search(views);
+        double total = 0.0;
+        for (Map<String, Object> row : matched) {
+            Object amount = row.get("amountTtc");
+            total += amount instanceof Number n ? n.doubleValue() : 0.0;
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("rows", filters.slice(matched));
+        out.putAll(filters.meta(perimeter, filters.byType(perimeter), matched.size(), total));
+        return out;
+    }
+
+    private List<BillingInvoice> companyInvoices(User user) {
+        if (user.getRole() != Role.RECRUTEUR) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Réservé à l'entreprise.");
+        }
+        Membership m = organizations.requireMembership(user);
+        return invoices.findByOrganizationIdOrderByIssuedAtDesc(m.getOrganization().getId());
+    }
+
+    private List<BillingInvoice> personalInvoices(User user) {
+        return invoices.findByDebtorUserIdOrderByIssuedAtDesc(user.getId());
+    }
+
+    /** Encaissements mensuels de la plateforme, packs et abonnements distincts, pour le graphique d'administration. */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> revenueByMonth(int months) {
+        YearMonth current = YearMonth.now(ZONE);
+        Map<String, double[]> buckets = new LinkedHashMap<>();
+        for (int i = months - 1; i >= 0; i--) {
+            buckets.put(current.minusMonths(i).toString(), new double[2]);
+        }
+        for (BillingInvoice row : invoices.findAll()) {
+            if (!"PAYEE".equals(row.canonicalStatus())) continue;
+            Instant paidAt = row.getPaidAt() == null ? row.getIssuedAt() : row.getPaidAt();
+            if (paidAt == null) continue;
+            double[] bucket = buckets.get(YearMonth.from(paidAt.atZone(ZONE)).toString());
+            if (bucket == null) continue;
+            bucket[0] += row.getAmountTtc();
+            if (InvoiceFilters.isPack(row)) bucket[1] += row.getAmountTtc();
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map.Entry<String, double[]> entry : buckets.entrySet()) {
+            Map<String, Object> month = new LinkedHashMap<>();
+            month.put("month", entry.getKey());
+            month.put("totalTtc", round2(entry.getValue()[0]));
+            month.put("packTtc", round2(entry.getValue()[1]));
+            month.put("subscriptionTtc", round2(entry.getValue()[0] - entry.getValue()[1]));
+            out.add(month);
+        }
+        return out;
+    }
+
+    private static double round2(double value) {
+        return Math.round(value * 100.0) / 100.0;
+    }
+
+    /** Une date lisible pour le texte français : jamais un Instant brut dans un message destiné à un humain. */
+    static String dayText(Instant instant) {
+        return instant == null ? "" : DAY.format(instant.atZone(ZONE));
+    }
+
+    /** Facturation réelle d'une entreprise, pour la fiche d'administration : formule, échéance, totaux. */
+    @Transactional(readOnly = true)
+    public Map<String, Object> orgBilling(Organization org) {
+        PlanTier tier = PlanTier.normalize(org.getPlanTier(), Role.RECRUTEUR);
+        Instant endsAt = org.getSubscriptionEndsAt();
+        List<BillingInvoice> rows = invoices.findByOrganizationIdOrderByIssuedAtDesc(org.getId());
+        Map<String, Object> out = billingBlock(tier, endsAt, org.isCancelAtPeriodEnd(), rows);
+        out.put("party", "organization");
+        out.put("partyId", org.getId());
+        out.put("partyLabel", org.getName());
+        return out;
+    }
+
+    /**
+     * Facturation réelle d'un compte, pour la fiche d'administration. Le périmètre est exactement
+     * celui de « /admin/invoices?debtorId= » : le bloc et la liste filtrable ne se contredisent jamais.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> userBilling(User user) {
+        PlanTier tier = PlanTier.normalize(user.getPlanTier(), user.getRole());
+        Instant endsAt = user.getSubscriptionEndsAt();
+        Map<String, Object> out = billingBlock(tier, endsAt, user.isCancelAtPeriodEnd(),
+                invoices.findByDebtorUserIdOrderByIssuedAtDesc(user.getId()));
+        out.put("party", "user");
+        out.put("partyId", user.getId());
+        out.put("partyLabel", user.getFullName());
+        return out;
+    }
+
+    /**
+     * Abonnement lu par son titulaire : la formule du compte pour un candidat, celle de l'entreprise
+     * pour un recruteur. Même bloc que la fiche d'administration, donc mêmes libellés et mêmes dates.
+     * « canCancel » reprend exactement la règle de « cancel » : l'interface ne propose jamais
+     * une résiliation que le serveur refuserait.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> ownSubscription(User user) {
+        if (user.getRole() == Role.RECRUTEUR) {
+            Membership m = organizations.requireMembership(user);
+            Organization org = m.getOrganization();
+            Map<String, Object> out = orgBilling(org);
+            out.put("canCancel", m.getOrgRole() == OrgRole.OWNER
+                    && PlanTier.normalize(org.getPlanTier(), Role.RECRUTEUR).isPaid()
+                    && !org.isCancelAtPeriodEnd());
+            return out;
+        }
+        Map<String, Object> out = userBilling(user);
+        out.put("canCancel", user.getRole() == Role.CANDIDAT
+                && user.getPlanTier() == PlanTier.PERFORMANCE
+                && !user.isCancelAtPeriodEnd());
+        return out;
+    }
+
+    /** Formule + échéance + totaux d'un périmètre donné (entreprise ou compte). */
+    private Map<String, Object> billingBlock(PlanTier tier, Instant endsAt, boolean cancelling, List<BillingInvoice> rows) {
+        boolean expired = endsAt != null && endsAt.isBefore(Instant.now());
+        double paid = 0.0;
+        double due = 0.0;
+        for (BillingInvoice row : rows) {
+            if ("PAYEE".equals(row.canonicalStatus())) paid += row.getAmountTtc();
+            else due += row.getAmountTtc();
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("planTier", tier.name());
+        out.put("planLabel", tier.displayLabel());
+        out.put("paidPlan", tier.isPaid());
+        out.put("renewsAt", endsAt == null ? "" : endsAt.toString());
+        out.put("renewsAtText", dayText(endsAt));
+        out.put("cancelAtPeriodEnd", cancelling);
+        out.put("statusLabel", subscriptionLabel(tier, endsAt, expired, cancelling));
+        out.put("invoiceCount", rows.size());
+        out.put("paidTtc", round2(paid));
+        out.put("dueTtc", round2(due));
+        return out;
+    }
+
+    /** Libellé français de l'abonnement, cohérent avec la règle d'accès : une formule expirée redevient gratuite. */
+    private static String subscriptionLabel(PlanTier tier, Instant endsAt, boolean expired, boolean cancelling) {
+        if (!tier.isPaid()) return "Sans abonnement payant";
+        if (endsAt == null) return "Actif · échéance non renseignée";
+        if (expired) return "Abonnement échu le " + dayText(endsAt);
+        if (cancelling) return "Résilié · accès jusqu'au " + dayText(endsAt);
+        return "Actif jusqu'au " + dayText(endsAt);
     }
 
     @Transactional(readOnly = true)
@@ -351,7 +513,7 @@ public class PaymentService {
             Organization org = m.getOrganization();
             if (org.isCancelAtPeriodEnd() && org.getSubscriptionEndsAt() != null && org.getSubscriptionEndsAt().isBefore(now)) {
                 organizations.downgradeExpired(org.getId());
-                audit.ok("SUBSCRIPTION_ENDED", user, "ORGANIZATION", org.getId(), "Retour à Essentiel");
+                audit.ok("SUBSCRIPTION_ENDED", user, "ORGANIZATION", org.getId(), "Retour à la formule Gratuit");
             }
         } catch (ResponseStatusException ignored) {
             // pas d'organisation : rien à clôturer
@@ -412,7 +574,9 @@ public class PaymentService {
         row.put("reference", tx.getReference());
         row.put("amountTtc", tx.getAmountTtc());
         row.put("currency", tx.getCurrency());
-        row.put("provider", tx.getProvider());
+        row.put("provider", CardReceipt.displayProvider(tx.getProvider()));
+        row.put("cardLast4", tx.getCardLast4() == null ? "" : tx.getCardLast4());
+        row.put("cardBrand", tx.getCardBrand() == null ? "" : tx.getCardBrand());
         row.put("failureReason", tx.getFailureReason() == null ? "" : tx.getFailureReason());
         row.put("invoice", billing.toInvoice(tx.getInvoice()));
         return row;
@@ -424,7 +588,7 @@ public class PaymentService {
         out.put("planTier", canon.name());
         out.put("planLabel", canon.displayLabel());
         out.put("premium", canon.isPaid());
-        out.put("paymentMode", "SIMULATED");
+        out.put("paymentMode", "CARD");
         return out;
     }
 
@@ -435,10 +599,11 @@ public class PaymentService {
                 || "ENTREPRISE".equals(tier) || "PERFORMANCE".equals(tier));
         out.put("cancelAtPeriodEnd", true);
         out.put("accessUntil", until == null ? "" : until.toString());
-        out.put("paymentMode", "SIMULATED");
+        out.put("accessUntilText", dayText(until));
+        out.put("paymentMode", "CARD");
         out.put("message", until == null
                 ? "Résiliation enregistrée. Aucune date de fin n'avait été fixée pour cet abonnement : l'accès déjà ouvert est conservé."
-                : "Résiliation enregistrée. L'accès reste ouvert jusqu'au " + until + ".");
+                : "Résiliation enregistrée. L'accès reste ouvert jusqu'au " + dayText(until) + ".");
         return out;
     }
 
@@ -446,7 +611,7 @@ public class PaymentService {
         return until == null ? "date de fin inconnue, accès conservé" : "fin " + until;
     }
 
-    private static void rejectCardData(Map<String, Object> body) {
+    static void rejectCardData(Map<String, Object> body) {
         if (body == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Requête vide.");
         for (String key : body.keySet()) {
             if (CARD_KEYS.contains(key.toLowerCase().replace("_", ""))) {

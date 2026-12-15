@@ -18,7 +18,7 @@
 - [ ] **Ne jamais** `git add docs/deploy-prep` ni `docs/audit-screenshots`
 - [ ] Suivre `docs/HIRELINK_GIT_SAFE_INCLUDE_LIST.md`
 - [ ] **Ne jamais** `git add backend/data`
-- [ ] `git diff --cached` ne contient **aucun** : mot de passe SMTP, clé API, dump SQL, `BEGIN RSA`, `$2a$` bcrypt massif
+- [ ] `git diff --cached` ne contient **aucun** : mot de passe SMTP, clé API, dump SQL, voir le fichier d'identifiants local (non versionné, non servi par l'application), `$2a$` bcrypt massif
 
 Commandes utiles :
 

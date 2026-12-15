@@ -16,6 +16,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
  * Suggestions d'entreprises, de métiers, lieux, nationalités, écoles, contrats, modes de travail et niveaux.
@@ -24,6 +26,7 @@ import java.util.Map;
  */
 @RestController
 @RequestMapping("/api/v1/catalog")
+@Tag(name = "Catalogue — suggestions", description = "Suggestions de termes et de métiers.")
 public class CatalogSuggestController {
 
     private static final int LIMIT = 24;
@@ -133,6 +136,7 @@ public class CatalogSuggestController {
         this.catalogTerms = catalogTerms;
     }
 
+    @Operation(summary = "Suggest")
     @GetMapping("/suggest")
     public List<Suggestion> suggest(
             @RequestParam(defaultValue = "job") String kind,
@@ -195,6 +199,7 @@ public class CatalogSuggestController {
      * Lieux du catalogue. Sans filtre : liste complète (cache drapeaux FE).
      * Avec {@code q} et/ou {@code country} : suggestions filtrées (villes non vides si pays fourni).
      */
+    @Operation(summary = "All places")
     @GetMapping("/places")
     public List<PlaceDto> allPlaces(
             @RequestParam(required = false) String q,

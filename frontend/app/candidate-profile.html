@@ -12,16 +12,16 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/tokens.css?v=20261103a" />
   <link rel="stylesheet" href="../css/design-system.css?v=20261106b" />
-  <link rel="stylesheet" href="../css/app.css?v=20261105l" />
+  <link rel="stylesheet" href="../css/app.css?v=20261130pro" />
   <link rel="stylesheet" href="../css/components.css?v=20261123cascade" />
   <link rel="stylesheet" href="../css/search.css?v=20261103d" />
   <link rel="stylesheet" href="../css/skills.css?v=20261103a" />
-  <link rel="stylesheet" href="../css/shell.css?v=20261105c" />
+  <link rel="stylesheet" href="../css/shell.css?v=20261214b" />
   <link rel="stylesheet" href="../css/candidate-guide.css?v=20261118v8" />
   <link rel="stylesheet" href="../css/mascotte.css?v=20261105i" />
   <link rel="stylesheet" href="../css/premium.css?v=20261107b" />
-  <link rel="stylesheet" href="../css/candidate-profile-v3.css?v=20261123cascade" />
-  <script data-role="CANDIDAT" src="../js/app-guard.js?v=20261101r"></script>
+  <link rel="stylesheet" href="../css/candidate-profile-v3.css?v=20261209t3" />
+  <script data-role="CANDIDAT" src="../js/app-guard.js?v=20261214b"></script>
   <script src="../js/theme.js?v=20261101r"></script>
 </head>
 <body class="rc" data-role="CANDIDAT" data-active="profile">
@@ -32,8 +32,8 @@
       <main class="rc-content" id="rc-content">
         <div class="page-title">
           <div>
-            <h1>Profil &amp; CV</h1>
-            <p class="muted">Importez un CV pour préremplir votre profil, ou saisissez tout à la main. Les deux chemins mènent au même enregistrement.</p>
+            <h1>Mon profil professionnel</h1>
+            <p class="muted">Tout est facultatif : vous pouvez postuler sans compléter. Renseigner votre parcours améliore seulement la compatibilité affichée avec les offres.</p>
           </div>
         </div>
 
@@ -121,10 +121,16 @@
               <div class="field">
                 <label for="pf-job-title">Titre professionnel</label>
                 <input id="pf-job-title" class="form-control" data-suggest="job" data-catalog-proposal="true" maxlength="120" placeholder="ex. Développeuse Full-Stack" autocomplete="off" />
+                <div class="field-ai">
+                  <button type="button" class="btn btn-ghost btn-sm" id="pf-headline-ai" data-ai-cost>Proposer une accroche</button>
+                </div>
               </div>
               <div class="field field-full">
                 <label for="pf-presentation">Présentation</label>
                 <textarea id="pf-presentation" class="form-control" rows="3" maxlength="800" placeholder="Quelques lignes sur votre parcours et ce que vous recherchez."></textarea>
+                <div class="field-ai">
+                  <button type="button" class="btn btn-ghost btn-sm" id="pf-presentation-ai" data-ai-cost>Proposer une présentation</button>
+                </div>
               </div>
             </div>
           </section>
@@ -136,7 +142,7 @@
             </div>
             <div class="panel-body">
               <div id="pf-exp-list" class="career-list" aria-live="polite"></div>
-              <p class="muted" id="pf-exp-empty">Aucune expérience encore. Ajoutez un poste, une entreprise et vos missions.</p>
+              <p class="muted" id="pf-exp-empty">Aucune expérience encore. Ajoutez un poste, un stage ou un projet (PFA / PFE) avec son établissement et vos missions.</p>
             </div>
           </section>
 
@@ -158,17 +164,16 @@
                 <label for="pf-level">Niveau d'expérience</label>
                 <select id="pf-level">
                   <option value="">—</option>
-                  <option>Stagiaire</option>
-                  <option>Junior</option>
-                  <option>Confirmé</option>
-                  <option>Senior</option>
-                  <option>Lead</option>
-                  <option>Manager</option>
+                  <option value="NONE">Aucune expérience requise</option>
+                  <option value="JUNIOR">Débutant (moins de 2 ans)</option>
+                  <option value="INTERMEDIATE">Confirmé (2 à 5 ans)</option>
+                  <option value="SENIOR">Senior (5 à 10 ans)</option>
+                  <option value="EXPERT">Expert (plus de 10 ans)</option>
                 </select>
               </div>
               <div class="field">
                 <label for="pf-availability">Disponibilité</label>
-                <input id="pf-availability" class="form-control" data-suggest="availability" data-catalog-proposal="true" maxlength="40" placeholder="ex. Immédiate, 1 mois" autocomplete="off" />
+                <input id="pf-availability" class="form-control" data-suggest="availability" data-catalog-proposal="true" maxlength="40" placeholder="ex. Immédiatement, 1 mois, ou une date" autocomplete="off" />
               </div>
               <div class="field">
                 <label for="pf-mode">Mode de travail</label>
@@ -235,8 +240,8 @@
           <div class="cv-preview-col">
             <header class="cv-col-head">
               <div>
-                <h2>Votre document</h2>
-                <p class="muted">PDF texte ou DOCX pour préremplir le profil, ou passez directement à la saisie manuelle. Le fichier n’est définitif qu’après enregistrement (étape 3).</p>
+                <h2>Mon CV principal</h2>
+                <p class="muted">Le CV utilisé par défaut dans vos candidatures. PDF texte ou DOCX pour préremplir le profil, ou passez directement à la saisie manuelle. Le fichier n’est définitif qu’après enregistrement (étape 3).</p>
               </div>
             </header>
             <div class="cv-toolbar">
@@ -272,7 +277,7 @@
 
           <aside class="cv-analysis cv-cascade" id="cv-analysis">
             <header class="cv-col-head">
-              <h2>Lecture en cascade</h2>
+              <h2>Importation et extraction</h2>
               <p class="muted">Chaque bloc est du contenu à valider, du haut vers le bas. Rien n’est enregistré sans votre accord.</p>
             </header>
             <div id="cv-extract-review" class="cv-extract-review cv-cascade-step" hidden>
@@ -293,7 +298,7 @@
                 <div class="cv-section-field"><label for="cv-experience">Expériences</label><textarea id="cv-experience" rows="6"></textarea></div>
                 <div id="cv-exp-list" class="cv-exp-list" aria-live="polite"></div>
                 <p class="muted" id="cv-exp-note"></p>
-                <button type="button" class="btn btn-ghost btn-sm" id="cv-exp-add">Ajouter une expérience lue</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="cv-exp-add">Ajouter une expérience ou un projet</button>
                 <div class="cv-section-field"><label for="cv-projects">Projets académiques</label><textarea id="cv-projects" rows="4"></textarea></div>
                 <div class="cv-section-field"><label for="cv-education">Formation</label><textarea id="cv-education" rows="4"></textarea></div>
                 <div class="cv-section-field"><label for="cv-skills-read">Compétences</label><textarea id="cv-skills-read" rows="3"></textarea></div>
@@ -314,12 +319,19 @@
             <button type="button" class="btn btn-ghost btn-sm" id="cv-more">Voir le détail des sections</button>
             <div class="coach-log" id="coach-log" hidden></div>
             <p class="muted" id="coach-status" aria-live="polite"></p>
+            <h3 class="detail-sub">Suggestions IA</h3>
             <button type="button" class="btn btn-primary" id="coach-analyze" data-ai-cost>Faire la synthèse</button>
             <p class="muted">Facultatif : en demandant la synthèse, le texte des sections CV affichées (identité, expérience, formation, compétences et langues, jusqu’à 4 000 caractères) est transmis au fournisseur IA. Si aucune section n’est saisie, seules vos compétences sont envoyées.</p>
           </aside>
         </section>
+        <section class="panel" id="cv-sent-history-panel">
+          <div class="panel-head"><h2>Historique des CV envoyés</h2></div>
+          <div class="panel-body">
+            <p class="muted" style="margin-top:0">Chaque candidature a gardé sa propre copie du CV au moment de l’envoi : renommer ou supprimer un CV de la bibliothèque ne change rien à ce qui a été lu par le recruteur.</p>
+            <div id="cv-sent-history" aria-live="polite"><p class="muted">Chargement…</p></div>
+          </div>
+        </section>
         </div>
-      
       </main>
     </div>
   </div>
@@ -327,16 +339,17 @@
   <script defer src="../js/mascotte.js?v=20261105i"></script>
   <script defer src="../js/premium.js?v=20261106g"></script>
   <script defer src="../js/ui.js?v=20261106g"></script>
-  <script defer src="../js/api.js?v=20261130c"></script>
+  <script defer src="../js/api.js?v=20261214b"></script>
   <script defer src="../js/search.js?v=20261101r"></script>
   <script defer src="../js/places.js?v=20261103h"></script>
-  <script defer src="../js/credits.js?v=20261123cvsec"></script>
-  <script defer src="../js/app-shell.js?v=20261130c"></script>
+  <script defer src="../js/credits.js?v=20261215b4"></script>
+  <script defer src="../js/dates.js?v=20261209t4"></script>
+  <script defer src="../js/app-shell.js?v=20261215b"></script>
   <script defer src="../js/candidate-guide.js?v=20261121a"></script>
-  <script defer src="../js/growth.js?v=20261118c"></script>
+  <script defer src="../js/growth.js?v=20261214b"></script>
   <script defer src="../js/skills.js?v=20261122a"></script>
   <script defer src="../js/suggest.js?v=20261122a"></script>
-  <script defer src="../js/candidate-profile.js?v=20261124replace"></script>
-  <script defer src="../js/candidate-cv-library.js?v=20261124t01"></script>
+  <script defer src="../js/candidate-profile.js?v=20261215a"></script>
+  <script defer src="../js/candidate-cv-library.js?v=20261213a"></script>
 </body>
 </html>

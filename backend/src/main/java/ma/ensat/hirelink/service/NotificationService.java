@@ -86,6 +86,17 @@ public class NotificationService {
         return row;
     }
 
+    /** Alerte destinée à tous les administrateurs (annulation expert, blocage, suspension). */
+    @Transactional
+    public int notifyAdmins(String link, String title, String body, String kind) {
+        int sent = 0;
+        for (User admin : users.findByRole(ma.ensat.hirelink.model.Role.ADMINISTRATEUR)) {
+            push(link, admin.getId(), title, body, kind == null ? "PREP_ALERT" : kind);
+            sent++;
+        }
+        return sent;
+    }
+
     @Transactional(readOnly = true)
     public List<InAppNotification> mine(User user) {
         return repository.findByUserIdOrderByCreatedAtDescIdDesc(user.getId());

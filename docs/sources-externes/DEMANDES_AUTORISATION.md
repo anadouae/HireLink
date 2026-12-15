@@ -6,7 +6,7 @@ Les adresses de contact indiquées sont celles publiées par chaque site.
 Tant qu'aucun accord écrit n'est reçu, les connecteurs correspondants restent désactivés
 (`hirelink.external-jobs.jawb.enabled=false`, `...alwadifa.enabled=false`, `...teletravail.enabled=false`)
 et Dreamjob.ma n'a aucun connecteur. Après un accord écrit, il suffit de passer la propriété à `true`
-(dans `application-realdb.properties` ou `application-local.properties`) et de redémarrer le backend.
+(dans `application-realdb.properties` ou voir le fichier d'identifiants local (non versionné, non servi par l'application)) et de redémarrer le backend.
 
 ## 1. Jawb.ma, Alwadifa Maroc et Teletravail.ma
 

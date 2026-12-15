@@ -13,11 +13,14 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 /** Référentiel de compétences : recherche tolérante aux fautes (saisie libre) et classement par catégorie. */
 @RestController
 @RequestMapping("/api/v1/skills")
 @Validated
+@Tag(name = "Compétences", description = "Référentiel de compétences.")
 public class SkillController {
 
     private static final int SUGGEST_LIMIT = 10;
@@ -31,12 +34,14 @@ public class SkillController {
     }
 
     @PreAuthorize("hasAnyRole('CANDIDAT','RECRUTEUR','ADMINISTRATEUR')")
+    @Operation(summary = "Suggest")
     @GetMapping("/suggest")
     public List<SkillCatalogService.Suggestion> suggest(@RequestParam @Size(max = 80) String q) {
         return catalog.search(q, SUGGEST_LIMIT);
     }
 
     @PreAuthorize("hasAnyRole('CANDIDAT','RECRUTEUR','ADMINISTRATEUR')")
+    @Operation(summary = "Classify")
     @PostMapping("/classify")
     public List<SkillCatalogService.Group> classify(@Valid @RequestBody ClassifyRequest body) {
         return catalog.classify(body.skills());

@@ -107,6 +107,7 @@ class ExternalJobAndCvIntegrationTest {
         User admin = compte(Role.ADMINISTRATEUR);
         User candidate = compte(Role.CANDIDAT);
         candidate.setSkills("Java, SQL");
+        candidate.setPlanTier(PlanTier.PERFORMANCE); // score indicatif réservé au Pro candidat (30/11/2026)
         users.save(candidate);
         ResponseEntity<String> anonymous = http.postForEntity("/api/v1/external-offers/sync", null, String.class);
         assertEquals(HttpStatus.UNAUTHORIZED, anonymous.getStatusCode());

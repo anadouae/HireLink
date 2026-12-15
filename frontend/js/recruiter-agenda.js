@@ -53,8 +53,8 @@
   function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
   function startOfWeek(d) { const x = startOfDay(d); const wd = (x.getDay() + 6) % 7; return addDays(x, -wd); }
   function sameDay(a, b) { return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
-  const fmt = (d, o) => d.toLocaleDateString("fr-FR", o);
-  const hhmm = (d) => d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const fmt = (d) => window.HireLinkDates.dateWithWeekday(d);
+  const hhmm = (d) => window.HireLinkDates.time(d);
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
   /* ------------------------------------------------------------ données */
@@ -111,16 +111,16 @@
   }
   function evAttrs(e) {
     return ' data-ev="' + e.a.id + '" data-focus="' + (e.a.isOrganizationEvent ? "event:" + e.a.eventId : "interview:" + e.a.id + " application:" + e.a.id) + '" tabindex="0" role="button" aria-label="' +
-      esc((e.a.candidateName || "Candidat") + ", " + fmt(e.start, { weekday: "long", day: "numeric", month: "long" }) + " " + hhmm(e.start) + (e.cancelled ? ", annulé" : "")) + '"';
+      esc((e.a.candidateName || "Candidat") + ", " + window.HireLinkDates.dateWithWeekday(e.start) + " " + hhmm(e.start) + (e.cancelled ? ", annulé" : "")) + '"';
   }
   function titleText() {
-    if (view === "month") return cap(fmt(cursor, { month: "long", year: "numeric" }));
-    if (view === "day") return cap(fmt(cursor, { weekday: "long", day: "numeric", month: "long", year: "numeric" }));
+    if (view === "month") return window.HireLinkDates.month(cursor);
+    if (view === "day") return cap(window.HireLinkDates.dateWithWeekday(cursor));
     if (view === "list") return "À venir";
     const a = startOfWeek(cursor), b = addDays(a, 6);
     return a.getMonth() === b.getMonth()
-      ? a.getDate() + " – " + b.getDate() + " " + fmt(b, { month: "long", year: "numeric" })
-      : fmt(a, { day: "numeric", month: "short" }) + " – " + fmt(b, { day: "numeric", month: "short", year: "numeric" });
+      ? window.HireLinkDates.date(a) + " – " + window.HireLinkDates.date(b)
+      : window.HireLinkDates.dayMonth(a) + " – " + window.HireLinkDates.date(b);
   }
 
   function render() {
@@ -167,7 +167,7 @@
     const days = Math.round((Date.now() - d.getTime()) / DAY);
     if (days <= 0) return "modifié aujourd’hui";
     if (days === 1) return "modifié hier";
-    return "modifié " + fmt(d, { day: "numeric", month: "short" });
+    return "modifié " + window.HireLinkDates.dayMonth(d);
   }
   const noteEl = (id) => document.querySelector('.ag-note[data-note="' + id + '"]');
   async function postNote(body) { return HireLinkAPI.api("/organizations/mine/notes", { method: "POST", body }); }
@@ -523,7 +523,7 @@
       const dayEv = inRange(list, d, addDays(d, 1));
       const out = d.getMonth() !== cursor.getMonth();
       html += '<div class="ag-mcell' + (out ? " is-out" : "") + (sameDay(d, today) ? " is-today" : "") + ((d.getDay() + 6) % 7 >= 5 ? " is-weekend" : "") +
-        '" data-day="' + d.getTime() + '"><button type="button" class="ag-mnum" data-goday="' + d.getTime() + '" aria-label="' + esc(fmt(d, { weekday: "long", day: "numeric", month: "long" })) + '">' + d.getDate() + "</button>";
+        '" data-day="' + d.getTime() + '"><button type="button" class="ag-mnum" data-goday="' + d.getTime() + '" aria-label="' + esc(window.HireLinkDates.dateWithWeekday(d)) + '">' + d.getDate() + "</button>";
       const max = mobile() ? 0 : 3;
       dayEv.slice(0, max).forEach((e) => {
         html += '<div class="' + evClass(e) + ' is-chip"' + evAttrs(e) + '><i class="iv-light-green" aria-hidden="true"></i><time>' + hhmm(e.start) + "</time><b>" + esc(e.a.candidateName || "Événement") + "</b></div>";
@@ -569,7 +569,7 @@
     let html = '<div class="ag-tg" style="--cols:' + days.length + ";--hour:" + HOUR_PX + 'px"><div class="ag-tg-head"><span class="ag-tg-gutter"></span>';
     days.forEach((d) => {
       html += '<button type="button" class="ag-tg-day' + (sameDay(d, today) ? " is-today" : "") + '" data-goday="' + d.getTime() + '"><small>' +
-        esc(fmt(d, { weekday: "short" })) + "</small><b>" + d.getDate() + "</b></button>";
+        esc(window.HireLinkDates.weekdayShort(d)) + "</small><b>" + d.getDate() + "</b></button>";
     });
     html += '</div><div class="ag-tg-scroll" id="ag-scroll"><div class="ag-tg-body" style="height:' + (h1 - h0) * HOUR_PX + 'px"><div class="ag-tg-hours">';
     for (let h = h0; h < h1; h++) html += '<span style="top:' + (h - h0) * HOUR_PX + 'px">' + String(h).padStart(2, "0") + ":00</span>";
@@ -621,7 +621,7 @@
     byDay.forEach((items, k) => {
       const d = new Date(k);
       const rel = sameDay(d, new Date()) ? "Aujourd’hui · " : sameDay(d, addDays(new Date(), 1)) ? "Demain · " : "";
-      html += '<section class="ag-lday"><h2><span class="ag-lnum' + (rel.startsWith("Aujourd") ? " is-today" : "") + '">' + d.getDate() + "</span>" + esc(rel + cap(fmt(d, { weekday: "long", month: "long", year: "numeric" }))) + "</h2>";
+      html += '<section class="ag-lday"><h2><span class="ag-lnum' + (rel.startsWith("Aujourd") ? " is-today" : "") + '">' + d.getDate() + "</span>" + esc(rel + window.HireLinkDates.dateWithWeekday(d)) + "</h2>";
       items.forEach((e) => {
         html += '<div class="' + evClass(e) + ' is-row"' + evAttrs(e) + '><time>' + hhmm(e.start) + "<small>" + hhmm(e.end) + "</small></time><i></i>" +
           "<div><b><i class=\"iv-light-green\" aria-hidden=\"true\"></i>" + esc(e.a.candidateName || "Événement") + "</b><span>" + esc(e.a.isOrganizationEvent ? [CATEGORY_FR[e.a.interviewKind] || "Événement", e.a.interviewLocation].filter(Boolean).join(" · ") : [e.a.jobTitle, KIND_FR[e.a.interviewKind], TYPE_FR[e.a.interviewType], e.a.interviewLocation].filter(Boolean).join(" · ")) + "</span></div>" +
@@ -683,7 +683,7 @@
     const end = new Date(start.getTime() + (event.durationMinutes || 60) * 60000);
     const sheet = $("ag-sheet");
     $("ag-sheet-title").textContent = event.title;
-    $("ag-sheet-sub").textContent = [fmt(start, { weekday: "long", day: "numeric", month: "long" }), hhmm(start) + " – " + hhmm(end)].join(" · ");
+    $("ag-sheet-sub").textContent = [window.HireLinkDates.dateWithWeekday(start), hhmm(start) + " – " + hhmm(end)].join(" · ");
     sheet.className = "ag-sheet t-event";
     $("ag-sheet-body").innerHTML =
       '<div class="ag-event-note"><strong>Notes</strong><p>' + esc(event.description || "Aucune note.") + "</p></div>" +

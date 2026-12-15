@@ -163,3 +163,13 @@
 @media (prefers-reduced-motion: reduce) {
   .ow-overlay, .ow-panel { transition: none; animation: none; }
 }
+
+
+/* Questions au candidat, etape Profil recherche */
+.ow-q-list { display: grid; gap: 0.85rem; }
+.ow-q-card { border: 1px solid var(--line, rgba(26, 18, 20, 0.1)); border-radius: 14px; padding: 0.9rem 1rem; background: var(--surface, #fff); display: grid; gap: 0.55rem; }
+.ow-q-n { margin: 0; font-size: var(--text-xs); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft, #8a8285); font-weight: 700; }
+.ow-q-choices { display: grid; gap: 0.4rem; }
+.ow-q-choice { display: flex; gap: 0.4rem; align-items: center; }
+.ow-q-choice .input { flex: 1; }
+.ow-q-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }

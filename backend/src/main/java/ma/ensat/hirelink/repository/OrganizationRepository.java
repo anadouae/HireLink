@@ -28,4 +28,20 @@ public interface OrganizationRepository extends JpaRepository<Organization, Long
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT o FROM Organization o WHERE o.id = :id")
     Optional<Organization> findByIdForUpdate(@Param("id") Long id);
+
+    /**
+     * Vues sponsorisées : débit atomique de {@code n} vues sur le mois {@code period}, borné par {@code max}.
+     * Nouveau mois = compteur remis à zéro. Retourne 0 si le stock ne suffit pas (aucune écriture).
+     */
+    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true)
+    @Query(value = """
+            UPDATE organizations
+               SET sponsored_views_used = CASE WHEN sponsored_views_period = :period
+                                               THEN sponsored_views_used + :n ELSE :n END,
+                   sponsored_views_period = :period
+             WHERE id = :id
+               AND (CASE WHEN sponsored_views_period = :period THEN sponsored_views_used ELSE 0 END) + :n <= :max
+            """, nativeQuery = true)
+    int consumeSponsoredViews(@Param("id") Long id, @Param("period") String period,
+                              @Param("n") int n, @Param("max") int max);
 }

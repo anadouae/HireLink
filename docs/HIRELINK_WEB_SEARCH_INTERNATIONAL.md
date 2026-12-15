@@ -51,7 +51,7 @@ HIRELINK_JOOBLE_API_KEY=...
 
 ## Limites assumées
 
-- Remotive / Remote OK / Arbeitnow renvoient souvent l’URL de **leur** fiche offre (redirection possible vers l’employeur), pas toujours l’ATS employeur en clair.
+- Remotive / Remote OK / Arbeitnow renvoient souvent l’URL de **leur** fiche offre (redirection possible vers l’employeurvoir le fichier d'identifiants local (non versionné, non servi par l'application) toujours l’ATS employeur en clair.
 - Maroc on-site riche nécessite une clé Jooble MA (ou autre partenariat).
 - Arbeitnow : usage commercial produit à clarifier si mise en production hors démo académique.
 - Sans cutover + `web-search.enabled=true` sur le JAR live, la démo 8081 reste en mode indexé uniquement.

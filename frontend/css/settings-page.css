@@ -11,3 +11,12 @@
 .rc-logo--round { border-radius: 50%; }
 .rc-panel > .rc-card + .rc-card { margin-top: 1rem; }
 .rc-plan .rc-card-foot:not(:has(> :not([hidden]))) { display: none; }
+
+/* Section unique « Mes packs et abonnements » : formule, échéance, packs réservés et factures. */
+.rc-bill-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; }
+.rc-bill-grid > div { background: var(--surface-2, #faf7f3); border: 1px solid var(--line, #e8ded7); border-radius: 12px; padding: 0.7rem 0.85rem; }
+.rc-bill-k { display: block; margin-bottom: 0.2rem; font-size: var(--text-xs); letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-soft); }
+.rc-bill-actions { margin-top: 0.85rem; }
+.rc-bill-h { margin: 1.4rem 0 0.5rem; font-size: var(--text-sm); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); }
+.rc-bill-empty { margin: 0; padding: 1.1rem 0; text-align: center; font-size: var(--text-sm); color: var(--ink-faint); }
+.rc-panel > .rc-card + .rc-plan-grid { margin-top: 1.1rem; }

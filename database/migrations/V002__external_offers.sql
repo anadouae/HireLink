@@ -1,8 +1,8 @@
--- HireLink — tables des offres externes.
--- Idempotent : un second passage ne modifie pas les lignes déjà présentes.
--- N'efface aucune table existante. À lancer sur la base choisie, jamais en aveugle sur une autre.
--- Hibernate (ddl-auto=update) crée les mêmes tables au démarrage si elles manquent.
--- Ce script reste la forme explicite, vérifiable avant un démarrage.
+-- HireLink â€” tables des offres externes.
+-- Idempotent : un second passage ne modifie pas les lignes dÃ©jÃ  prÃ©sentes.
+-- N'efface aucune table existante. Ã€ lancer sur la base choisie, jamais en aveugle sur une autre.
+-- Hibernate (ddl-auto=update) crÃ©e les mÃªmes tables au dÃ©marrage si elles manquent.
+-- Ce script reste la forme explicite, vÃ©rifiable avant un dÃ©marrage.
 
 CREATE TABLE IF NOT EXISTS external_job_offers (
   id              BIGINT(20)    NOT NULL AUTO_INCREMENT,

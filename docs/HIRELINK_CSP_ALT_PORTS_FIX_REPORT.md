@@ -52,7 +52,7 @@ Homogénéisation **explicite** (pas de wildcard) :
 - `connect-src` : `'self'` + mêmes hôtes API + `https://accounts.google.com` (si déjà présent)
 
 Fichiers touchés :
-`index.html`, `auth.html`, `checkout.html`, `about.html`, `company.html`, `help.html`, `security.html`, `set-password.html`,
+`index.html`, `auth.html`, `checkout.html`, `about.html`, `company.html`, `help.html`, `security.html`, voir le fichier d'identifiants local (non versionné, non servi par l'application),
 `app/account.html`, `app/admin.html`, `app/candidate*.html`, `app/notifications.html`, `app/recruiter*.html` (hors pages sans meta CSP), `app/security.html`.
 
 ### Backend — CORS / WebAuthn

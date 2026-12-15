@@ -31,21 +31,21 @@
     if (!p.length) return "?";
     return (p.length === 1 ? p[0].slice(0, 2) : p[0][0] + p[p.length - 1][0]).toUpperCase();
   }
+  var Dates = global.HireLinkDates;
   function fmtDate(v) {
-    if (!v) return "—";
-    var d = new Date(v);
-    return isNaN(d) ? "—" : d.toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" });
+    return Dates.date(v);
   }
   function fmtDateTime(v) {
-    if (!v) return "—";
-    var d = new Date(v);
-    return isNaN(d) ? "—" : d.toLocaleString("fr-FR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+    return Dates.dateTime(v);
+  }
+  /** Mois libellé pour les axes de graphiques (« déc. 26 »), jamais pour une date de document. */
+  function fmtMonth(v) {
+    var d = Dates.parse(v && String(v).length === 7 ? String(v) + "-01" : v);
+    return d ? Dates.month(d) : "—";
   }
   /** Date du jour dans le fuseau du poste, au format attendu par les champs type="date". */
   function localDate(v) {
-    var d = v ? new Date(v) : new Date();
-    if (isNaN(d)) return "";
-    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    return Dates.iso(v);
   }
   function ago(v) {
     if (!v) return "";
@@ -179,6 +179,25 @@
   function isCreator() { return role() === "OWNER"; }
   function canManage() { return !isHM(); }
 
+  /** Créateur, ou recruteur sans département : traite toutes les offres de l'entreprise. */
+  function canTreatAllDepartments() {
+    if (isHM()) return false;
+    if (isCreator()) return true;
+    var o = orgInfo || cacheGet("org");
+    return !o || !o.myDepartmentId;
+  }
+
+  /** Traiter (modifier, pipeline, répondre) vs consulter une offre d'un autre département. */
+  function canTreatOffer(offer) {
+    if (isHM()) return false;
+    if (canTreatAllDepartments()) return true;
+    var o = orgInfo || cacheGet("org");
+    var mine = o && o.myDepartmentId;
+    if (!mine) return true;
+    if (!offer) return false;
+    return offer.departmentId != null && String(offer.departmentId) === String(mine);
+  }
+
   /** Offre réellement ouverte aux candidatures : publiée, non suspendue, ni clôturée ni archivée. */
   function isLiveOffer(o) { return !!(o && o.published && !o.suspended && !o.closedAt && !o.archivedAt); }
 
@@ -209,6 +228,8 @@
         { id: "agenda", href: "recruiter-agenda.html", label: "Agenda", icon: "calendar" },
         { id: "assistant", href: "recruiter-assistant.html", label: "Assistant IA", icon: "spark" },
         { section: "Organisation" },
+        { id: "parcours", href: "parcours.html", label: "Mon parcours", icon: "flag" },
+        { id: "verification", href: "verification.html", label: "Vérification", icon: "shield" },
         { id: "notifications", href: "notifications.html", label: "Notifications", icon: "bell", badge: true },
         { id: "team", href: "recruiter-team.html", label: "Entreprise & équipe", icon: "building" },
         { id: "security", href: "security.html", label: "Sécurité", icon: "shield" },
@@ -228,6 +249,7 @@
         { id: "companies", href: "candidate-companies.html", label: "Entreprises suivies", icon: "building" },
         { id: "prep", href: "candidate-prep.html", label: "Préparation professionnelle", icon: "spark" },
         { section: "Compte" },
+        { id: "parcours", href: "parcours.html", label: "Mon parcours", icon: "flag" },
         { id: "notifications", href: "notifications.html", label: "Notifications", icon: "bell", badge: true },
         { id: "security", href: "security.html", label: "Sécurité", icon: "shield" },
         { id: "settings", href: "candidate-settings.html", label: "Paramètres", icon: "settings" },
@@ -235,15 +257,17 @@
       menu: [["candidate-profile.html", "user", "Mon profil"], ["security.html", "shield", "Sécurité"], ["candidate-settings.html", "settings", "Paramètres"], ["../help.html", "help", "Help"], ["../support.html", "inbox", "Support"]],
     },
     ADMINISTRATEUR: {
-      home: "admin.html", label: "Administration", plans: null, premiumKey: null, noBell: true, noSearch: true, adminChrome: true,
+      home: "admin.html", label: "Administration", plans: null, premiumKey: null, noBell: true, noSearch: false, adminChrome: true,
       nav: [
         { id: "dash", href: "admin.html#dash", label: "Aperçu", icon: "chart" },
+        { id: "verification", href: "admin.html#verification", label: "Vérification", icon: "shield", badgeKey: "verification" },
+        { id: "sources", href: "admin.html#sources", label: "Sources de recherche", icon: "search" },
+        { id: "billing", href: "admin.html#billing", label: "Facturation", icon: "card", badgeKey: "billing" },
         { id: "users", href: "admin.html#users", label: "Utilisateurs", icon: "users", badgeKey: "users" },
         { id: "orgs", href: "admin.html#orgs", label: "Entreprises", icon: "building", badgeKey: "orgs" },
         { id: "offers", href: "admin.html#offers", label: "Offres", icon: "briefcase", badgeKey: "offers" },
         { id: "apps", href: "admin.html#apps", label: "Candidatures", icon: "columns", badgeKey: "apps" },
         { id: "prep", href: "admin.html#prep", label: "Préparation & experts", icon: "spark" },
-        { id: "billing", href: "admin.html#billing", label: "Facturation", icon: "card", badgeKey: "billing" },
         { id: "logs", href: "admin.html#logs", label: "Journaux", icon: "file", badgeKey: "logs" },
         { id: "settings", href: "admin.html#settings", label: "Réglages", icon: "settings" },
       ],
@@ -253,13 +277,15 @@
       home: "trainer.html", label: "Espace expert", plans: null, premiumKey: null,
       search: "Candidat, pack…", searchGo: function (q) { return "trainer.html?q=" + encodeURIComponent(q); },
       nav: [
-        { id: "requests", href: "trainer.html#demandes", label: "Demandes", icon: "users" },
+        { id: "dashboard", href: "trainer.html#tableau", label: "Tableau de bord", icon: "home" },
+        { id: "clients", href: "trainer.html#clients", label: "Clients & packs", icon: "users" },
         { id: "planning", href: "trainer.html#planning", label: "Planning", icon: "calendar" },
-        { id: "messages", href: "trainer.html#messages", label: "Messagerie", icon: "inbox" },
         { id: "payments", href: "trainer.html#paiements", label: "Paiements", icon: "card" },
-        { id: "ratings", href: "trainer.html#avis", label: "Avis", icon: "spark" },
+        { id: "history", href: "trainer.html#historique", label: "Historique", icon: "briefcase" },
         { id: "profile", href: "trainer.html#profil", label: "Profil", icon: "user" },
+        { id: "verification", href: "verification.html", label: "Mon dossier", icon: "shield" },
         { section: "Compte" },
+        { id: "parcours", href: "parcours.html", label: "Mon parcours", icon: "flag" },
         { id: "notifications", href: "notifications.html", label: "Notifications", icon: "bell", badge: true },
         { id: "security", href: "security.html", label: "Sécurité", icon: "shield" },
       ],
@@ -333,12 +359,10 @@
     var el = document.createElement("div");
     el.id = "adm-top-identity";
     el.className = "adm-top-identity";
-    el.innerHTML = '<div class="adm-top-who"><strong>' + esc(session.fullName || "Administrateur") + "</strong><span>Administrateur</span></div>" +
-      '<button type="button" class="btn btn-ghost btn-sm" id="adm-top-logout">Déconnexion</button>';
+    el.innerHTML = '<div class="adm-top-who"><strong>' + esc(session.fullName || "Administrateur") + "</strong><span>Administrateur</span></div>";
     var actions = bar.querySelector(".rc-actions");
     if (actions) bar.insertBefore(el, actions);
     else bar.appendChild(el);
-    document.getElementById("adm-top-logout").addEventListener("click", function () { logout(); });
   }
 
   /* Barre latérale repliable (bureau) : icônes seules + infobulles, choix mémorisé. */
@@ -380,7 +404,7 @@
     var o = orgInfo || cacheGet("org");
     if (!o) return;
     name.textContent = o.name || "Organisation";
-    document.getElementById("rc-orgrole").textContent = (ROLE_FR[o.myRole] || "Recruteur") + (o.verified ? " · vérifiée" : " · non vérifiée");
+    document.getElementById("rc-orgrole").textContent = (o.roleLabel || ROLE_FR[o.myRole] || "Recruteur") + (o.verified ? " · vérifiée" : " · non vérifiée");
     var mark = document.getElementById("rc-orgmark");
     var src = o.logoUrl ? HireLinkAPI.mediaUrl(o.logoUrl) : "";
     if (src) {
@@ -433,6 +457,7 @@
       '<button type="button" class="rc-iconbtn rc-burger" id="rc-burger" aria-label="Ouvrir le menu">' + svg("menu") + "</button>" +
       (CFG.noSearch ? '<span class="rc-spacer"></span>' : '<label class="rc-search">' + svg("search") + '<input type="search" id="rc-search" placeholder="' + esc((opts.search && opts.search.placeholder) || CFG.search) + '" autocomplete="off" aria-label="Rechercher" /></label>') +
       '<div class="rc-actions">' +
+      (session && session.role === "CANDIDAT" ? '<a class="rc-packbadge" id="rc-packbadge" href="candidate-prep.html#prep-mine-t" hidden></a>' : "") +
       (CFG.plans ? '<a class="rc-crown' + (premiumOn() ? " is-on" : "") + '" href="' + plansHref() + '" title="Formules">' + svg("crown") + "<span>" + (premiumOn() ? (HireLinkAPI.planLabel ? HireLinkAPI.planLabel((session && session.planTier) || "") : "Formule active") : "Voir les formules") + "</span></a>" : "") +
       '<button type="button" class="rc-iconbtn" id="rc-theme" aria-label="Changer de thème">' + svg(dark ? "sun" : "moon") + "</button>" +
       (CFG.noBell ? "" : '<button type="button" class="rc-iconbtn" id="rc-bell" aria-label="Notifications" aria-haspopup="true">' + svg("bell") + '<span class="rc-dot" id="rc-bell-dot" hidden>0</span></button>') +
@@ -798,10 +823,76 @@
     HireLinkGrowth.maybeSuggest({
       seatsUsed: o.memberCount,
       seatsMax: o.maxMembers,
-      offersUsed: o.activeOffers,
-      offersMax: o.offersUnlimited ? null : o.activeOfferLimit,
+      // Gratuit : quota d'offres publiées dans le mois (illimité en HireLink Pro).
+      offersUsed: o.offersPublishedThisMonth,
+      offersMax: o.monthlyPublishLimit != null && Number(o.monthlyPublishLimit) > 0 ? Number(o.monthlyPublishLimit) : null,
       tier: o.planTier,
     });
+  }
+
+  /* ------------------------------------------------- pack acheté (barre du haut) */
+  // Règle : le pack payé le plus récent encore en cours (non terminé) ; à défaut le dernier pack payé.
+  // Les demandes annulées ou non payées ne sont jamais affichées.
+  function packCacheKey() { return "hirelink.packBadge." + String((session && (session.userId || session.id || session.email)) || ""); }
+  function paintPackBadge(info) {
+    var el = document.getElementById("rc-packbadge");
+    if (!el) return;
+    if (!info || !info.label) { el.hidden = true; el.innerHTML = ""; return; }
+    el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg><span>Pack : ' + esc(info.label) + "</span>";
+    el.title = info.title || ("Pack : " + info.label);
+    el.setAttribute("aria-label", el.title);
+    el.hidden = false;
+  }
+  function refreshPackBadge() {
+    if (!session || session.role !== "CANDIDAT" || !global.HireLinkAPI) return;
+    try { paintPackBadge(JSON.parse(sessionStorage.getItem(packCacheKey()) || "null")); } catch (e) { /* cache illisible */ }
+    HireLinkAPI.api("/prep/reservations", { noDedupe: true }).then(function (rows) {
+      var paid = (Array.isArray(rows) ? rows : []).filter(function (r) { return r.paymentStatus === "PAID" && r.status !== "CANCELLED"; });
+      paid.sort(function (a, b) { return String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || "")); });
+      var active = paid.filter(function (r) { return r.status !== "COMPLETED"; });
+      var pick = active[0] || paid[0];
+      var info = null;
+      if (pick) {
+        var others = (active.length ? active : paid).map(function (r) { return r.packLabel; });
+        info = { label: pick.packLabel, title: active.length > 1 ? active.length + " packs en cours : " + others.join(", ") : "Pack : " + pick.packLabel + (pick.status === "COMPLETED" ? " (terminé)" : "") };
+      }
+      try { sessionStorage.setItem(packCacheKey(), JSON.stringify(info)); } catch (e) { /* ignore */ }
+      paintPackBadge(info);
+    }).catch(function () { /* badge laissé tel quel */ });
+  }
+
+  /* ------------------------------------------------- d'orientation par rôle */
+  // Bannière persistante en haut des pages : chaque rôle sait où il en est et clique vers son parcours.
+  var onboardingState = null;
+  function paintOnboarding(state) {
+    onboardingState = state || null;
+    var host = document.querySelector(".rc-main");
+    if (!host) return;
+    var bar = document.getElementById("rc-onbanner");
+    if (!state || !state.showBanner || !state.banner) {
+      if (bar) bar.remove();
+      return;
+    }
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "rc-onbanner";
+      var content = document.getElementById("rc-content");
+      host.insertBefore(bar, content);
+    }
+    var b = state.banner;
+    bar.className = "rc-onbanner tone-" + esc(b.tone || "info") + " rc-fade";
+    bar.setAttribute("role", "status");
+    bar.innerHTML = '<div class="rc-onbanner-text"><strong>' + esc(b.headline || "") + "</strong><span>" + esc(b.message || "") + "</span></div>" +
+      (b.ctaHref ? '<a class="btn btn-primary btn-sm rc-onbanner-cta" href="' + esc(b.ctaHref) + '">' + esc(b.ctaLabel || "Voir mon parcours") + "</a>" : "");
+  }
+  function refreshOnboarding() {
+    if (!session || !global.HireLinkAPI) return Promise.resolve(null);
+    if (session.role === "ADMINISTRATEUR") { paintOnboarding(null); return Promise.resolve(null); }
+    return HireLinkAPI.api("/onboarding/me", { noDedupe: true }).then(function (st) {
+      paintOnboarding(st);
+      document.dispatchEvent(new CustomEvent("rc:onboarding", { detail: st }));
+      return st;
+    }).catch(function () { return null; });
   }
 
   /* ----------------------------------------------------------------- mount */
@@ -830,6 +921,7 @@
       suggestFromOrg(o);
       document.dispatchEvent(new CustomEvent("rc:org", { detail: o }));
     }, paintOrgUnavailable);
+    refreshOnboarding();
     if (!CFG.noBell) {
       // Le premier appel n'est jamais ignoré : sans lui la cloche afficherait « rien à voir » alors que la
       // page n'a pas interrogé le serveur (onglet ouvert en arrière-plan, webview considérée cachée).
@@ -841,6 +933,7 @@
     }
     window.addEventListener("storage", function (e) { if (String(e.key || "").indexOf("hirelink.photo.") === 0) paintProfile(); });
     if (CFG.premiumKey) syncPlan();
+    if (want === "CANDIDAT") refreshPackBadge();
     Mascotte.welcome(session);
     if (pendingFocus) { var fk = pendingFocus; pendingFocus = null; setTimeout(function () { spotlightKey(fk); }, 0); }
     return session;
@@ -850,12 +943,13 @@
   global.HireLinkApp = {
     mount: mount, setActive: setActive, STATUS_FR: STATUS_FR, ACTIVE: ACTIVE,
     interviewTypeUi: interviewTypeUi, ROLE_FR: ROLE_FR,
-    esc: esc, initials: initials, fmtDate: fmtDate, fmtDateTime: fmtDateTime, localDate: localDate, ago: ago, plural: plural, debounce: debounce,
+    esc: esc, initials: initials, fmtDate: fmtDate, fmtDateTime: fmtDateTime, fmtMonth: fmtMonth, localDate: localDate, ago: ago, plural: plural, debounce: debounce,
     svg: svg, data: data, swr: swr, cacheGet: cacheGet, cacheSet: cacheSet, cacheClear: cacheClear,
     skeleton: skeleton, empty: empty, errorState: errorState, toast: toast, busy: busy,
-    isHM: isHM, isOwner: isOwner, isCreator: isCreator, canManage: canManage, isLiveOffer: isLiveOffer, offerState: offerState, getOrg: function () { return orgInfo; }, getSession: function () { return session; },
+    isHM: isHM, isOwner: isOwner, isCreator: isCreator, canManage: canManage, canTreatAllDepartments: canTreatAllDepartments, canTreatOffer: canTreatOffer, isLiveOffer: isLiveOffer, offerState: offerState, getOrg: function () { return orgInfo; }, getSession: function () { return session; },
     focus: spotlightKey, spotlight: spotlight,
     notifications: { target: notifTarget, open: openNotif, all: function () { return notifRows; }, error: function () { return notifError; }, markRead: markRead, markAllRead: markAllRead, refresh: function () { return pullNotifs(true); } },
-    paintProfile: paintProfile, logout: logout, setNavBadges: setNavBadges,
+    paintProfile: paintProfile, logout: logout, setNavBadges: setNavBadges, refreshPackBadge: refreshPackBadge,
+    refreshOnboarding: refreshOnboarding, onboarding: function () { return onboardingState; },
   };
 })(window);

@@ -1,6 +1,6 @@
--- HireLink — qualité URL + quarantaine des offres externes (Phase 1).
+-- HireLink â€” qualitÃ© URL + quarantaine des offres externes (Phase 1).
 -- Idempotent. N'efface aucune ligne. Ne touche pas aux offres internes (job_offers / applications).
--- À appliquer UNIQUEMENT sur une base de test / après autorisation explicite sur la démo.
+-- Ã€ appliquer UNIQUEMENT sur une base de test / aprÃ¨s autorisation explicite sur la dÃ©mo.
 -- Ne pas lancer en aveugle sur la base principale hirelink sans validation.
 
 ALTER TABLE external_job_offers
@@ -11,7 +11,7 @@ ALTER TABLE external_job_offers
   ADD COLUMN IF NOT EXISTS content_hash VARCHAR(64) DEFAULT NULL AFTER quarantine_reason;
 
 -- MariaDB < 10.3.3 / MySQL sans IF NOT EXISTS sur ADD COLUMN : variante manuelle ci-dessous si besoin.
--- Vérifier information_schema avant rejeu sur moteurs anciens.
+-- VÃ©rifier information_schema avant rejeu sur moteurs anciens.
 
 CREATE INDEX IF NOT EXISTS idx_external_offer_quarantine
   ON external_job_offers (source, quarantined, available);

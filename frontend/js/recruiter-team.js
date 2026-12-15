@@ -1,4 +1,4 @@
-/** Entreprise & équipe : fiche entreprise, badge « Entreprise vérifiée » (e-mail professionnel), logo, membres. */
+/** Entreprise & équipe : fiche entreprise, badge « Entreprise vérifiée » (dossier du centre de vérification), logo, membres. */
 (function () {
   const RC = HireLinkApp;
   const session = RC.mount({ active: "team", title: "Entreprise & équipe" });
@@ -12,7 +12,10 @@
     WAITING_REGISTRY: { label: "E-mail professionnel requis", tone: "warn" },
     NAME_MISMATCH: { label: "E-mail professionnel requis", tone: "warn" },
     ADMIN_REVOKED: { label: "Vérification retirée", tone: "danger" },
-    PENDING: { label: "Non vérifiée", tone: "warn" },
+    PENDING: { label: "Dossier en cours d’examen", tone: "warn" },
+    CHANGES_REQUESTED: { label: "Corrections demandées", tone: "warn" },
+    REJECTED: { label: "Dossier refusé", tone: "danger" },
+    SUSPENDED: { label: "Vérification suspendue", tone: "danger" },
   };
 
   function paintLogo(o, bust) {
@@ -31,12 +34,10 @@
 
   function fmtWhen(iso) {
     if (!iso) return "";
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return String(iso);
-    return d.toLocaleString("fr-MA", { dateStyle: "short", timeStyle: "short" });
+    return window.HireLinkDates.dateTime(iso, null, String(iso));
   }
 
-  /** L'ICE est facultatif : il complète la fiche, le badge dépend de l'e-mail professionnel. */
+  /** L'ICE est facultatif : il complète la fiche, le badge dépend du dossier de vérification. */
   function paintIceFromOrg(o) {
     const ice = (o.ice || "").trim();
     if (!ice) {
@@ -130,13 +131,21 @@
     const v = o.verified ? { label: o.statusLabel || "Entreprise vérifiée", tone: "ok" } : VERIF[o.verificationStatus] || { label: o.statusLabel || "À vérifier", tone: "warn" };
     $("kpi-status").textContent = v.label;
     $("kpi-status").closest(".rc-kpi").className = "rc-kpi rc-kpi--" + v.tone;
-    $("kpi-ice").textContent = o.ice ? "ICE " + o.ice : "Badge lié à l’e-mail professionnel";
+    $("kpi-ice").textContent = o.ice ? "ICE " + o.ice : "Badge lié au dossier de vérification";
     $("verify-hint").textContent = o.verified
       ? "Badge « Entreprise vérifiée » actif : il apparaît sur vos offres et votre page entreprise."
       : o.verificationStatus === "ADMIN_REVOKED"
         ? "Le badge a été retiré par l’équipe HireLink. Écrivez-nous depuis la page Support pour le faire réexaminer."
-        : "Le badge s’obtient automatiquement avec l’adresse e-mail professionnelle de l’entreprise (par exemple prenom@votre-entreprise.com). L’ICE est facultatif.";
-    $("btn-recheck").hidden = !!o.verified || !canEdit || o.verificationStatus === "ADMIN_REVOKED";
+        : o.verificationStatus === "PENDING"
+          ? "Votre dossier de vérification est en cours d’examen. Suivez son état depuis l’espace Vérification."
+          : o.verificationStatus === "CHANGES_REQUESTED"
+            ? "Des corrections sont demandées sur votre dossier. Mettez-le à jour depuis l’espace Vérification, puis soumettez-le à nouveau."
+            : o.verificationStatus === "REJECTED"
+              ? "Votre dossier de vérification a été refusé. Corrigez-le depuis l’espace Vérification, puis soumettez-le à nouveau."
+              : o.verificationStatus === "SUSPENDED"
+                ? "La vérification de votre entreprise est suspendue. Écrivez-nous depuis la page Support pour la faire réexaminer."
+                : "Vous pouvez publier vos offres avec la mention « Entreprise non vérifiée ». Le badge s’obtient avec un dossier de vérification : preuve d’existence de l’entreprise et autorisation de la représenter, examinées par l’équipe HireLink.";
+    $("btn-verif-dossier").hidden = !!o.verified || !canEdit || o.verificationStatus === "ADMIN_REVOKED" || o.verificationStatus === "SUSPENDED";
     const f = $("company-form");
     ["co-name", "co-ice", "co-website", "co-sector", "co-city", "co-bio"].forEach((id) => { $(id).disabled = !canEdit; });
     $("co-name").value = o.name || "";
@@ -178,6 +187,8 @@
     if (input) input.disabled = !owner;
     try {
       const rows = await HireLinkAPI.api("/organizations/mine/departments");
+      departments = Array.isArray(rows) ? rows : [];
+      fillInviteDepartments();
       box.replaceChildren();
       if (!rows || !rows.length) {
         box.innerHTML = '<p class="muted" style="margin:0;font-size:var(--text-sm)">Aucun département pour l’instant.</p>';
@@ -362,9 +373,9 @@
     if (kpiM) kpiM.textContent = count + " / " + max;
     const kpiS = $("kpi-seats");
     const planLabel = ({
-      ESSENTIEL: "Essentiel", ACCES: "Essentiel",
-      PROFESSIONNEL: "Professionnel", PREMIUM: "Professionnel",
-      ENTREPRISE: "Entreprise",
+      ESSENTIEL: "Gratuit", ACCES: "Gratuit",
+      PROFESSIONNEL: "HireLink Pro", PREMIUM: "HireLink Pro",
+      ENTREPRISE: "HireLink Pro",
     })[tier] || tier;
     if (kpiS) kpiS.textContent = rem + " place" + (rem > 1 ? "s" : "") + " restante" + (rem > 1 ? "s" : "") + " · " + planLabel;
 
@@ -492,10 +503,25 @@
   const drawer = $("hq-drawer");
   let lastFocus = null;
   /** @param {{email?:string, role?:string}} [prefill] préremplit le panneau quand on renvoie une invitation sans réponse */
+  function fillInviteDepartments(selected) {
+    const sel = $("invite-department");
+    if (!sel) return;
+    const keep = selected != null && selected !== "" ? String(selected) : (sel.value || "");
+    sel.innerHTML = '<option value="">Aucun département</option>';
+    (departments || []).forEach((d) => {
+      const opt = document.createElement("option");
+      opt.value = String(d.id);
+      opt.textContent = d.name;
+      sel.appendChild(opt);
+    });
+    if (keep && Array.from(sel.options).some((o) => o.value === keep)) sel.value = keep;
+  }
+
   function openDrawer(prefill) {
     lastFocus = document.activeElement;
     const fb = $("invite-feedback");
     if (fb) { fb.hidden = true; fb.innerHTML = ""; }
+    fillInviteDepartments();
     const emailInput = $("invite-email");
     if (prefill && prefill.email && emailInput) {
       emailInput.value = prefill.email;
@@ -540,10 +566,12 @@
       return;
     }
     const role = (document.querySelector('input[name="invite-role"]:checked') || {}).value || "RECRUTEUR";
+    const deptSel = $("invite-department");
+    const departmentId = deptSel && deptSel.value ? Number(deptSel.value) : null;
     const btn = $("btn-submit-invite") || (e && e.target && e.target.querySelector && e.target.querySelector("button[type=submit]"));
     RC.busy(btn, true);
     try {
-      const m = await HireLinkAPI.api("/organizations/mine/invite", { method: "POST", body: { email: email, orgRole: role } });
+      const m = await HireLinkAPI.api("/organizations/mine/invite", { method: "POST", body: { email: email, orgRole: role, departmentId: departmentId } });
       const roleFr = m.roleLabel || RC.ROLE_FR[m.orgRole] || m.orgRole;
       if (fb) {
         fb.className = "rc-banner rc-banner--ok";
@@ -577,6 +605,19 @@
   $("hq-invite-form").addEventListener("submit", submitInvite);
   const btnSub = $("btn-submit-invite");
   if (btnSub) btnSub.addEventListener("click", submitInvite);
+  const btnNewDept = $("invite-create-dept");
+  if (btnNewDept) btnNewDept.addEventListener("click", async () => {
+    const input = $("invite-new-dept");
+    const name = ((input && input.value) || "").trim();
+    if (!name) { RC.toast("Département", "Indiquez un nom, par exemple Informatique.", "warn"); return; }
+    try {
+      const d = await HireLinkAPI.api("/organizations/mine/departments", { method: "POST", body: { name } });
+      RC.toast("Département", "« " + d.name + " » a été créé.", "ok");
+      if (input) input.value = "";
+      await loadDepartments();
+      fillInviteDepartments(d && d.id);
+    } catch (err) { RC.toast("Département", err.message, "danger"); }
+  });
 
   $("co-ice").addEventListener("input", scheduleIceCheck);
   $("co-ice").addEventListener("blur", runIceCheck);
@@ -594,7 +635,7 @@
       } });
       RC.cacheSet("org", o);
       paintOrg(o);
-      RC.toast("Entreprise", "Fiche enregistrée — la vérification a été relancée.", "ok");
+      RC.toast("Entreprise", "Fiche enregistrée.", "ok");
     } catch (err) { RC.toast("Entreprise", err.message, "danger"); } finally { RC.busy(btn, false); }
   });
 
@@ -635,18 +676,6 @@
       paintOrg(o);
       RC.toast("Logo", "Logo retiré.", "ok");
     } catch (err) { RC.toast("Logo", err.message, "danger"); }
-  });
-  $("btn-recheck").addEventListener("click", async (e) => {
-    RC.busy(e.currentTarget, true);
-    try {
-      const o = await HireLinkAPI.api("/organizations/mine/verify", { method: "POST" });
-      RC.cacheSet("org", o);
-      paintOrg(o);
-      if (!o.verified) RC.toast("Vérification", o.message || "Utilisez l’adresse e-mail professionnelle de l’entreprise.", "warn");
-      else if (!Mascotte.celebrate({ cle: "organisation-validee", title: "Organisation validée !", description: "Votre badge « Entreprise vérifiée » est visible côté candidats." })) {
-        RC.toast("Vérification", "Badge attribué automatiquement.", "ok");
-      }
-    } catch (err) { RC.toast("Vérification", err.message, "danger"); } finally { RC.busy(e.currentTarget, false); }
   });
 
   HireLinkCredits.load(true)

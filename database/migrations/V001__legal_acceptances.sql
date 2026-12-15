@@ -1,6 +1,6 @@
--- HireLink — table des acceptations légales versionnées (CGU / confidentialité)
--- Idempotent. N'écrit aucune ligne métier. Ne touche pas aux données historiques.
--- Alternative contrôlée à la création implicite via spring.jpa.hibernate.ddl-auto=update.
+-- HireLink â€” table des acceptations lÃ©gales versionnÃ©es (CGU / confidentialitÃ©)
+-- Idempotent. N'Ã©crit aucune ligne mÃ©tier. Ne touche pas aux donnÃ©es historiques.
+-- Alternative contrÃ´lÃ©e Ã  la crÃ©ation implicite via spring.jpa.hibernate.ddl-auto=update.
 
 CREATE TABLE IF NOT EXISTS legal_acceptances (
   id BIGINT NOT NULL AUTO_INCREMENT,

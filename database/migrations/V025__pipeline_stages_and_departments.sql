@@ -1,4 +1,4 @@
--- T04 : étapes de pipeline par offre · T07 : départements d'entreprise
+-- T04 : Ã©tapes de pipeline par offre Â· T07 : dÃ©partements d'entreprise
 CREATE TABLE IF NOT EXISTS organization_departments (
   id BIGINT NOT NULL AUTO_INCREMENT,
   organization_id BIGINT NOT NULL,
@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS offer_pipeline_stages (
   CONSTRAINT fk_ops_offer FOREIGN KEY (job_offer_id) REFERENCES job_offers (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Colonnes nullable : offres / candidatures existantes inchangées
+-- Colonnes nullable : offres / candidatures existantes inchangÃ©es
 SET @db := DATABASE();
 SET @sql := (
   SELECT IF(
@@ -64,19 +64,19 @@ SET @sql := (
 );
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
--- Amorçage des 4 étapes système pour chaque offre sans pipeline
+-- AmorÃ§age des 4 Ã©tapes systÃ¨me pour chaque offre sans pipeline
 INSERT INTO offer_pipeline_stages (job_offer_id, label, candidate_label, position_index, system_code, active, created_at)
-SELECT o.id, 'Reçues', 'Candidature reçue', 10, 'SUBMITTED', 1, CURRENT_TIMESTAMP(6)
+SELECT o.id, 'ReÃ§ues', 'Candidature reÃ§ue', 10, 'SUBMITTED', 1, CURRENT_TIMESTAMP(6)
 FROM job_offers o
 WHERE NOT EXISTS (SELECT 1 FROM offer_pipeline_stages s WHERE s.job_offer_id = o.id);
 
 INSERT INTO offer_pipeline_stages (job_offer_id, label, candidate_label, position_index, system_code, active, created_at)
-SELECT o.id, 'Présélection', 'En cours d''examen', 20, 'SCREENING', 1, CURRENT_TIMESTAMP(6)
+SELECT o.id, 'PrÃ©sÃ©lection', 'En cours d''examen', 20, 'SCREENING', 1, CURRENT_TIMESTAMP(6)
 FROM job_offers o
 WHERE NOT EXISTS (SELECT 1 FROM offer_pipeline_stages s WHERE s.job_offer_id = o.id AND s.system_code = 'SCREENING');
 
 INSERT INTO offer_pipeline_stages (job_offer_id, label, candidate_label, position_index, system_code, active, created_at)
-SELECT o.id, 'Shortlist', 'Présélectionnée', 30, 'SHORTLISTED', 1, CURRENT_TIMESTAMP(6)
+SELECT o.id, 'Shortlist', 'PrÃ©sÃ©lectionnÃ©e', 30, 'SHORTLISTED', 1, CURRENT_TIMESTAMP(6)
 FROM job_offers o
 WHERE NOT EXISTS (SELECT 1 FROM offer_pipeline_stages s WHERE s.job_offer_id = o.id AND s.system_code = 'SHORTLISTED');
 
@@ -85,7 +85,7 @@ SELECT o.id, 'Entretien', 'Entretien', 40, 'INTERVIEW', 1, CURRENT_TIMESTAMP(6)
 FROM job_offers o
 WHERE NOT EXISTS (SELECT 1 FROM offer_pipeline_stages s WHERE s.job_offer_id = o.id AND s.system_code = 'INTERVIEW');
 
--- Relier les candidatures actives à l'étape correspondant à leur statut
+-- Relier les candidatures actives Ã  l'Ã©tape correspondant Ã  leur statut
 UPDATE applications a
 INNER JOIN offer_pipeline_stages s
   ON s.job_offer_id = a.job_offer_id

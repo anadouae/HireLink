@@ -1,18 +1,18 @@
 # Documentation HireLink
 
-Document de synthèse de l’application HireLink (ATS pédagogique — ENSA Tétouan), mis à jour après la session de refonte admin, facturation, sources externes et profil candidat (novembre 2026).
+Document de synthÃ¨se de lâ€™application HireLink (ATS pÃ©dagogique â€” ENSA TÃ©touan), mis Ã  jour aprÃ¨s la session de refonte admin, facturation, sources externes et profil candidat (novembre 2026).
 
 ---
 
-## 1. Vue d’ensemble
+## 1. Vue dâ€™ensemble
 
-HireLink est une application web de recrutement qui réunit trois espaces :
+HireLink est une application web de recrutement qui rÃ©unit trois espaces :
 
-| Rôle plateforme | Espace | Entrée typique |
+| RÃ´le plateforme | Espace | EntrÃ©e typique |
 |-----------------|--------|----------------|
-| `CANDIDAT` | Recherche d’offres, profil / CV, candidatures | `frontend/app/candidate*.html` |
-| `RECRUTEUR` | Offres, pipeline, équipe, facturation org | `frontend/app/recruiter*.html` |
-| `ADMINISTRATEUR` | Supervision, facturation, journaux, réglages | `frontend/app/admin.html` |
+| `CANDIDAT` | Recherche dâ€™offres, profil / CV, candidatures | `frontend/app/candidate*.html` |
+| `RECRUTEUR` | Offres, pipeline, Ã©quipe, facturation org | `frontend/app/recruiter*.html` |
+| `ADMINISTRATEUR` | Supervision, facturation, journaux, rÃ©glages | `frontend/app/admin.html` |
 
 Architecture locale habituelle :
 
@@ -30,35 +30,35 @@ Scripts utiles : `scripts/LANCER-BACKEND.bat`, `scripts/LANCER-FRONTEND.bat`, `s
 
 | Couche | Techno |
 |--------|--------|
-| Backend | Spring Boot 3.x · Java 21+ · Maven · Spring Security · JPA/Hibernate |
+| Backend | Spring Boot 3.x Â· Java 21+ Â· Maven Â· Spring Security Â· JPA/Hibernate |
 | API | REST JSON sous `/api/v1` |
-| Base | MariaDB / MySQL (XAMPP en local) — schéma appliqué via scripts SQL manuels style Flyway (`database/migrations/V00x__*.sql`, runner `apply-migrations.ps1`) |
-| Frontend | HTML / CSS / JavaScript « vanilla » (pas de React/Vue) · shell partagé `frontend/js/app-shell.js` |
-| Auth | JWT (access + refresh) · sessions · MFA / OTP selon configuration · CORS vers `:5500` |
-| Runtime local fréquent | Fat JAR `backend/runtime/hirelink-8081.jar` + `backend/application-cutover-runtime.properties` (profil `realdb`) |
+| Base | MariaDB / MySQL (XAMPP en local) â€” schÃ©ma appliquÃ© via scripts SQL manuels style Flyway (`database/migrations/V00x__*.sql`, runner `apply-migrations.ps1`) |
+| Frontend | HTML / CSS / JavaScript Â« vanilla Â» (pas de React/Vue) Â· shell partagÃ© `frontend/js/app-shell.js` |
+| Auth | JWT (access + refresh) Â· sessions Â· MFA / OTP selon configuration Â· CORS vers `:5500` |
+| Runtime local frÃ©quent | Fat JAR `backend/runtime/hirelink-8081.jar` + `backend/application-cutover-runtime.properties` (profil `realdb`) |
 
-Points d’attention :
+Points dâ€™attention :
 
-- `spring.jpa.hibernate.ddl-auto` peut être `validate` ou `update` selon le profil ; les migrations SQL restent la source de vérité pour les évolutions structurantes.
-- Le seed de démo (`hirelink.seed.*`) est souvent **désactivé** sur la base réelle locale pour ne pas écraser les données.
-- Captcha, SMTP et paiement carte sont optionnels / simulés selon la config.
+- `spring.jpa.hibernate.ddl-auto` peut Ãªtre `validate` ou `update` selon le profil ; les migrations SQL restent la source de vÃ©ritÃ© pour les Ã©volutions structurantes.
+- Le seed de dÃ©mo (`hirelink.seed.*`) est souvent **dÃ©sactivÃ©** sur la base rÃ©elle locale pour ne pas Ã©craser les donnÃ©es.
+- Captcha et SMTP sont optionnels selon la config. L'Ã©cran de paiement est un paiement par carte ; aucun dÃ©bit bancaire n'est effectuÃ© tant qu'un prestataire n'est pas branchÃ©.
 
 ---
 
-## 3. Authentification et sécurité
+## 3. Authentification et sÃ©curitÃ©
 
 - Inscription / connexion : `POST /api/v1/auth/...` (login, refresh, logout).
-- Le frontend stocke la session (jeton + rôle) et `app-guard.js` / `HireLinkAPI.requireAuth` protègent les pages par rôle.
-- Double authentification et sécurité compte : page `security.html`.
-- Journal d’audit admin : connexions et opérations sensibles (`/admin/audit`), export CSV possible.
-- Journal des e-mails : historique d’envoi (`/admin/emails`) — contenu confidentiel (codes) non conservé.
-- CORS : origines frontend autorisées (ex. `http://127.0.0.1:5500`).
+- Le frontend stocke la session (jeton + rÃ´le) et `app-guard.js` / `HireLinkAPI.requireAuth` protÃ¨gent les pages par rÃ´le.
+- Double authentification et sÃ©curitÃ© compte : page `security.html`.
+- Journal dâ€™audit admin : connexions et opÃ©rations sensibles (`/admin/audit`), export CSV possible.
+- Journal des e-mails : historique dâ€™envoi (`/admin/emails`) â€” contenu confidentiel (codes) non conservÃ©.
+- CORS : origines frontend autorisÃ©es (ex. `http://127.0.0.1:5500`).
 
-Rôles **organisation** (espace recruteur), distincts du rôle plateforme :
+RÃ´les **organisation** (espace recruteur), distincts du rÃ´le plateforme :
 
-- `OWNER` ? affiché « Créateur »
+- `OWNER` ? affichÃ© Â« CrÃ©ateur Â»
 - `RECRUTEUR`
-- `HIRING_MANAGER` ? « Accès limité »
+- `HIRING_MANAGER` ? Â« AccÃ¨s limitÃ© Â»
 
 ---
 
@@ -66,110 +66,110 @@ Rôles **organisation** (espace recruteur), distincts du rôle plateforme :
 
 ### 4.1 Profil et CV
 
-- Profil : identité, contacts, compétences, expériences, formations, langues, préférences (métiers, lieu, contrats).
-- Progression profil calculée côté serveur (`POST /api/v1/me/progress`) avec une formule unique (identité, téléphone, lieu, CV, expérience, formation, compétences, langues, préférences).
-- **Import CV** : PDF texte sélectionnable ou DOCX ; images / scans refusés. L’import propose un brouillon à valider — rien n’est persisté sans confirmation.
-- **Saisie manuelle** : édition section par section du profil.
-- **Remplacement / suppression du CV** : le candidat peut remplacer le fichier CV ou le retirer ; le profil et le score de progression se mettent à jour en conséquence (logique côté `candidate-profile` + API compte / médias).
+- Profil : identitÃ©, contacts, compÃ©tences, expÃ©riences, formations, langues, prÃ©fÃ©rences (mÃ©tiers, lieu, contrats).
+- Progression profil calculÃ©e cÃ´tÃ© serveur (`POST /api/v1/me/progress`) avec une formule unique (identitÃ©, tÃ©lÃ©phone, lieu, CV, expÃ©rience, formation, compÃ©tences, langues, prÃ©fÃ©rences).
+- **Import CV** : PDF texte sÃ©lectionnable ou DOCX ; images / scans refusÃ©s. Lâ€™import propose un brouillon Ã  valider â€” rien nâ€™est persistÃ© sans confirmation.
+- **Saisie manuelle** : Ã©dition section par section du profil.
+- **Remplacement / suppression du CV** : le candidat peut remplacer le fichier CV ou le retirer ; le profil et le score de progression se mettent Ã  jour en consÃ©quence (logique cÃ´tÃ© `candidate-profile` + API compte / mÃ©dias).
 
-### 4.2 Recherche d’offres
+### 4.2 Recherche dâ€™offres
 
-Deux mécanismes **distincts** (voir §7) :
+Deux mÃ©canismes **distincts** (voir Â§7) :
 
-1. **Offres HireLink** (internes) + **catalogue importé** (`external_job_offers`) — stockées en base.
-2. **Recherche instantanée (live)** — interrogation à la volée de sites publics ; rien n’est stocké ; le candidat postule sur le site d’origine.
+1. **Offres HireLink** (internes) + **catalogue importÃ©** (`external_job_offers`) â€” stockÃ©es en base.
+2. **Recherche instantanÃ©e (live)** â€” interrogation Ã  la volÃ©e de sites publics ; rien nâ€™est stockÃ© ; le candidat postule sur le site dâ€™origine.
 
-Compatibilité : score indicatif (compétences, langues, expérience, formation, contrat, lieu) pour tri et explication — **jamais** une décision automatique d’embauche.
+CompatibilitÃ© : score indicatif (compÃ©tences, langues, expÃ©rience, formation, contrat, lieu) pour tri et explication â€” **jamais** une dÃ©cision automatique dâ€™embauche.
 
 ### 4.3 Candidatures et suivi
 
-- Postuler, suivre les statuts (`SUBMITTED`, `SCREENING`, `SHORTLISTED`, `INTERVIEW`, `REJECTED`, `WITHDRAWN`…).
+- Postuler via Offre (lecture) -> CV -> Lettre -> Votre situation -> Questions de l'offre le cas Ã©chÃ©ant -> Envoi. Suivre les statuts et les Ã©tapes personnalisÃ©es du pipeline (`SUBMITTED`, `SCREENING`, `SHORTLISTED`, `INTERVIEW`, `REJECTED`, `WITHDRAWN`, et Ã©tapes ajoutÃ©es).
 - Notifications, entretiens, organisations suivies, alertes.
 
 ---
 
 ## 5. Parcours recruteur / organisation
 
-- **Offres** : créer, publier, dépublier, clôturer, archiver, dupliquer ; états lisibles partagés avec l’admin (`En ligne`, `Suspendue`, `Hors ligne`, etc.).
-- **Pipeline / dossier** : transitions de statut contrôlées par le serveur, motifs de refus, notes, entretiens, agenda.
-- **Équipe** : invitations, rôles org, fiche entreprise, vérification e-mail professionnel (badge).
-- **Assistant IA** : crédits selon formule ; échecs IA non décomptés.
-- **Facturation** : le créateur (`OWNER`) souscrit / paie ; factures PDF ; simulation de paiement (`scenario` SUCCESS/FAILURE) sans carte bancaire réelle en mode démo.
+- **Offres** : crÃ©er, publier, dÃ©publier, clÃ´turer, archiver, dupliquer ; Ã©tats lisibles partagÃ©s avec lâ€™admin (`En ligne`, `Suspendue`, `Hors ligne`, etc.).
+- **Pipeline / dossier** : transitions de statut contrÃ´lÃ©es par le serveur, motifs de refus, notes, entretiens, agenda.
+- **Ã‰quipe** : invitations, rÃ´les org, fiche entreprise, vÃ©rification e-mail professionnel (badge).
+- **Assistant IA** : crÃ©dits selon formule ; Ã©checs IA non dÃ©comptÃ©s.
+- **Facturation** : le CrÃ©ateur (`OWNER`) souscrit / paie ; factures PDF ; Ã©cran de paiement par carte, sans conservation du numÃ©ro complet ni du cryptogramme. Formules entreprise : Gratuit (ESSENTIEL, 1 siÃ¨ge) et HireLink Pro (PROFESSIONNEL, 5 siÃ¨ges). Formules candidat : Gratuit et Pro (PERFORMANCE). Score de compatibilitÃ© rÃ©servÃ© au Pro.
 
 ---
 
-## 6. Parcours administrateur (refonte récente)
+## 6. Parcours administrateur (refonte rÃ©cente)
 
-### 6.1 Sidebar (`app-shell.js` — rôle `ADMINISTRATEUR`)
+### 6.1 Sidebar (`app-shell.js` â€” rÃ´le `ADMINISTRATEUR`)
 
-Libellés exacts :
+LibellÃ©s exacts :
 
 | Label | Hash |
 |-------|------|
-| Aperçu | `#dash` |
+| AperÃ§u | `#dash` |
 | Utilisateurs | `#users` |
 | Entreprises | `#orgs` |
 | Offres | `#offers` |
 | Candidatures | `#apps` |
 | Facturation | `#billing` |
 | Journaux | `#logs` |
-| Réglages | `#settings` |
+| RÃ©glages | `#settings` |
 
-**Retiré du menu** (plus de top-level) : support, référentiel / catalogue, sources externes isolées, audit et e-mails séparés, entrée « Mon compte » dans la nav (reste dans le menu profil).
+**RetirÃ© du menu** (plus de top-level) : support, rÃ©fÃ©rentiel / catalogue, sources externes isolÃ©es, audit et e-mails sÃ©parÃ©s, entrÃ©e Â« Mon compte Â» dans la nav (reste dans le menu profil).
 
-Aliases conservés pour les anciens liens : `plans` ? billing, `audit`/`emails` ? logs, `external` ? settings. Les vues `#support` et `#catalog` peuvent encore exister en HTML caché mais hors navigation.
+Aliases conservÃ©s pour les anciens liens : `plans` ? billing, `audit`/`emails` ? logs, `external` ? settings. Les vues `#support` et `#catalog` peuvent encore exister en HTML cachÃ© mais hors navigation.
 
-Badges de nav (`badgeKey` + `HireLinkApp.setNavBadges`) : utilisateurs inactifs, offres suspendues, factures non payées, e-mails en échec.
+Badges de nav (`badgeKey` + `HireLinkApp.setNavBadges`) : utilisateurs inactifs, offres suspendues, factures non payÃ©es, e-mails en Ã©chec.
 
-Chrome admin : identité en topbar (`#adm-top-identity`) + déconnexion ; carte compte en bas de sidebar.
+Chrome admin : identitÃ© en topbar (`#adm-top-identity`) + dÃ©connexion ; carte compte en bas de sidebar.
 
 ### 6.2 Vues principales (`admin.html` / `admin.js`)
 
-- **Aperçu** : KPI, revenu par formule, donuts de plans, histogramme d’inscriptions (semaine/mois), encaissements sur 12 mois (`#dash-revenue-time` calculé client depuis factures `PAYEE`), file « À traiter », recherche transversale.
-- **Utilisateurs / Entreprises / Offres** : listes filtrables + actions (désactiver, vérifier, suspendre…).
+- **AperÃ§u** : KPI, revenu par formule, donuts de plans, histogramme dâ€™inscriptions (semaine/mois), encaissements sur 12 mois (`#dash-revenue-time` calculÃ© client depuis factures `PAYEE`), file Â« Ã€ traiter Â», recherche transversale.
+- **Utilisateurs / Entreprises / Offres** : listes filtrables + actions (dÃ©sactiver, vÃ©rifier, suspendreâ€¦).
 - **Candidatures** : `GET /admin/charts` (`applicationsByStatus`) + top offres par nombre de candidatures.
-- **Facturation** : segments **Formules | Factures | Conso IA** — plus de panneau « Paiements en attente ».
+- **Facturation** : segments **Formules | Factures | Conso IA** â€” plus de panneau Â« Paiements en attente Â».
 - **Journaux** : sous-onglets Audit | E-mails.
-- **Réglages** : liens Mon compte / Sécurité, blurb fournisseurs IA, **sources de recherche** (cartes live vs import).
+- **RÃ©glages** : liens Mon compte / SÃ©curitÃ©, blurb fournisseurs IA, **sources de recherche** (cartes live vs import).
 
-### 6.3 Facturation — modèle de statuts
+### 6.3 Facturation â€” modÃ¨le de statuts
 
-Statuts **courants** exposés / utilisés :
+Statuts **courants** exposÃ©s / utilisÃ©s :
 
 | Statut | Signification |
 |--------|----------------|
-| `NON_PAYEE` | À régler (legacy `EMISE` ? `NON_PAYEE`) |
-| `PAYEE` | Réglée (legacy `REGLEE`, `OFFERTE` ? `PAYEE`) |
+| `NON_PAYEE` | Ã€ rÃ©gler (legacy `EMISE` ? `NON_PAYEE`) |
+| `PAYEE` | RÃ©glÃ©e (legacy `REGLEE`, `OFFERTE` ? `PAYEE`) |
 
-**Retiré du produit** (plus de filtre UI, plus de labels PDF dédiés, plus de branche métier) : `ANNULEE`, `AVOIR`, et le filtre UI « Paiements en attente ».
+**RetirÃ© du produit** (plus de filtre UI, plus de labels PDF dÃ©diÃ©s, plus de branche mÃ©tier) : `ANNULEE`, `AVOIR`, et le filtre UI Â« Paiements en attente Â».
 
-- Colonne `billing_invoices.status` **conservée** ; d’éventuelles anciennes lignes `ANNULEE`/`AVOIR` restent en base.
+- Colonne `billing_invoices.status` **conservÃ©e** ; dâ€™Ã©ventuelles anciennes lignes `ANNULEE`/`AVOIR` restent en base.
 - `BillingInvoice.canonicalStatus()` ne mappe plus que PAYEE / NON_PAYEE (+ legacy EMISE/REGLEE/OFFERTE).
-- `payable()` n’autorise que les lignes dont le statut brut est `NON_PAYEE` ou `EMISE` (montant TTC > 0) — les anciennes lignes annulées / avoir ne redeviennent pas payables.
-- Filtres admin factures : Toutes | Non payées | Payées.
+- `payable()` nâ€™autorise que les lignes dont le statut brut est `NON_PAYEE` ou `EMISE` (montant TTC > 0) â€” les anciennes lignes annulÃ©es / avoir ne redeviennent pas payables.
+- Filtres admin factures : Toutes | Non payÃ©es | PayÃ©es.
 
-### 6.4 Réglages — sources externes (cartes)
+### 6.4 RÃ©glages â€” sources externes (cartes)
 
-Deux cartes contrastées dans `#view-settings` (`loadExternal()`) :
+Deux cartes contrastÃ©es dans `#view-settings` (`loadExternal()`) :
 
-| Carte | Rôle |
+| Carte | RÃ´le |
 |-------|------|
-| **Recherche instantanée** | Live web : résultats éphémères, non stockés |
-| **Offres importées** | Catalogue synchronisé stocké en base |
+| **Recherche instantanÃ©e** | Live web : rÃ©sultats Ã©phÃ©mÃ¨res, non stockÃ©s |
+| **Offres importÃ©es** | Catalogue synchronisÃ© stockÃ© en base |
 
-Sous **Offres importées**, liste des sources **activées** (puces) tirée de `GET /api/v1/admin/external-offers/status` ? `sources[]` avec `enabled === true` et `kind` hors `web-search` / `web-fallback` (ex. Remote OK, Greenhouse, Lever, Ashby).
+Sous **Offres importÃ©es**, liste des sources **activÃ©es** (puces) tirÃ©e de `GET /api/v1/admin/external-offers/status` ? `sources[]` avec `enabled === true` et `kind` hors `web-search` / `web-fallback` (ex. Remote OK, Greenhouse, Lever, Ashby).
 
-Tableau « Sources configurées » : détail de chaque source (rôle live vs import).
+Tableau Â« Sources configurÃ©es Â» : dÃ©tail de chaque source (rÃ´le live vs import).
 
 ---
 
-## 7. Pipelines d’offres externes
+## 7. Pipelines dâ€™offres externes
 
-### 7.1 Recherche instantanée (live)
+### 7.1 Recherche instantanÃ©e (live)
 
-- Config : `hirelink.web-search.enabled` (+ providers Remotive, Arbeitnow, Remote OK web, WWR, Jooble…).
-- Déclenchée à la recherche candidat ; **aucun** stockage durable des résultats.
-- Affichée côté admin comme « Recherche instantanée » (`webDirectSearch` dans le status admin).
+- Config : `hirelink.web-search.enabled` (+ providers Remotive, Arbeitnow, Remote OK web, WWR, Joobleâ€¦).
+- DÃ©clenchÃ©e Ã  la recherche candidat ; **aucun** stockage durable des rÃ©sultats.
+- AffichÃ©e cÃ´tÃ© admin comme Â« Recherche instantanÃ©e Â» (`webDirectSearch` dans le status admin).
 
 ### 7.2 Import catalogue (sync ~6 h)
 
@@ -179,23 +179,23 @@ Tableau « Sources configurées » : détail de chaque source (rôle live vs import).
   - `startup-sync=true`
   - sources : Remote OK, Greenhouse, Lever, Ashby (flags `*.enabled`)
 - Persistance : table `external_job_offers` (+ runs `external_sync_runs`).
-- Ordonnancement : `ExternalJobSyncFacade` / jobs planifiés ATS ; import snapshot par source.
-- Les offres importées enrichissent la recherche candidat **en plus** des offres HireLink internes ; le candidat qui clique une offre externe part vers l’URL d’origine.
+- Ordonnancement : `ExternalJobSyncFacade` / jobs planifiÃ©s ATS ; import snapshot par source.
+- Les offres importÃ©es enrichissent la recherche candidat **en plus** des offres HireLink internes ; le candidat qui clique une offre externe part vers lâ€™URL dâ€™origine.
 
 ---
 
 ## 8. Facturation et plans (rappel)
 
-- Catalogues de formules (entreprise / candidat) : prix MAD, crédits IA, features.
-- Souscription ? facture ? paiement simulé ? activation des droits (`rightsApplied`).
-- Admin : édition des plans, consultation des factures PDF, conso IA du mois.
-- Espace utilisateur : `frontend/js/invoices.js` (libellés NON_PAYEE / PAYEE + legacy).
+- Catalogues de formules (entreprise / candidat) : prix MAD, crÃ©dits IA, features.
+- Souscription, facture, paiement par carte, activation des droits (`rightsApplied`).
+- Admin : Ã©dition des plans, consultation des factures PDF, conso IA du mois.
+- Espace utilisateur : `frontend/js/invoices.js` (libellÃ©s NON_PAYEE / PAYEE + legacy).
 
 ---
 
 ## 9. Structure frontend utile
 
-| Fichier | Rôle |
+| Fichier | RÃ´le |
 |---------|------|
 | `frontend/js/app-shell.js` | Sidebar, topbar, session, badges, logout |
 | `frontend/js/admin.js` | Toute la logique admin SPA (hash views) |
@@ -203,7 +203,7 @@ Tableau « Sources configurées » : détail de chaque source (rôle live vs import).
 | `frontend/css/admin.css` | Styles admin (KPI, cartes sources, chrome) |
 | `frontend/app/admin.html` | Markup des vues admin |
 
-Cache-bust : query `?v=…` sur CSS/JS admin.
+Cache-bust : query `?v=â€¦` sur CSS/JS admin.
 
 ---
 
@@ -211,43 +211,43 @@ Cache-bust : query `?v=…` sur CSS/JS admin.
 
 | Zone | Contenu |
 |------|---------|
-| `controller/AdminController` | Stats, charts, users, orgs, offers, overview… |
+| `controller/AdminController` | Stats, charts, users, orgs, offers, overviewâ€¦ |
 | `controller/ExternalJobAdminController` | Status sources, sync boards, importCatalog / webDirectSearch |
 | `model/BillingInvoice` | canonicalStatus / payable |
-| `service/PaymentService` | Paiement simulé, garde déjà-payée / non payable |
+| `service/PaymentService` | Paiement par carte (aucun dÃ©bit bancaire tant qu'un prestataire n'est pas branchÃ©), garde dÃ©jÃ -payÃ©e / non payable |
 | `service/ExternalSourceCatalog` | Registre des sources (labels, kinds, flags) |
-| `database/migrations/` | Scripts SQL versionnés (V000…) |
+| `database/migrations/` | Scripts SQL versionnÃ©s (V000â€¦) |
 
 ---
 
-## 11. Lancer / arrêter en local
+## 11. Lancer / arrÃªter en local
 
-1. **MySQL** (XAMPP) : service MySQL écoute `3306`, base `hirelink`.
-2. **Backend** : port `8081` — soit `scripts/LANCER-BACKEND.bat` (Maven `spring-boot:run`), soit fat JAR runtime + propriétés cutover / profil `realdb`.
+1. **MySQL** (XAMPP) : service MySQL Ã©coute `3306`, base `hirelink`.
+2. **Backend** : port `8081` â€” soit `scripts/LANCER-BACKEND.bat` (Maven `spring-boot:run`), soit fat JAR runtime + propriÃ©tÃ©s cutover / profil `realdb`.
 3. **Frontend** : `scripts/LANCER-FRONTEND.bat` ? `python -m http.server 5500` dans `frontend/`.
-4. **Arrêt** : `scripts/ARRETER-HIRELINK.bat` (tue uniquement les PID qui écoutent 8081 et 5500).
+4. **ArrÃªt** : `scripts/ARRETER-HIRELINK.bat` (tue uniquement les PID qui Ã©coutent 8081 et 5500).
 
-Santé API : `GET http://127.0.0.1:8081/api/v1/health`.
-
----
-
-## 12. Décisions récentes (session)
-
-1. Admin sans référentiel / support en sidebar ; journaux et réglages regroupés.
-2. Facturation à deux statuts métier uniquement (`NON_PAYEE` / `PAYEE`) ; suppression UI « Paiements en attente », `ANNULEE`, `AVOIR`.
-3. Cartes réglages : **Recherche instantanée** vs **Offres importées** + liste des imports actifs.
-4. Sync externe réactivée (intervalle 12 h) en parallèle du live web search.
-5. Données DB existantes non migrées de force pour les anciens statuts de facture.
+SantÃ© API : `GET http://127.0.0.1:8081/api/v1/health`.
 
 ---
 
-## 13. Hors périmètre / limites
+## 12. DÃ©cisions rÃ©centes (session)
 
-- Le paiement n’est pas un PSP réel en configuration pédagogique (scénarios SUCCESS/FAILURE).
-- SMTP / OTP console dépendent de la config locale.
+1. Admin sans rÃ©fÃ©rentiel / support en sidebar ; journaux et rÃ©glages regroupÃ©s.
+2. Facturation Ã  deux statuts mÃ©tier uniquement (`NON_PAYEE` / `PAYEE`) ; suppression UI Â« Paiements en attente Â», `ANNULEE`, `AVOIR`.
+3. Cartes rÃ©glages : **Recherche instantanÃ©e** vs **Offres importÃ©es** + liste des imports actifs.
+4. Sync externe rÃ©activÃ©e (intervalle 12 h) en parallÃ¨le du live web search.
+5. DonnÃ©es DB existantes non migrÃ©es de force pour les anciens statuts de facture.
+
+---
+
+## 13. Hors pÃ©rimÃ¨tre / limites
+
+- Le paiement nâ€™est pas un PSP rÃ©el en configuration pÃ©dagogique (scÃ©narios SUCCESS/FAILURE).
+- SMTP / OTP console dÃ©pendent de la config locale.
 - Les pages support candidat/recruteur publiques ne sont pas le panneau admin (volontairement hors nav admin).
-- Ce document complète `README.md` : privilégier le code et `application-*.properties` en cas d’écart.
+- Ce document complÃ¨te `README.md` : privilÃ©gier le code et `application-*.properties` en cas dâ€™Ã©cart.
 
 ---
 
-*Dernière mise à jour : 24 novembre 2026.*
+*DerniÃ¨re mise Ã  jour : 24 novembre 2026.*

@@ -26,7 +26,7 @@
     $("cv-extracted").innerHTML =
       '<div class="ai-cv-meta"><strong>' + esc(app.candidateName || "Candidat") + "</strong>" +
       '<span class="rc-muted">' + esc(app.jobTitle || "Offre") +
-      (match != null ? " · correspondance actuelle " + match + " %" : " · correspondance non calculée") +
+      (app.matchLocked ? "" : match != null ? " · correspondance actuelle " + match + " %" : " · correspondance non calculée") +
       "</span></div>" +
       '<div class="ai-cv-block"><h3>Compétences identifiées (dossier)</h3>' +
       (skills.length

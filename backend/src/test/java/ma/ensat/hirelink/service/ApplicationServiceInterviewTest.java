@@ -72,7 +72,8 @@ class ApplicationServiceInterviewTest {
                 mock(TimelineService.class), refusalReasonRepository, mock(NotificationService.class),
                 organizationService, mock(MembershipRepository.class), mock(CvStorage.class),
                 mock(CandidateCvLibraryService.class), audit,
-                interviews, notifier, responsiveness, mail, pipeline);
+                interviews, notifier, responsiveness, mail, pipeline,
+                mock(OfferApplicationQuestionService.class));
 
         candidat = utilisateur(12L, Role.CANDIDAT, "Sara Bennani");
         recruteur = utilisateur(7L, Role.RECRUTEUR, "Karim Idrissi");

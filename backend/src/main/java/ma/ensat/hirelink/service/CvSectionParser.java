@@ -26,10 +26,17 @@ public final class CvSectionParser {
 
     public record Parsed(Map<String, String> sections, List<Experience> experiences, String note) {}
 
+    /** Projets (PFA / PFE / projets academiques) lus comme des experiences de type PROJET. */
+    public static List<Experience> parseProjects(String text) {
+        return readEntries(text == null ? "" : text, "PROJET");
+    }
+
     private static final Pattern YEAR = Pattern.compile("(19|20)\\d{2}");
     private static final Pattern MONTHS = Pattern.compile(
             "janvier|janv|fevrier|fevr|mars|avril|avr|mai|juin|juillet|juil|aout|aou|septembre|sept|octobre|oct|novembre|nov|decembre|dec|january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sep|october|oct|november|nov|december|dec|ete|summer|winter|automne|printemps");
-    private static final Pattern SPLIT = Pattern.compile("(?i)\\s+(?:chez|at)\\s+|\\s*[—–]\\s*|\\s+-\\s+|\\s*,\\s*");
+    private static final Pattern SPLIT = Pattern.compile("(?i)\\s+(?:chez|at)\\s+|--+|\\s*[—–]\\s*|\\s*·\\s*|\\s+-\\s+|\\s*,\\s*");
+    private static final Pattern ENTRY_SEPARATOR = Pattern.compile("\\s+(?:chez|at)\\s+|--+|[—–]|·|\\s+-\\s+");
+    private static final Pattern TECH_SIGNAL = Pattern.compile("(?i)[#+/@]|\\b[a-z]+\\.[a-z]{2,}\\b");
     private static final Pattern STAGE = Pattern.compile("(?i)\\bstages?\\b|\\bstagiaires?\\b|\\bintern(?:ship)?s?\\b");
     private static final Pattern ALTERNANCE = Pattern.compile("(?i)\\balternances?\\b|\\bapprentissages?\\b|\\bapprentice(?:ship)?\\b|\\bapprenti(?:e|es|s)?\\b");
     private static final Pattern ONGOING = Pattern.compile("(?i)depuis|present|aujourd|current|\\bnow\\b|en cours");
@@ -45,7 +52,11 @@ public final class CvSectionParser {
         putAll("skills", "competences", "competence", "skills", "technologies", "outils");
         putAll("languages", "langues", "langue", "languages", "language", "spoken languages",
                 "language skills", "competences linguistiques", "compétences linguistiques");
-        putAll("projects", "projets academiques", "projets universitaires", "academic projects", "projets", "projet", "projects", "project");
+        putAll("projects", "projets academiques", "projets universitaires", "academic projects",
+                "projets techniques", "projet technique", "projets professionnels", "projets personnels",
+                "projets realises", "realisations", "mes projets", "projets de fin d'etudes",
+                "technical projects", "personal projects", "professional projects", "portfolio",
+                "projets", "projet", "projects", "project");
     }
 
     private static final String[][] LANGUAGES = {
@@ -121,6 +132,15 @@ public final class CvSectionParser {
     }
 
     private static List<Experience> readEntries(String block, String forcedKind) {
+        // Dans une rubrique projets, une fiche porte une année : sans date, la ligne est un
+        // fragment de puce renvoyé à la ligne par le PDF, pas un projet. Repli sans cette
+        // exigence quand la rubrique n'a aucune fiche datée (projets listés sans année).
+        List<Experience> out = readEntries(block, forcedKind, "PROJET".equals(forcedKind));
+        if (out.isEmpty() && !block.isBlank()) out = readEntries(block, forcedKind, false);
+        return out;
+    }
+
+    private static List<Experience> readEntries(String block, String forcedKind, boolean datedOnly) {
         List<Experience> out = new ArrayList<>();
         StringBuilder current = null;
         boolean previousBullet = false;
@@ -150,11 +170,47 @@ public final class CvSectionParser {
                 continue;
             }
             if (attachesAsDate(normalized)) continue;
+            if (looksLikeStackLine(normalized)) continue;
+            if (datedOnly && !YEAR.matcher(normalized).find()) continue;
             flush(out, current, forcedKind);
             current = new StringBuilder(normalized);
         }
         flush(out, current, forcedKind);
         return out;
+    }
+
+    /**
+     * Une ligne de technologies (« Next.js, FastAPI, PostgreSQL, Redis… ») n'est pas une fiche :
+     * sans année et sans séparateur de titre, elle liste des outils. La garder comme fiche créait
+     * de fausses expériences (ex. titre « Next.js », entreprise « FastAPI »).
+     */
+    private static boolean looksLikeStackLine(String line) {
+        if (YEAR.matcher(line).find()) return false;
+        if (ENTRY_SEPARATOR.matcher(line).find()) {
+            String[] chunks = line.split("\\s*(?:[—–]|--+|·)\\s*|\\s+-\\s+");
+            int count = 0;
+            int words = 0;
+            for (String chunk : chunks) {
+                if (chunk.isBlank()) continue;
+                count++;
+                words += wordsIn(chunk);
+            }
+            return count >= 3 && words <= count * 4;
+        }
+        String[] chunks = line.split("[,;]");
+        if (chunks.length < 2) return false;
+        int words = 0;
+        for (String chunk : chunks) words += wordsIn(chunk);
+        if (chunks.length >= 3) return words <= chunks.length * 4;
+        return TECH_SIGNAL.matcher(line).find() && words <= 4;
+    }
+
+    private static int wordsIn(String value) {
+        int words = 0;
+        for (String token : value.trim().split("\\s+")) {
+            if (token.matches(".*[\\p{L}\\p{N}].*")) words++;
+        }
+        return words;
     }
 
     private static void flush(List<Experience> out, StringBuilder current, String forcedKind) {
@@ -253,6 +309,7 @@ public final class CvSectionParser {
 
     private static boolean looksLikeEntryHeader(String line) {
         return line.contains("—") || line.contains("–")
+                || line.contains("·") || line.contains("--")
                 || Pattern.compile("(?i)\\s+(?:chez|at)\\s+").matcher(line).find()
                 || line.matches(".*\\s+-\\s+.*")
                 || line.contains(",");

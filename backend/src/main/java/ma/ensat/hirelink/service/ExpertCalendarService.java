@@ -21,8 +21,10 @@ import java.util.*;
 public class ExpertCalendarService {
 
     static final ZoneId ZONE = PrepScheduleService.ZONE;
-    /** Délai minimal entre la réservation et la séance. */
+    /** Plancher plateforme : aucun préavis plus court, même si un pack ou un expert en demande moins. */
     public static final Duration LEAD_TIME = Duration.ofHours(12);
+    /** Borne haute d'un préavis configuré (une semaine), pour qu'un expert ne bloque pas son agenda par erreur. */
+    public static final int MAX_LEAD_HOURS = 168;
     /** Fenêtre de réservation ouverte aux candidats. */
     public static final int HORIZON_DAYS = 28;
     static final Set<Integer> SLOT_LENGTHS = Set.of(30, 45, 60, 90, 120);
@@ -37,15 +39,42 @@ public class ExpertCalendarService {
     private final ExpertSlotRepository slots;
     private final TrainerRepository trainers;
     private final PrepReservationRepository reservations;
+    private final PrepPackRepository packs;
+
+    public static final int DEFAULT_MIN_WEEKLY_MINUTES = 360;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private PrepWaitlistService waitlist;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private PrepSettingsRepository settingsRepo;
 
     public ExpertCalendarService(ExpertWeeklyHoursRepository weekly, ExpertBlockedDayRepository blocked,
                                  ExpertSlotRepository slots, TrainerRepository trainers,
-                                 PrepReservationRepository reservations) {
+                                 PrepReservationRepository reservations, PrepPackRepository packs) {
         this.weekly = weekly;
         this.blocked = blocked;
         this.slots = slots;
         this.trainers = trainers;
         this.reservations = reservations;
+        this.packs = packs;
+    }
+
+    /** Préavis effectif en heures : le plus long entre le plancher plateforme, le préavis du pack et celui de l'expert. */
+    public static int effectiveLeadHours(Integer packHours, Integer expertHours) {
+        int hours = (int) LEAD_TIME.toHours();
+        if (packHours != null) hours = Math.max(hours, packHours);
+        if (expertHours != null) hours = Math.max(hours, expertHours);
+        return hours;
+    }
+
+    /** Préavis effectif d'un couple expert + pack (packId null = tout l'agenda de l'expert). */
+    @Transactional(readOnly = true)
+    public int leadHours(Long trainerId, Long packId) {
+        PrepPack pack = packId == null ? null : packs.findById(packId).orElse(null);
+        Integer packHours = pack == null ? null : pack.getLeadTimeHours();
+        Integer expertHours = trainerId == null ? null : trainers.findById(trainerId).map(Trainer::getLeadTimeHours).orElse(null);
+        return effectiveLeadHours(packHours, expertHours);
     }
 
     /* ---------------- créneaux libres ---------------- */
@@ -61,6 +90,12 @@ public class ExpertCalendarService {
      */
     @Transactional(readOnly = true)
     public List<FreeSlot> freeSlots(Long trainerId, Instant from, Instant to, Integer minutes) {
+        return freeSlots(trainerId, from, to, minutes, null);
+    }
+
+    /** Idem, en ne gardant que les créneaux ponctuels ouverts au pack {@code packId} (null = tous les créneaux). */
+    @Transactional(readOnly = true)
+    public List<FreeSlot> freeSlots(Long trainerId, Instant from, Instant to, Integer minutes, Long packId) {
         if (!to.isAfter(from)) return List.of();
         LocalDate firstDay = from.atZone(ZONE).toLocalDate();
         LocalDate lastDay = to.atZone(ZONE).toLocalDate();
@@ -74,6 +109,7 @@ public class ExpertCalendarService {
             if (s.getReservationId() != null || s.getStartsAt().isBefore(from) || !s.getStartsAt().isBefore(to)) continue;
             if (closed.contains(s.getStartsAt().atZone(ZONE).toLocalDate())) continue;
             if (minutes != null && Duration.between(s.getStartsAt(), s.getEndsAt()).toMinutes() < minutes) continue;
+            if (packId != null && s.getPackId() != null && !packId.equals(s.getPackId())) continue;
             out.add(new FreeSlot(s.getId(), s.getStartsAt(), s.getEndsAt(), "MANUAL"));
         }
         List<ExpertWeeklyHours> rules = weekly.findByTrainerIdOrderByDayOfWeekAscStartMinuteAsc(trainerId);
@@ -98,6 +134,38 @@ public class ExpertCalendarService {
         return out;
     }
 
+    /** Minimum d'heures ouvertes par semaine, réglé par l'administrateur (6 h par défaut). */
+    @Transactional(readOnly = true)
+    public int minWeeklyMinutes() {
+        if (settingsRepo == null) return DEFAULT_MIN_WEEKLY_MINUTES;
+        return settingsRepo.findById(1L).map(PrepSettings::getMinWeeklyMinutes)
+                .filter(v -> v != null && v > 0).orElse(DEFAULT_MIN_WEEKLY_MINUTES);
+    }
+
+    /** Heures ouvertes sur une semaine : horaires récurrents déclarés + créneaux ponctuels libres des 7 prochains jours. */
+    @Transactional(readOnly = true)
+    public int weeklyOpenMinutes(Long trainerId) {
+        if (trainerId == null) return 0;
+        int total = 0;
+        for (ExpertWeeklyHours r : weekly.findByTrainerIdOrderByDayOfWeekAscStartMinuteAsc(trainerId)) {
+            total += Math.max(0, r.getEndMinute() - r.getStartMinute());
+        }
+        Instant now = Instant.now();
+        Instant limit = now.plus(Duration.ofDays(7));
+        for (ExpertSlot s : slots.findByTrainerIdAndReservationIdIsNullAndStartsAtAfterOrderByStartsAtAsc(trainerId, now)) {
+            if (!s.getStartsAt().isBefore(limit)) continue;
+            total += (int) Math.max(0, Duration.between(s.getStartsAt(), s.getEndsAt()).toMinutes());
+        }
+        return total;
+    }
+
+    /** Un expert suspendu ou sous le minimum d'heures ouvertes n'accepte plus de nouveaux candidats. */
+    @Transactional(readOnly = true)
+    public boolean isBookable(Trainer t) {
+        if (t == null || t.isSuspended()) return false;
+        return weeklyOpenMinutes(t.getId()) >= minWeeklyMinutes();
+    }
+
     /** Créneaux libres réservables par un candidat : à partir de maintenant + délai minimal, sur la fenêtre ouverte. */
     @Transactional(readOnly = true)
     public List<FreeSlot> bookable(Long trainerId, int days) {
@@ -106,8 +174,23 @@ public class ExpertCalendarService {
 
     @Transactional(readOnly = true)
     public List<FreeSlot> bookable(Long trainerId, int days, Integer minutes) {
-        Instant from = Instant.now().plus(LEAD_TIME);
-        return freeSlots(trainerId, from, Instant.now().plus(Duration.ofDays(days)), minutes);
+        return bookable(trainerId, days, minutes, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<FreeSlot> bookable(Long trainerId, int days, Integer minutes, Long packId) {
+        Trainer t = trainerId == null ? null : trainers.findById(trainerId).orElse(null);
+        if (t == null || !isBookable(t)) return List.of();
+        Instant from = Instant.now().plus(Duration.ofHours(leadHours(trainerId, packId)));
+        return freeSlots(trainerId, from, Instant.now().plus(Duration.ofDays(days)), minutes, packId);
+    }
+
+    /** Créneaux libres pour un candidat déjà engagé (report, nouvelle date après annulation de l'expert). */
+    @Transactional(readOnly = true)
+    public List<FreeSlot> freeForExisting(Long trainerId, int days, Integer minutes, Long packId) {
+        if (trainerId == null) return List.of();
+        Instant from = Instant.now().plus(Duration.ofHours(leadHours(trainerId, packId)));
+        return freeSlots(trainerId, from, Instant.now().plus(Duration.ofDays(days)), minutes, packId);
     }
 
     /** Vérifie qu'un créneau (ponctuel ou généré) est réservable ; renvoie le créneau verrouillé pour la réservation. */
@@ -119,17 +202,48 @@ public class ExpertCalendarService {
     /** Verrouille un créneau pour la séance n° sessionNo d'une réservation (durée minutes, null = durée des horaires). */
     @Transactional
     public ExpertSlot lock(Long trainerId, Long reservationId, int sessionNo, Integer minutes, Long slotId, Instant start) {
-        Instant from = Instant.now().plus(LEAD_TIME);
+        return lock(trainerId, reservationId, sessionNo, minutes, slotId, start, null);
+    }
+
+    /**
+     * Retient un créneau avant le paiement : il est bloqué pour les autres candidats jusqu'à {@code heldUntil}.
+     * Si l'autorisation aboutit, le créneau devient tenu (heldUntil effacé) jusqu'à la réponse de l'expert.
+     */
+    @Transactional
+    public ExpertSlot hold(Long trainerId, Long reservationId, int sessionNo, Integer minutes, Long slotId, Instant start, Instant heldUntil) {
+        return lock(trainerId, reservationId, sessionNo, minutes, slotId, start, heldUntil);
+    }
+
+    private ExpertSlot lock(Long trainerId, Long reservationId, int sessionNo, Integer minutes, Long slotId, Instant start,
+                            Instant heldUntil) {
+        Trainer trainer = trainerId == null ? null : trainers.findById(trainerId).orElse(null);
+        if (trainer == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Expert introuvable");
+        }
+        if (trainer.isSuspended()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cet expert est suspendu et ne peut plus recevoir de nouvelles séances.");
+        }
+        if (heldUntil != null && weeklyOpenMinutes(trainerId) < minWeeklyMinutes()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Cet expert n'a pas encore assez d'heures ouvertes dans la semaine (minimum "
+                            + String.format(Locale.ROOT, "%dh%02d", minWeeklyMinutes() / 60, minWeeklyMinutes() % 60)
+                            + "). Choisissez un autre expert.");
+        }
+        PrepReservation reservation = reservationId == null ? null : reservations.findById(reservationId).orElse(null);
+        Long packId = reservation == null || reservation.getPack() == null ? null : reservation.getPack().getId();
+        int lead = leadHours(trainerId, packId);
+        Instant from = Instant.now().plus(Duration.ofHours(lead));
         if (start != null && start.isBefore(from) || start == null && slotId == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Choisissez un créneau au moins " + LEAD_TIME.toHours() + " heures à l'avance.");
+                    "Choisissez un créneau au moins " + lead + " heures à l'avance.");
         }
         if (slotId != null) {
             ExpertSlot slot = slots.findById(slotId).filter(s -> s.getTrainerId().equals(trainerId))
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Créneau introuvable"));
             if (slot.getStartsAt().isBefore(from)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Choisissez un créneau au moins " + LEAD_TIME.toHours() + " heures à l'avance.");
+                        "Choisissez un créneau au moins " + lead + " heures à l'avance.");
             }
             if (blocked.findByTrainerIdAndDay(trainerId, slot.getStartsAt().atZone(ZONE).toLocalDate()).isPresent()) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "L'expert a fermé cette journée. Choisissez un autre créneau.");
@@ -137,9 +251,14 @@ public class ExpertCalendarService {
             if (minutes != null && Duration.between(slot.getStartsAt(), slot.getEndsAt()).toMinutes() < minutes) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ce créneau est trop court pour cette séance (" + minutes + " min).");
             }
-            if (slots.claim(slot.getId(), trainerId, reservationId, sessionNo) != 1) {
+            if (slots.claim(slot.getId(), trainerId, reservationId, sessionNo, heldUntil) != 1) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Ce créneau vient d'être réservé. Choisissez-en un autre.");
             }
+            // La requête de verrou contourne le contexte de persistance : on resynchronise l'entité chargée,
+            // sinon le prochain flush (meeting_url) réécrit reservation_id/session_no à NULL et annule la réservation.
+            slot.setReservationId(reservationId);
+            slot.setSessionNo(sessionNo);
+            slot.setHeldUntil(heldUntil);
             return slot;
         }
         FreeSlot free = freeSlots(trainerId, start, start.plusSeconds(60), minutes).stream()
@@ -153,6 +272,7 @@ public class ExpertCalendarService {
         slot.setSource("WEEKLY");
         slot.setReservationId(reservationId);
         slot.setSessionNo(sessionNo);
+        slot.setHeldUntil(heldUntil);
         try {
             return slots.saveAndFlush(slot);
         } catch (DataIntegrityViolationException e) {
@@ -215,9 +335,12 @@ public class ExpertCalendarService {
             m.put("note", b.getNote());
             return m;
         }).toList());
-        out.put("leadTimeHours", LEAD_TIME.toHours());
+        out.put("leadTimeHours", effectiveLeadHours(null, t.getLeadTimeHours()));
         out.put("horizonDays", HORIZON_DAYS);
         out.put("slotLengths", SLOT_LENGTHS.stream().sorted().toList());
+        out.put("minWeeklyMinutes", minWeeklyMinutes());
+        out.put("weeklyOpenMinutes", weeklyOpenMinutes(t.getId()));
+        out.put("bookable", isBookable(t));
         return out;
     }
 
@@ -252,6 +375,8 @@ public class ExpertCalendarService {
         weekly.deleteByTrainerId(t.getId());
         weekly.flush();
         weekly.saveAll(rules);
+        // De nouvelles disponibilités ouvrent des créneaux pour tous les packs de l'expert.
+        if (isBookable(t)) waitlist.notifyNewAvailability(t.getId(), null);
         return calendar(u, null);
     }
 

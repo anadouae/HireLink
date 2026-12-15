@@ -20,9 +20,12 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/v1/external-offers")
+@Tag(name = "Offres externes", description = "Consultation des offres agrégées depuis des sources externes.")
 public class ExternalJobController {
 
     private final ExternalJobOfferRepository offers;
@@ -43,6 +46,7 @@ public class ExternalJobController {
         this.listability = listability;
     }
 
+    @Operation(summary = "Lister les ressources")
     @GetMapping
     public List<Map<String, Object>> list(@AuthenticationPrincipal User user) {
         // B0 : même politique que le catalogue (exclude-sources, statut, URL).
@@ -56,11 +60,13 @@ public class ExternalJobController {
         return out;
     }
 
+    @Operation(summary = "Sources")
     @GetMapping("/sources")
     public List<Map<String, Object>> sources() {
         return catalog.all().stream().map(catalog::toMap).toList();
     }
 
+    @Operation(summary = "Sync")
     @PostMapping("/sync")
     @PreAuthorize("hasRole('ADMINISTRATEUR')")
     public Map<String, Object> sync() {
@@ -109,6 +115,7 @@ public class ExternalJobController {
         if (offer.getSalaryMin() != null) body.put("salaryMin", offer.getSalaryMin());
         if (offer.getSalaryMax() != null) body.put("salaryMax", offer.getSalaryMax());
         boolean available = user != null && user.getRole() == Role.CANDIDAT
+                && ma.ensat.hirelink.config.PlanSettings.candidateSeesMatch(user)
                 && offer.getSkills() != null && !offer.getSkills().isBlank()
                 && matching.hasConfirmedSkills(user);
         body.put("matchAvailable", available);

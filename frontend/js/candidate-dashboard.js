@@ -61,7 +61,7 @@
     return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format(value);
   }
 
-  function render(me, apps, offers, progress) {
+  function render(me, apps, offers, progress, onboard) {
     const sent = {};
     apps.forEach((a) => { if (a.status !== "WITHDRAWN") sent[a.jobOfferId] = true; });
     const active = apps.filter((a) => !CLOSED.includes(a.status));
@@ -69,9 +69,14 @@
     const upcoming = apps.filter((a) => a.status === "INTERVIEW" && a.interviewAt && a.interviewStatus !== "CANCELLED" && new Date(a.interviewAt).getTime() > now - 3600e3)
       .sort((a, b) => new Date(a.interviewAt) - new Date(b.interviewAt));
     const scoring = offers.some((o) => o.matchScore != null);
+    // Gratuit : « offres pour vous » est inclus dans l'abonnement Pro (le serveur ne renvoie pas de score).
+    const recoLocked = offers.some((o) => o.matchLocked);
+    const noProfile = !!(onboard && onboard.flags && onboard.flags.hasProfileData === false);
     const reco = scoring
       ? offers.filter((o) => !sent[o.id] && o.matchScore != null).sort((a, b) => b.matchScore - a.matchScore).slice(0, 4)
       : [];
+    // Gratuit : on montre les dernières offres publiées (sans score).
+    const latest = recoLocked ? offers.filter((o) => !sent[o.id]).slice(0, 4) : [];
     const percent = Number(progress.percent);
     const nextHref = progress.nextStepKey === "cv" ? "candidate-profile.html#cv" : "candidate-profile.html#profil";
     const next = upcoming[0];
@@ -85,7 +90,11 @@
       { icon: "calendar", title: "Entretiens à venir", count: upcoming.length, tone: "info", sub: next ? "Le " + RC.fmtDateTime(next.interviewAt) : "",
         calm: "Aucun créneau à venir", href: next ? "candidate-applications.html?id=" + next.id : "candidate-applications.html?status=INTERVIEW" },
       { icon: "hourglass", title: "Dossiers ouverts", count: active.length, sub: "Encore en cours, entretien compris", calm: "Aucune candidature en cours", href: "candidate-applications.html?status=active" },
-      { icon: "target", title: "Offres pour vous", count: reco.length, sub: "Pas encore postulées", calm: "Revenez bientôt", href: "candidate.html" },
+      noProfile
+        ? { icon: "target", title: "Offres pour vous", count: 0, sub: "", calm: "Complétez d’abord votre profil", href: "candidate-profile.html" }
+        : recoLocked
+          ? { icon: "target", title: "Offres pour vous", count: 0, sub: "", calm: "Inclus dans l’abonnement Pro", href: "../checkout.html?plan=candidate&back=candidate-dashboard.html" }
+          : { icon: "target", title: "Offres pour vous", count: reco.length, sub: "Pas encore postulées", calm: "Revenez bientôt", href: "candidate.html" },
     ].map(tile).join("");
 
     // Prochaines étapes
@@ -95,7 +104,7 @@
       const soon = d.getTime() - now < 24 * 3600e3;
       return '<a class="db-ev ' + t.cls + (soon ? " is-soon" : "") + '" href="candidate-applications.html?id=' + a.id + '"><span class="db-ev-ico" aria-hidden="true">' + ico(t.icon) +
         '</span><span class="db-ev-main"><strong>' + esc(KIND_FR[a.interviewKind] || "Entretien") + "</strong><span>" + [t.label, esc(a.jobTitle || "")].filter((v) => v && v !== (KIND_FR[a.interviewKind] || "Entretien")).join(" · ") +
-        '</span></span><span class="db-ev-when"><b>' + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + "</b><small>" + d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }) + "</small></span></a>";
+        '</span></span><span class="db-ev-when"><b>' + window.HireLinkDates.time(a.interviewAt) + "</b><small>" + window.HireLinkDates.dayMonth(a.interviewAt) + "</small></span></a>";
     });
     $("next-steps").innerHTML = steps.length ? steps.join("")
       : '<div class="db-empty">' + ico("calendar") + "<strong>Rien de prévu pour l’instant</strong><span>Vos entretiens apparaîtront ici dès qu’un recruteur vous en propose un.</span></div>";
@@ -115,10 +124,36 @@
 
     const recoTitle = document.getElementById("reco-title");
     const recoLead = document.getElementById("reco-lead");
-    if (recoTitle) recoTitle.textContent = scoring ? "Offres qui vous correspondent" : "Correspondance non disponible";
+    if (recoLocked) {
+      if (recoTitle) recoTitle.textContent = "Dernières offres publiées";
+      if (recoLead) {
+        if (noProfile) {
+          recoLead.textContent = "Complétez votre profil (compétences, langues, expériences ou formations) pour activer la correspondance : sans ces données, aucun score n’est calculé, même avec l’abonnement Pro. ";
+          const cp = document.createElement("a");
+          cp.href = "candidate-profile.html";
+          cp.textContent = "Compléter mon profil";
+          recoLead.appendChild(cp);
+        } else {
+          recoLead.textContent = "Offres qui vous correspondent, score de compatibilité et alertes instantanées : inclus dans l’abonnement Pro. ";
+          const up = document.createElement("a");
+          up.href = "../checkout.html?plan=candidate&back=candidate-dashboard.html";
+          up.textContent = "Découvrir Pro";
+          recoLead.appendChild(up);
+        }
+      }
+      $("reco-list").innerHTML = latest.length ? latest.map((o) => {
+        const place = HireLinkPlaces.placeLabel(o.location, o.companyCity);
+        return '<div class="rc-item"><div class="rc-item-main"><strong>' + esc(o.title) + "</strong><span>" + esc(o.companyName || "Entreprise") + (place ? " · " + esc(place) : "") +
+          (o.contractType ? " · " + esc(o.contractType) : "") + '</span></div><a class="btn btn-primary btn-sm" href="candidate.html?apply=' + encodeURIComponent(o.id) + '">Postuler sur HireLink</a></div>';
+      }).join("") : '<div class="db-empty">' + ico("target") + "<strong>Aucune nouvelle offre</strong><span>De nouvelles offres sont publiées chaque semaine.</span></div>";
+      return;
+    }
+    if (recoTitle) recoTitle.textContent = scoring ? "Offres qui vous correspondent" : "Matching non disponible";
     if (recoLead) recoLead.textContent = scoring
       ? "Classées par le score pondéré de votre profil"
-      : "Ajoutez une compétence, une expérience, une formation ou une langue confirmée. Ce n'est pas un score de 0 %.";
+      : noProfile
+        ? "Sans compétences, langues, expériences ou formations confirmées, aucune correspondance n’est calculée, même avec l’abonnement Pro. Complétez votre profil pour activer le score."
+        : "Ajoutez une compétence, une expérience, une formation ou une langue confirmée. Ce n'est pas un score de 0 %.";
     if (reco.length) $("reco-list").innerHTML = reco.map((o) => {
       const place = HireLinkPlaces.placeLabel(o.location, o.companyCity);
       const score = o.matchScore != null ? matchBadge(o) : "";
@@ -127,7 +162,7 @@
     }).join("");
     else $("reco-list").innerHTML = scoring
       ? '<div class="db-empty">' + ico("target") + "<strong>Aucune nouvelle offre</strong><span>De nouvelles offres sont publiées chaque semaine.</span></div>"
-      : '<div class="db-empty">' + ico("target") + "<strong>Correspondance non disponible</strong><span>Le CV n'est pas exigé. Confirmez au moins une compétence, une expérience, une formation ou une langue.</span><a class=\"btn btn-soft btn-sm\" href=\"candidate-profile.html\">Compléter mon profil</a></div>";
+      : '<div class="db-empty">' + ico("target") + "<strong>Matching non disponible</strong><span>Le CV n'est pas exigé. Confirmez au moins une compétence, une expérience, une formation ou une langue.</span><a class=\"btn btn-soft btn-sm\" href=\"candidate-profile.html\">Compléter mon profil</a></div>";
   }
 
   RC.skeleton($("reco-list"), 3);
@@ -137,6 +172,7 @@
     HireLinkAPI.api("/applications/mine"),
     HireLinkAPI.api("/offers/public").catch(() => []),
     HireLinkAPI.api("/me/progress", { method: "POST", body: {} }),
-  ]).then((p) => render(p[0], p[1] || [], p[2] || [], p[3]))
+    HireLinkAPI.api("/onboarding/me", { noDedupe: true }).catch(() => null),
+  ]).then((p) => render(p[0], p[1] || [], p[2] || [], p[3], p[4]))
     .catch((err) => RC.errorState($("recent-list"), err.message, () => location.reload()));
 })(window);

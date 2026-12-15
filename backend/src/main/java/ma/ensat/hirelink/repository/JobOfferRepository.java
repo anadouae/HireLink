@@ -46,6 +46,37 @@ public interface JobOfferRepository extends JpaRepository<JobOffer, Long> {
             """)
     List<JobOffer> findByRecruiterIdIn(@Param("recruiterIds") java.util.Collection<Long> recruiterIds);
 
+    /** Chargement groupé (une requête) des offres HireLink d'une page de résultats, recruteur et organisation inclus. */
+    @Query("""
+            SELECT DISTINCT o FROM JobOffer o
+            JOIN FETCH o.recruiter
+            LEFT JOIN FETCH o.organization
+            WHERE o.id IN :ids
+            """)
+    List<JobOffer> findAllFetchedByIdIn(@Param("ids") java.util.Collection<Long> ids);
+
+    /**
+     * Vitrine paginée côté serveur : offres ouvertes aux candidats (publiées, non suspendues, ni clôturées ni
+     * archivées, date limite non dépassée), plus récentes d'abord, ordre stable (id). Index idx_offer_public_list.
+     */
+    @Query(value = """
+            SELECT o FROM JobOffer o
+            JOIN FETCH o.recruiter
+            LEFT JOIN FETCH o.organization
+            WHERE o.published = true AND o.suspended = false
+              AND o.closedAt IS NULL AND o.archivedAt IS NULL
+              AND (o.deadline IS NULL OR o.deadline >= :today)
+            ORDER BY o.createdAt DESC, o.id DESC
+            """,
+            countQuery = """
+            SELECT COUNT(o) FROM JobOffer o
+            WHERE o.published = true AND o.suspended = false
+              AND o.closedAt IS NULL AND o.archivedAt IS NULL
+              AND (o.deadline IS NULL OR o.deadline >= :today)
+            """)
+    org.springframework.data.domain.Page<JobOffer> findOpenToCandidates(
+            @Param("today") java.time.LocalDate today, org.springframework.data.domain.Pageable pageable);
+
     long countByPublishedTrue();
     long countBySuspendedTrue();
 
@@ -69,6 +100,28 @@ public interface JobOfferRepository extends JpaRepository<JobOffer, Long> {
     long countActiveByOrganizationIdExcluding(@Param("organizationId") Long organizationId,
                                               @Param("excludeId") Long excludeId);
 
+    /** Quota Gratuit : offres publiées pour la première fois depuis {@code since} (début du mois). */
+    @Query("""
+            SELECT COUNT(o) FROM JobOffer o
+            WHERE o.organization.id = :organizationId
+              AND o.firstPublishedAt >= :since
+            """)
+    long countFirstPublishedSince(@Param("organizationId") Long organizationId,
+                                  @Param("since") java.time.Instant since);
+
+    /** Offres dont l'interrupteur « mis en avant » est activé (petit ensemble, lu à chaque recherche). */
+    @Query("SELECT o.id FROM JobOffer o WHERE o.boosted = true AND o.published = true AND o.suspended = false")
+    List<Long> findBoostedOpenIds();
+
+    /** Compteur de vues : incrément atomique, sans relire l'entité. */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("UPDATE JobOffer o SET o.viewCount = o.viewCount + 1 WHERE o.id = :id")
+    int incrementViewCount(@Param("id") Long id);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("UPDATE JobOffer o SET o.sponsoredImpressions = o.sponsoredImpressions + :n WHERE o.id = :id")
+    int addSponsoredImpressions(@Param("id") Long id, @Param("n") long n);
+
     /** Liste d'administration : le recruteur et l'entreprise sont déjà chargés (D2). */
     @Query("""
             SELECT DISTINCT o FROM JobOffer o
@@ -76,6 +129,20 @@ public interface JobOfferRepository extends JpaRepository<JobOffer, Long> {
             LEFT JOIN FETCH o.organization
             """)
     List<JobOffer> findAllWithRecruiter();
+
+    /**
+     * Liste d'administration bornée dans le temps : les heures sont calculées côté service sur des jours
+     * locaux, la borne haute est exclusive. Sans borne, retourne toutes les offres.
+     */
+    @Query("""
+            SELECT DISTINCT o FROM JobOffer o
+            JOIN FETCH o.recruiter
+            LEFT JOIN FETCH o.organization
+            WHERE (:fromAt IS NULL OR o.createdAt >= :fromAt)
+              AND (:toAt IS NULL OR o.createdAt < :toAt)
+            """)
+    List<JobOffer> findAdminRange(@Param("fromAt") java.time.Instant fromAt, @Param("toAt") java.time.Instant toAt);
+
     List<JobOffer> findTop10ByTitleContainingIgnoreCaseOrLocationContainingIgnoreCase(String title, String location);
 
     /**

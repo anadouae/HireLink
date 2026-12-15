@@ -66,7 +66,7 @@ Répartition externes : `MAROC_EMPLOI` 8 available ; `REMOTE_OK` 98 hidden.
 
 - Branche `main` avec nombreuses modifications **non commitées** (Phases 1–3 + FE).  
 - Non suivis : `application-audit-iso.properties`, `application-cutover-runtime.properties`, `application-deploy-prep.properties`, dumps SQL sous `docs/deploy-prep/`.  
-- Présents (hors git attendu) : `application-local.properties`, `backend/data/jwt.key`.  
+- Présents (hors git attendu) : voir le fichier d'identifiants local (non versionné, non servi par l'application), `backend/data/jwt.key`.  
 - Backups : `hirelink-cutover-20261114-010509.sql`, `hirelink-full-20261113-201206.sql`.
 
 ### Risques de régression
@@ -164,7 +164,7 @@ Relance 2026-11-14 : `TEST_EXIT=0` ; compteurs `hirelink` inchangés (123 / 107)
 **Aucune modification de code produit** dans cette mission d'audit (interdiction d'intégration).  
 Travaux limités à : sondes, tests Maven isolés, rédaction documentaire.
 
-Corrections antérieures déjà en démo (Phases 1–3) : sync catalogue, Pour toi, `city_fold`, V006 `VARCHAR`, CSP `connect-src`, etc.
+Corrections antérieures déjà en démo (Phases 1–3) : sync catalogue, Pour toi, `city_fold`, V006 voir le fichier d'identifiants local (non versionné, non servi par l'application), CSP `connect-src`, etc.
 
 ---
 

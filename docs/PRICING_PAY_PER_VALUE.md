@@ -1,3 +1,5 @@
+> **État au 30/11/2026 : proposition ancienne, certaines parties sont dépassées.** Les formules en vigueur sont dans `docs/FORMULES_GRATUIT_PRO_2026-11-30.md` et `PlanSettings.java`. Ce fichier n'est plus la spécification courante.
+
 # Tarification HireLink — Pay-per-Value
 
 Modèle adossé à la **signalling theory** (prix transparent = signal de confiance) et aux études de transparence des coûts de recrutement (réduction du coût d’acquisition / friction).

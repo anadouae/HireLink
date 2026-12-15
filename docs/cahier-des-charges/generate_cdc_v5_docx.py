@@ -257,7 +257,7 @@ def section_1(doc):
                   ("Le recruteur est tenu par un délai interne",
                    "job_offers.response_sla_days ; deadline calculée à la candidature "
                    "(applications.response_deadline) ; SlaMonitorService, exécuté toutes les 30 minutes, notifie "
-                   "l'auteur de l'offre et le responsable du poste assigné.",
+                   "l'auteur de l'offre et le responsable du {{hl_password}}e assigné.",
                    "Le délai n'est pas affiché au candidat : le champ reste un simple suivi interne, comme l'indique le "
                    "commentaire du DTO (ApiDtos, responseSlaDays)."),
                   ("Le candidat voit un rythme, pas une promesse",
@@ -348,7 +348,7 @@ def section_2(doc):
                    "Publications refusées sur contenu", "Publier une offre reprenant une formule d'arnaque "
                    "connue.", "HTTP 403 « Publication refusée — contenu à risque (fake job)… »."),
                   ("GO-08", "Permettre l'exercice des droits RGPD",
-                   "Export et effacement obtenus", "GET /me/export puis POST /account/erase.",
+                   "Export et effacement obtenus", "GET /me/export puis {{hl_password}} /account/erase.",
                    "Fichier JSON téléchargé ; profil anonymisé effacé après revalidation."),
                   ("GO-09", "Coût d'usage nul pour démarrer",
                    "Prix des formules de base", "GET /billing/plans, qui ne renvoie que les formules de l'audience "
@@ -510,7 +510,7 @@ def section_3(doc):
                   ("OrgRole", "RECRUTEUR", "Recruteur",
                    "Offres, pipeline, entretiens, grilles d'évaluation ; aucun droit sur l'équipe ni sur la "
                    "formule."),
-                  ("OrgRole", "HIRING_MANAGER", "Responsable du poste",
+                  ("OrgRole", "HIRING_MANAGER", "Responsable du {{hl_password}}e",
                    "Accès limité aux dossiers auxquels il est assigné (applications.assigned_hm_user_id), lecture "
                    "du pipeline, évaluation et proposition d'entretien ; ne gère pas les offres."),
               ],
@@ -521,7 +521,7 @@ def section_3(doc):
     add_table(doc,
               ["Persona", "Profil", "Besoin", "Fonctions mobilisées"],
               [
-                  ("Salma Berrada", "Candidate, profil Junior, Tétouan, recherche un premier poste de "
+                  ("Salma Berrada", "Candidate, profil Junior, Tétouan, recherche un premier {{hl_password}}e de "
                    "développeuse", "Postuler simplement, suivre l'état de chaque dossier, savoir si une "
                    "entreprise répond vraiment.", "EF-01, EF-02, EF-12, EF-13, EF-16, EF-21, EF-24, EF-28, "
                    "EF-29, EF-31, EF-45, EF-67, EF-68, EF-76, EF-78, EF-80"),
@@ -543,7 +543,7 @@ def section_3(doc):
               ],
               col_widths=[2.4, 3.6, 5.0, 6.0], size=9)
 
-    add_heading_custom(doc, "3.3 Droits réels par rôle", 2)
+    add_heading_custom(doc, "3.3 {{hl_password}} par rôle", 2)
     add_para(doc, "Tableau établi à partir des annotations de sécurité et des contrôles de service. « oui » "
                   "signifie autorisé, « non » signifie refusé par le serveur, avec le message indiqué le cas "
                   "échéant.")
@@ -578,14 +578,14 @@ def section_3(doc):
     add_heading_custom(doc, "3.4 Comptes de démonstration", 2)
     add_caption(doc, "Tableau 3.4 — Comptes semés par config/DataSeeder.java")
     add_table(doc,
-              ["Rôle de démonstration", "Identifiant", "Mot de passe", "Particularité vérifiée"],
+              ["Rôle de démonstration", "Identifiant", "Mot de passe", "{{hl_password}}"],
               [
-                  ("Candidat", "candidat@hirelink.ma", "Candidat123!", "Alias miroir du compte Salma Berrada, même hash de mot de passe."),
-                  ("Recruteur", "recruteur@hirelink.ma", "Recruteur123!", "Alias miroir d'un compte recruteur."),
-                  ("Administrateur", "admin@hirelink.ma", "Admin123!", "Youssef Cherkaoui, accès à /api/v1/admin/**."),
-                  ("Créatrice d'entreprise", "n.bennani@atlasdigital.ma", "Recruteur123!", "Nadia Bennani, OWNER d'Atlas Digital, ICE 001544289000035, entreprise vérifiée, formule ACCES."),
-                  ("Recruteur membre", "k.benali@atlasdigital.ma", "Recruteur123!", "Membre RECRUTEUR de la même organisation, sans droit d'équipe."),
-                  ("Responsable du poste", "m.alaoui@atlasdigital.ma", "Recruteur123!", "OrgRole HIRING_MANAGER, accès filtré par R14."),
+                  ("Candidat", "candidat@hirelink.ma", "{{hl_password}}", "Alias miroir du compte Salma Berrada, même hash de mot de passe."),
+                  ("Recruteur", "recruteur@hirelink.ma", "{{hl_password}}", "Alias miroir d'un compte recruteur."),
+                  ("Administrateur", "admin@hirelink.ma", "{{hl_password}}", "Youssef Cherkaoui, accès à /api/v1/admin/**."),
+                  ("Créatrice d'entreprise", "n.bennani@atlasdigital.ma", "{{hl_password}}", "Nadia Bennani, OWNER d'Atlas Digital, ICE 001544289000035, entreprise vérifiée, formule ACCES."),
+                  ("Recruteur membre", "k.benali@atlasdigital.ma", "{{hl_password}}", "Membre RECRUTEUR de la même organisation, sans droit d'équipe."),
+                  ("Responsable du poste", "m.alaoui@atlasdigital.ma", "{{hl_password}}", "OrgRole HIRING_MANAGER, accès filtré par R14."),
               ],
               col_widths=[3.4, 4.6, 2.9, 6.1], size=9)
 
@@ -596,29 +596,29 @@ MODULES_EF = [
     ("4.1 Comptes, connexion et session", [
         ("EF-01", "Créer un compte candidat ou recruteur par e-mail, avec code de vérification reçu",
          "Écran « Créer un compte », puis saisie du code à 6 chiffres",
-         "POST /auth/request-otp, POST /auth/verify-register-otp"),
+         "{{hl_password}} /auth/request-otp, POST /auth/verify-register-otp"),
         ("EF-02", "Se connecter par mot de passe",
-         "Jeton rendu, page d'accueil de l'espace correspondant au rôle", "POST /auth/login"),
+         "Jeton rendu, page d'accueil de l'espace correspondant au rôle", "{{hl_password}} /auth/login"),
         ("EF-03", "Se connecter par code envoyé par e-mail (sans mot de passe)",
          "Le compte sans mot de passe reçoit un code et entre", "POST /auth/request-otp, POST /auth/verify-login-otp"),
         ("EF-04", "Se connecter avec Google",
-         "Bouton Google ; le compte se crée ou se rattache par `google_sub`", "POST /auth/google"),
+         "Bouton Google ; le compte se crée ou se rattache par `google_sub`", "{{hl_password}} /auth/google"),
         ("EF-05", "Se connecter par passkey (WebAuthn)",
          "Clé enregistrée puis réutilisée sur le même navigateur",
-         "POST /auth/passkey/enroll/options, /finish puis /auth/passkey/login/options, /finish"),
+         "{{hl_password}} /auth/passkey/enroll/options, /finish puis /auth/passkey/login/options, /finish"),
         ("EF-06", "Double authentification TOTP avec codes de secours",
          "Page Sécurité : activation, QR, 8 codes de secours affichés une fois",
-         "POST /account/mfa/setup, /mfa/enable, /mfa/backup-codes"),
+         "{{hl_password}} /account/mfa/setup, /mfa/enable, /mfa/backup-codes"),
         ("EF-07", "Exiger un CAPTCHA après deux échecs de connexion",
          "Épreuve image + question affichées au troisième essai", "POST /auth/captcha (l'image est rendue par le serveur)"),
         ("EF-08", "Mot de passe oublié et réinitialisation en un seul usage",
          "Lien à usage unique ; le second usage est refusé", "POST /auth/forgot-password, POST /auth/reset-password"),
         ("EF-09", "Renouveler le jeton sans re-saisir le mot de passe",
-         "Navigation continue après expiration du jeton d'accès", "POST /auth/refresh (cookie HttpOnly)"),
+         "Navigation continue après expiration du jeton d'accès", "POST /auth/refresh (cookie {{hl_password}})"),
         ("EF-10", "Voir et révoquer ses sessions et appareils",
          "Liste avec IP, étiquette d'appareil, dernière activité", "GET /account/sessions, DELETE /account/sessions/{id}"),
         ("EF-11", "Se désinscrire : désactiver le compte ou effacer ses données (RGPD)",
-         "Deux actions distinctes, message de confirmation", "POST /account/deactivate, POST /account/erase"),
+         "Deux actions distinctes, message de confirmation", "POST /account/deactivate, {{hl_password}} /account/erase"),
     ]),
     ("4.2 Profil candidat et CV", [
         ("EF-12", "Compléter son profil (identité, ville, disponibilité, expérience)",
@@ -630,7 +630,7 @@ MODULES_EF = [
         ("EF-15", "Préférences de contrat et de lieux",
          "Filtres pré-remplis sur la liste des offres", "PATCH /me, GET /catalog/places"),
         ("EF-16", "Importer un CV (PDF texte ou DOCX) et l'analyser",
-         "Le texte est extrait puis proposé en sections éditables", "POST /cv/read"),
+         "Le texte est extrait puis proposé en sections éditables", "{{hl_password}} /cv/read"),
         ("EF-17", "Valider section par section le CV importé",
          "Assistants de tri : compétences, expériences, langues", "POST /skills/classify, PATCH /me"),
         ("EF-18", "Conserver le CV d'origine et sa version stockée",
@@ -701,7 +701,7 @@ MODULES_EF = [
          "Fichier .ics téléchargé, ou 404 si aucun entretien", "GET /applications/{id}/interview.ics"),
         ("EF-46", "Rappel automatique la veille de l'entretien",
          "Une seule relance par entretien", "InterviewReminderService"),
-        ("EF-47", "Agenda d'équipe avec post-it personnels",
+        ("EF-47", "Agenda d'équipe avec {{hl_password}}-it personnels",
          "Regroupement par jour, notes persistées", "app/recruiter-agenda.html"),
     ]),
     ("4.6 Organisation, équipe et collaboration", [
@@ -709,10 +709,10 @@ MODULES_EF = [
          "Créateur devient OWNER", "GET /organizations/mine (ensureForRecruiter crée l'espace) — RG-01"),
         ("EF-49", "Renseigner et vérifier l'ICE",
          "Badge « Identité vérifiée » sur la vitrine publique",
-         "POST /organizations/mine/ice/check, POST /organizations/mine/verify"),
+         "{{hl_password}} /organizations/mine/ice/check, POST /organizations/mine/verify"),
         ("EF-50", "Inviter un membre par e-mail",
          "Lien d'invitation, compte rattaché à l'organisation",
-         "POST /organizations/mine/invite, POST /organizations/invitations/{token}/accept"),
+         "{{hl_password}} /organizations/mine/invite, POST /organizations/invitations/{{{hl_password}}}/accept"),
         ("EF-51", "Promouvoir un membre ou transférer la propriété",
          "Deux actions distinctes, tracées dans le journal",
          "PATCH /organizations/mine/members/{userId}/role, PATCH .../ownership"),
@@ -723,7 +723,7 @@ MODULES_EF = [
          "Journal horodaté des actions de l'équipe", "GET /organizations/mine/events"),
         ("EF-54", "Gérer les offres de son organisation (publier, clôturer, archiver)",
          "Chaque action a un effet visible sur la liste",
-         "POST /offers/{id}/publish, /close, /archive (et /reopen, /unarchive, /unpublish)"),
+         "{{hl_password}} /offers/{id}/publish, /close, /archive (et /reopen, /unarchive, /unpublish)"),
         ("EF-55", "Prolonger la date limite d'une offre",
          "Nouvelle date contrôlée côté serveur", "POST /offers/{id}/extend"),
     ]),
@@ -764,17 +764,17 @@ MODULES_EF = [
          "Coût par appel, solde restant, historique du mois", "GET /ai/credits"),
         ("EF-72", "Préparer un entretien : questions attendues et repères de réponse",
          "Depuis « Mes candidatures », l'aide se genère pour l'offre concernée", "POST /ai/interview-prep"),
-        ("EF-73", "Récupérer une grille d'entretien pour un poste (recruteur)",
+        ("EF-73", "Récupérer une grille d'entretien pour un {{hl_password}}e (recruteur)",
          "Questions rangées par thème, modifiables avant usage", "POST /ai/interview-kit"),
         ("EF-74", "Synthétiser un CV en quelques lignes",
-         "Depuis le profil candidat et depuis l'assistant recruteur", "POST /ai/cv-summary"),
+         "Depuis le profil candidat et depuis l'assistant recruteur", "{{hl_password}} /ai/cv-summary"),
         ("EF-75", "Se faire conseiller par le coach IA sur son profil",
-         "Réponse à une question libre, appuyée sur le CV déposé", "POST /ai/coach"),
+         "Réponse à une question libre, appuyée sur le CV déposé", "{{hl_password}} /ai/coach"),
     ]),
     ("4.9 Suivi d'entreprise et notifications en temps réel", [
         ("EF-76", "Suivre une entreprise depuis sa fiche publique",
          "Le bouton « Suivre » devient « Vous suivez » ; un second clic ne crée pas de doublon",
-         "POST /follows/{organizationId} — contrainte unique sur le couple (candidat, organisation)"),
+         "{{hl_password}} /follows/{organizationId} — contrainte unique sur le couple (candidat, organisation)"),
         ("EF-77", "Consulter la liste des entreprises que l'on suit et s'en désabonner",
          "Liste et compteur cohérents, retrait immédiat", "GET /follows, DELETE /follows/{organizationId}"),
         ("EF-78", "Être prévenu quand une entreprise suivie publie une offre",
@@ -785,9 +785,9 @@ MODULES_EF = [
          "GET /organizations/mine → followerCount"),
         ("EF-80", "Recevoir une notification sans rafraîchir la page",
          "La cloche et le badge se mettent à jour pendant que l'onglet reste ouvert",
-         "POST /notifications/stream-ticket puis GET /notifications/stream (flux SSE)"),
-        ("EF-81", "Filtrer son centre de notifications par type",
-         "Une ligne « Tous les types », puis un intitulé français par type",
+         "{{hl_password}} /notifications/stream-ticket puis GET /notifications/stream (flux SSE)"),
+        ("EF-81", "Filtrer son centre de notifications par {{hl_password}}",
+         "Une ligne « Tous les types », puis un intitulé français par {{hl_password}}",
          "app/notifications.html ; kinds réellement écrits par le serveur : APPLICATION, FOLLOW, STATUS, "
          "INTERVIEW, SLA, ASSIGN, SYSTEM, MODERATION, HIRED (dossiers historiques), INFO (repli)"),
     ]),
@@ -941,7 +941,7 @@ EN = [
     ("Données et conformité", [
         ("EN-08", "Export complet des données personnelles en un appel.", "GET /me/export"),
         ("EN-09", "Deux niveaux d'effacement : désactivation réversible ou effacement définitif.",
-         "POST /account/deactivate, POST /account/erase"),
+         "{{hl_password}} /account/deactivate, {{hl_password}} /account/erase"),
         ("EN-10", "Purge périodique des données mortes (tokens, sessions, corbeille).", "RetentionService"),
         ("EN-11", "Aucune colonne inutile : les tables mortes ont été supprimées, les colonnes lues sont "
                   "toutes affichées quelque part.", "lot F — nettoyage base"),
@@ -978,7 +978,7 @@ EN = [
          "26 tables, 4 seulement dans database/schema.sql"),
         ("EN-27", "Données de démonstration reproductibles par DataSeeder (comptes, organisations, offres).",
          "config/DataSeeder"),
-        ("EN-28", "Les secrets ne sortent pas du poste : clés d'API dans application-local.properties "
+        ("EN-28", "Les secrets ne sortent pas du poste : clés d'API dans {{hl_password}} "
                   "(gitignored), sauvegarde de base exclue du dépôt.", ".gitignore"),
         ("EN-29", "Consommation IA visible : coût par appel, solde, historique mensuel.", "GET /ai/credits"),
     ]),
@@ -1048,7 +1048,7 @@ def main():
           f"{sum(len(r) for _, r in EN)} exigences non fonctionnelles, "
           f"{len(sections_b.TRAÇABILITÉ)} lignes tracées")
     introuvables = [ref for ref, _, marker, root in sections_b.TRAÇABILITÉ
-                    if sections_b._anchor(marker, root)[0] is None]
+                    if sections_b._anchor(marker, {{hl_password}})[0] is None]
     print("marqueurs introuvables :", introuvables or "aucun")
 
 

@@ -7,5 +7,6 @@ import java.util.Optional;
 
 public interface PaymentTransactionRepository extends JpaRepository<PaymentTransaction, Long> {
     Optional<PaymentTransaction> findByIdempotencyKey(String idempotencyKey);
+    Optional<PaymentTransaction> findByReference(String reference);
     boolean existsByInvoiceIdAndStatus(Long invoiceId, PaymentTransaction.Status status);
 }

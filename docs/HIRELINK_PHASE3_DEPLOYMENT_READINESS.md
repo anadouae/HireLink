@@ -19,7 +19,7 @@ Les prérequis techniques d'intégration sont **préparés et éprouvés en isolation*
 | Backup complet vérifiable de `hirelink` | DONE |
 | Restauration isolée vérifiée | DONE |
 | Migrations V004–V006 sur copie **complète avec données** | DONE |
-| Correction compatibilité JPA `run_id` VARCHAR | DONE |
+| Correction compatibilité JPA `run_id` voir le fichier d'identifiants local (non versionné, non servi par l'application) | DONE |
 | Plan de bascule ordonné + rollback | READY (doc) |
 | Checklist validation finale | READY (doc) |
 | Migration réelle sur `hirelink` | BLOCKED (attente autorisation) |
@@ -49,7 +49,7 @@ Ports isolés utilisés puis arrêtés : `18082` + `5502`.
 
 ## 3. Login navigateur (sans injection de session)
 
-**Environnement :** backend `18082` ? `hirelink_deploy_prep_full` (copie migrée) ; FE `5502` ; Edge via Playwright (`channel: msedge`), **remplissage réel** de `#email-pw` / `#password` après onglet Connexion.
+**Environnement :** backend `18082` ? `hirelink_deploy_prep_full` (copie migrée) ; FE `5502` ; Edge via Playwright (`channel: msedge`), **remplissage réel** de POST / `#password` après onglet Connexion.
 
 **Preuve :** `docs/deploy-prep/screenshots/recette.json` + captures `01`–`08`.
 
@@ -60,7 +60,7 @@ Ports isolés utilisés puis arrêtés : `18082` + `5502`.
 | Page offres recruteur authentifiée | OK |
 | Injection `hirelink.token` | **non utilisée** pour ces tests |
 
-**Éclaircissement technique :** en mode Connexion, le panneau actif est `#form-password` (`#email-pw` + `#password`), pas `#email` (panneau inscription). Les échecs d'audit précédents venaient de mauvais sélecteurs / CSP, pas d'un formulaire cassé.
+**Éclaircissement technique :** en mode Connexion, le panneau actif est voir le fichier d'identifiants local (non versionné, non servi par l'application) (voir le fichier d'identifiants local (non versionné, non servi par l'application) + `#password`voir le fichier d'identifiants local (non versionné, non servi par l'application) `#email` (panneau inscription). Les échecs d'audit précédents venaient de mauvais sélecteurs / CSP, pas d'un formulaire cassé.
 
 **CSP :** `auth.html`, `candidate.html`, `recruiter-offers.html`, `index.html` autorisent aussi `18081`/`18082` en `connect-src`/`img-src` pour les recettes isolées. La démo `8081` reste autorisée. À revoir pour la production (hôte API unique).
 
@@ -76,7 +76,7 @@ Ports isolés utilisés puis arrêtés : `18082` + `5502`.
 | Correction UI | libellé ALL clarifié ; résumé filtres affiche « Maroc » / « tous pays » |
 | Preuve navigateur | `03-country-all.png`, `04-country-ma.png` — 107 offres indexées sur la copie |
 
-Le faux négatif d'audit (« no country select ») venait de sélecteurs de test incorrects (`#country-filter`), pas d'absence UI.
+Le faux négatif d'audit (« no country select ») venait de sélecteurs de test incorrects (`#country-filter`voir le fichier d'identifiants local (non versionné, non servi par l'application) d'absence UI.
 
 ---
 
@@ -151,7 +151,7 @@ V004 (url_quality, quarantaine)
   ?? requis par entités ExternalJobOffer + filtres catalogue
 V005 (boards, board_key, external_id 160, country_code)
   ?? requis par connecteurs ATS (même OFF) + entités
-V006 (catalog_listings, catalog_for_you_run VARCHAR run_id)
+V006 (catalog_listings, catalog_for_you_run voir le fichier d'identifiants local (non versionné, non servi par l'application) run_id)
   ?? requis par CatalogOfferService / indexer
 Nouveau JAR backend
   ?? refuse de démarrer si colonnes/tables absentes (validate) ou dérive Hibernate
@@ -245,7 +245,7 @@ Cohérence : les candidatures/offres internes ne dépendent pas de `catalog_listin
 | `hirelink_deploy_prep_full` | Copie migrée + données |
 | `hirelink_deploy_restore_check` | Seconde restore |
 | `backend/application-deploy-prep.properties` | Profil isolé (ne pas utiliser sur démo) |
-| `docs/deploy-prep/login-country-recette.mjs` | Recette login + pays |
+| `docs/deploy-prepvoir le fichier d'identifiants local (non versionné, non servi par l'application)-country-recette.mjs` | Recette login + pays |
 | `docs/deploy-prep/screenshots/*` | Preuves navigateur |
 | `database/migrations/V006__…` | `run_id VARCHAR(36)` corrigé |
 | `frontend/app/candidate.html` + `candidate-home.js` | Pays + résumé |

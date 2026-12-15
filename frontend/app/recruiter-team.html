@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
@@ -12,14 +12,14 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/tokens.css?v=20261103a" />
   <link rel="stylesheet" href="../css/design-system.css?v=20261106b" />
-  <link rel="stylesheet" href="../css/app.css?v=20261105l" />
+  <link rel="stylesheet" href="../css/app.css?v=20261130pro" />
   <link rel="stylesheet" href="../css/components.css?v=20261104h" />
   <link rel="stylesheet" href="../css/search.css?v=20261103d" />
   <link rel="stylesheet" href="../css/skills.css?v=20261103a" />
-  <link rel="stylesheet" href="../css/shell.css?v=20261105c" />
+  <link rel="stylesheet" href="../css/shell.css?v=20261214b" />
   <link rel="stylesheet" href="../css/mascotte.css?v=20261105i" />
   <link rel="stylesheet" href="../css/premium.css?v=20261107b" />
-  <script data-role="RECRUTEUR" src="../js/app-guard.js?v=20261101r"></script>
+  <script data-role="RECRUTEUR" src="../js/app-guard.js?v=20261214b"></script>
   <script src="../js/theme.js?v=20261101r"></script>
 </head>
 <body class="rc" data-role="RECRUTEUR">
@@ -60,6 +60,7 @@
         </div>
                     <div class="hq-overview">
               <div class="rc-card"><div class="rc-card-head"><div><h2>Fiche publique</h2><p>Ce que voient les candidats. L’aperçu suit vos modifications dans Paramètres.</p></div></div><div class="rc-card-body"><div id="co-preview"></div></div></div>
+              <div class="rc-card"><div class="rc-card-head"><div><h2>Vérification professionnelle</h2><p>Le dossier qui donne le badge « Entreprise vérifiée » sur vos offres et votre fiche. Il est examiné par l’équipe HireLink, jamais approuvé automatiquement.</p></div></div><div class="rc-card-body"><p class="rc-muted" style="margin:0 0 .9rem">Sans dossier approuvé, vous pouvez publier vos offres avec la mention « Entreprise non vérifiée ». Déposez vos preuves d’existence de l’entreprise et d’autorisation de la représenter, puis soumettez le dossier lorsqu’il est complet.</p><a class="btn btn-primary btn-sm" href="verification.html">Ouvrir le dossier de vérification</a></div></div>
               <div class="rc-card"><div class="rc-card-head"><div><h2>Rôles de l’équipe</h2><p>Qui fait quoi dans HireLink. Un seul compte gouverne l’espace : celui qui l’a créé.</p></div></div><div class="rc-card-body hq-roles">
                 <ul class="hq-role-list">
                   <li><span class="hq-role r-owner">Créateur</span><p>invite, met en pause, retire et change les rôles ; modifie la fiche entreprise et choisit la formule. Il peut transférer son rôle, mais reste le seul à pouvoir le faire.</p></li>
@@ -118,7 +119,7 @@
               </div>
               <div class="rc-field"><label for="co-color">Couleur de l’entreprise</label><div class="hq-color"><input type="color" id="co-color" value="#7a2032" /><button type="button" class="btn btn-ghost btn-sm" id="co-color-auto">Couleur du logo</button></div></div>
               <div class="rc-field is-full"><label for="co-bio">Présentation</label><textarea id="co-bio" rows="4" maxlength="1200" placeholder="Ce que fait l’entreprise, pour qui, et comment elle recrute."></textarea></div>
-              <div class="is-full rc-row"><button type="submit" class="btn btn-primary">Enregistrer la fiche</button><button type="button" class="btn btn-soft" id="btn-recheck" hidden>Relancer la vérification</button></div>
+              <div class="is-full rc-row"><button type="submit" class="btn btn-primary">Enregistrer la fiche</button><a class="btn btn-soft" id="btn-verif-dossier" href="verification.html" hidden>Ouvrir le dossier de vérification</a></div>
             </div>
           </form>
         </section>
@@ -129,7 +130,7 @@
             <header><div><h2 id="hq-drawer-title">Inviter un membre</h2><p>Envoyez une invitation à une adresse professionnelle. La personne reçoit un lien valable trois jours pour l’accepter et choisir elle-même son mot de passe.</p></div><button type="button" class="rc-iconbtn" id="hq-drawer-close" aria-label="Fermer">×</button></header>
             <div class="hq-seats-bar" id="hq-seats-bar" style="margin-bottom:1rem;padding:.65rem .85rem;border-radius:12px;background:var(--surface-2,#faf7f3);border:1px solid var(--line);font-size: var(--text-sm);display:flex;justify-content:space-between;align-items:center">
               <span id="hq-seats-txt">Capacité d’équipe : <b>Chargement…</b></span>
-              <span id="hq-seats-pill" class="badge badge-info">Plan Essentiel</span>
+              <span id="hq-seats-pill" class="badge badge-info">Gratuit</span>
             </div>
             <div id="invite-feedback" class="rc-banner" hidden style="margin-bottom:.85rem"></div>
             <form id="hq-invite-form">
@@ -137,6 +138,17 @@
               <fieldset class="hq-role-pick"><legend>Rôle attribué</legend>
                 <label><input type="radio" name="invite-role" value="RECRUTEUR" checked /><span><b class="hq-role r-rec">Recruteur</b><small>Offres, pipeline, entretiens et agenda</small></span></label>
               </fieldset>
+              <div class="rc-field" id="invite-dept-field">
+                <label for="invite-department">Département</label>
+                <select id="invite-department" aria-label="Département du recruteur">
+                  <option value="">Aucun département</option>
+                </select>
+                <p class="rc-muted" style="font-size:var(--text-sm);margin:.35rem 0 0">Le recruteur s’affichera « Recruteur · » suivi du nom, par exemple « Recruteur · Informatique ». Ses offres y seront rattachées automatiquement. Sans département, il pourra traiter toutes les offres de l’entreprise.</p>
+                <div class="invite-new-dept" style="display:flex;gap:.5rem;margin-top:.55rem;align-items:center">
+                  <input id="invite-new-dept" type="text" maxlength="80" placeholder="Nouveau département, ex. Informatique" aria-label="Nom d’un nouveau département" />
+                  <button type="button" class="btn btn-ghost btn-sm" id="invite-create-dept">Créer</button>
+                </div>
+              </div>
               <p class="rc-muted" style="font-size: var(--text-sm)">Tant que l’invitation n’est pas acceptée, la personne apparaît dans « Invitations en attente » et n’a accès à rien. Aucun mot de passe partagé n’est créé.</p>
               <div class="rc-row"><button type="button" class="btn btn-ghost" id="hq-drawer-cancel">Annuler</button><button type="submit" id="btn-submit-invite" class="btn btn-primary">Envoyer l’invitation</button></div>
             </form>
@@ -149,11 +161,12 @@
   <script defer src="../js/mascotte.js?v=20261105i"></script>
   <script defer src="../js/premium.js?v=20261106g"></script>
   <script defer src="../js/ui.js?v=20261106g"></script>
-  <script defer src="../js/api.js?v=20261130c"></script>
+  <script defer src="../js/api.js?v=20261214b"></script>
   <script defer src="../js/search.js?v=20261101r"></script>
   <script defer src="../js/places.js?v=20261103h"></script>
-  <script defer src="../js/credits.js?v=20261118d"></script>
-  <script defer src="../js/app-shell.js?v=20261130c"></script>
-  <script defer src="../js/recruiter-team.js?v=20261124t07"></script>
+  <script defer src="../js/credits.js?v=20261215b4"></script>
+  <script defer src="../js/dates.js?v=20261209t4"></script>
+  <script defer src="../js/app-shell.js?v=20261215b"></script>
+  <script defer src="../js/recruiter-team.js?v=20261214b"></script>
 </body>
 </html>

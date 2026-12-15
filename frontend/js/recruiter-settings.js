@@ -116,43 +116,83 @@
   function currentTier() {
     const s = HireLinkAPI.getSession() || {};
     const t = s.planTier || "ESSENTIEL";
-    if (t === "ACCES" || t === "PREMIUM") return t === "PREMIUM" ? "PROFESSIONNEL" : "ESSENTIEL";
+    if (t === "ACCES") return "ESSENTIEL";
+    // Les anciennes formules Professionnel / Entreprise sont désormais HireLink Pro.
+    if (t === "PREMIUM" || t === "ENTREPRISE") return "PROFESSIONNEL";
     return t;
   }
+
+  /** Abonnement réel de l'entreprise : lu sur /billing/subscription, jamais déduit de la session. */
+  let subscription = null;
+
+  function paintSubscription() {
+    const b = subscription;
+    const paid = !!(b && b.paidPlan);
+    const ends = b && b.renewsAt ? new Date(b.renewsAt).getTime() : NaN;
+    const expired = paid && Number.isFinite(ends) && ends < Date.now();
+    const set = (id, text) => { const n = $(id); if (n) n.textContent = text; };
+    set("org-plan-label", (b && b.planLabel) || "Gratuit");
+    set("org-plan-status", (b && b.statusLabel) || "Abonnement momentanément indisponible");
+    set("org-plan-ends", !b
+      ? "Information indisponible."
+      : !paid
+        ? "Sans objet — la formule Gratuit reste ouverte tant que vous voulez."
+        : !b.renewsAtText
+          ? "Aucune date de fin enregistrée."
+          : expired
+            ? "Expiré le " + b.renewsAtText + "."
+            : "Actif jusqu’au " + b.renewsAtText + (b.cancelAtPeriodEnd ? ", puis retour en Gratuit." : "."));
+    set("org-plan-count", !b
+      ? "—"
+      : RC.plural(Number(b.invoiceCount || 0), "facture") + " · " + Number(b.paidTtc || 0).toLocaleString("fr-FR") + " MAD encaissés · " +
+        Number(b.dueTtc || 0).toLocaleString("fr-FR") + " MAD à régler");
+  }
+
+  function loadSubscription() {
+    return HireLinkAPI.api("/billing/subscription", { noDedupe: true })
+      .then((b) => { subscription = b || null; })
+      .catch(() => { subscription = null; })
+      .then(paintSubscription);
+  }
+
   function refreshBilling() {
     const tier = currentTier();
     const governs = RC.isCreator();
-    const paid = tier === "PROFESSIONNEL" || tier === "ENTREPRISE";
+    const paid = subscription ? !!subscription.paidPlan : tier === "PROFESSIONNEL";
     [["plan-essentiel", "ESSENTIEL", "mark-essentiel"],
-     ["plan-professionnel", "PROFESSIONNEL", "mark-professionnel"],
-     ["plan-entreprise", "ENTREPRISE", "mark-entreprise"]].forEach(([id, code, mark]) => {
+     ["plan-professionnel", "PROFESSIONNEL", "mark-professionnel"]].forEach(([id, code, mark]) => {
       const el = $(id);
       if (el) el.classList.toggle("is-current", tier === code);
       const m = $(mark);
       if (m) m.textContent = tier === code ? "Formule en cours" : (code === "ESSENTIEL" ? "Toujours disponible" : "À activer");
     });
-    $("btn-billing-cancel").hidden = !paid || !governs;
+    // Le bouton suit « canCancel » du serveur : l'interface ne propose jamais ce que le serveur refuserait.
+    $("btn-billing-cancel").hidden = subscription ? !subscription.canCancel : !(paid && governs);
     $("btn-billing-pro").hidden = !governs || tier === "PROFESSIONNEL";
-    $("btn-billing-ent").hidden = !governs || tier === "ENTREPRISE";
     const note = document.getElementById("plan-owner-only");
     if (note) note.hidden = governs;
+    paintSubscription();
   }
   $("btn-billing-pro").addEventListener("click", () => { HireLinkGrowth.showPremium("recruiter", "PROFESSIONNEL"); });
-  $("btn-billing-ent").addEventListener("click", () => { HireLinkGrowth.showPremium("recruiter", "ENTREPRISE"); });
   $("btn-billing-cancel").addEventListener("click", async () => {
+    const until = subscription && subscription.renewsAtText;
     const ok = window.HireLink && HireLink.openModal
-      ? await HireLink.openModal({ title: "Résilier mon abonnement ?", description: "L'accès déjà payé reste ouvert jusqu'à la fin de période enregistrée. Aucun remboursement n'est émis. Retour à Essentiel.", confirmLabel: "Résilier" })
+      ? await HireLink.openModal({ title: "Résilier mon abonnement ?", description: "L'accès déjà payé reste ouvert" + (until ? " jusqu'au " + until : " jusqu'à la fin de période enregistrée") + ". Aucun remboursement n'est émis. Retour à la formule Gratuit.", confirmLabel: "Résilier" })
       : true;
     if (!ok) return;
     try {
       const r = await HireLinkAPI.api("/billing/subscription", { method: "DELETE" });
       RC.toast("Formule", r.message || "Résiliation enregistrée", "info");
+      await loadSubscription();
       refreshBilling();
+      if (invoicePanel) invoicePanel.then((api) => api && api.reload && api.reload());
     } catch (err) {
       RC.toast("Formule", err.message, "danger");
     }
   });
-  if (window.HireLinkInvoices) HireLinkInvoices.mount(document.getElementById("org-invoices"), "company");
-  window.addEventListener("focus", refreshBilling);
+  let invoicePanel = null;
+  if (window.HireLinkInvoices) invoicePanel = HireLinkInvoices.mount(document.getElementById("org-invoices"), "company");
+  loadSubscription();
+  window.addEventListener("focus", () => { refreshBilling(); loadSubscription(); });
   refreshBilling();
 })();

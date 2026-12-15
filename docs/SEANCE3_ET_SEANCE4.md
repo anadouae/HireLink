@@ -74,7 +74,7 @@ Frontend : `app/recruiter-offers.html` (liste + créer + modifier + supprimer)
 | DELETE | `/notifications/{id}` | Delete |
 
 ### Autres endpoints utiles
-- Auth : `/api/v1/auth/login`, OTP, Google, `complete-profile`
+- Auth : `/api/v1/authvoir le fichier d'identifiants local (non versionné, non servi par l'application)`, OTP, Google, `complete-profile`
 - Applications / pipeline : `/api/v1/applications/**`
 - Organizations : `/organizations/mine` (GET/PUT), `/mine/verify`, `/public` (logos)
 - Admin : `/admin/organizations` (vérifier, plan), `/admin/users`, stats

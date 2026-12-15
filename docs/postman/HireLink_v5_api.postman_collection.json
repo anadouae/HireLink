@@ -31,7 +31,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -64,7 +64,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -97,7 +97,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -112,7 +112,7 @@
       "name": "01 Connexion",
       "item": [
         {
-          "name": "POST /auth/login — candidat",
+          "name": "{{hl_password}} /auth/login — candidat",
           "request": {
             "method": "POST",
             "header": [
@@ -137,19 +137,19 @@
             "description": "Genere par gen_postman_v5.py — attendu: 200",
             "body": {
               "mode": "raw",
-              "raw": "{\"email\": \"candidat@hirelink.ma\", \"password\": \"Candidat123!\"}"
+              "raw": "{\"email\": \"candidat@hirelink.ma\", \"password\": \"{{hl_password}}"}"
             }
           },
           "event": [
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });",
                   "var j = pm.response.json();",
-                  "if (j.accessToken) { pm.collectionVariables.set('candidateToken', j.accessToken); }",
+                  "if (j.accessToken) { pm.collectionVariables.set('candidateToken', j.{{hl_password}}); }",
                   "pm.test('accessToken present', function () { pm.expect(j.accessToken).to.be.a('string'); });"
                 ]
               }
@@ -157,7 +157,7 @@
           ]
         },
         {
-          "name": "POST /auth/login — recruteur",
+          "name": "{{hl_password}} /auth/login — recruteur",
           "request": {
             "method": "POST",
             "header": [
@@ -182,19 +182,19 @@
             "description": "Genere par gen_postman_v5.py — attendu: 200",
             "body": {
               "mode": "raw",
-              "raw": "{\"email\": \"recruteur@hirelink.ma\", \"password\": \"Recruteur123!\"}"
+              "raw": "{\"email\": \"recruteur@hirelink.ma\", \"password\": \"{{hl_password}}"}"
             }
           },
           "event": [
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });",
                   "var j = pm.response.json();",
-                  "if (j.accessToken) { pm.collectionVariables.set('recruiterToken', j.accessToken); }",
+                  "if (j.accessToken) { pm.collectionVariables.set('recruiterToken', j.{{hl_password}}); }",
                   "pm.test('accessToken present', function () { pm.expect(j.accessToken).to.be.a('string'); });"
                 ]
               }
@@ -202,7 +202,7 @@
           ]
         },
         {
-          "name": "POST /auth/login — administrateur",
+          "name": "{{hl_password}} /auth/login — administrateur",
           "request": {
             "method": "POST",
             "header": [
@@ -227,19 +227,19 @@
             "description": "Genere par gen_postman_v5.py — attendu: 200",
             "body": {
               "mode": "raw",
-              "raw": "{\"email\": \"admin@hirelink.ma\", \"password\": \"Admin123!\"}"
+              "raw": "{\"email\": \"admin@hirelink.ma\", \"password\": \"{{hl_password}}"}"
             }
           },
           "event": [
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });",
                   "var j = pm.response.json();",
-                  "if (j.accessToken) { pm.collectionVariables.set('adminToken', j.accessToken); }",
+                  "if (j.accessToken) { pm.collectionVariables.set('adminToken', j.{{hl_password}}); }",
                   "pm.test('accessToken present', function () { pm.expect(j.accessToken).to.be.a('string'); });"
                 ]
               }
@@ -247,7 +247,7 @@
           ]
         },
         {
-          "name": "POST /auth/login — mot de passe errone (401)",
+          "name": "{{hl_password}} /auth/login — mot de passe errone (401)",
           "request": {
             "method": "POST",
             "header": [
@@ -272,19 +272,19 @@
             "description": "Genere par gen_postman_v5.py — attendu: 401",
             "body": {
               "mode": "raw",
-              "raw": "{\"email\": \"candidat@hirelink.ma\", \"password\": \"MauvaisMdp!\"}"
+              "raw": "{\"email\": \"candidat@hirelink.ma\", \"password\": \"{{hl_password}}"}"
             }
           },
           "event": [
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 401', function () { pm.response.to.have.status(401); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });",
                   "var j = pm.response.json();",
-                  "if (j.accessToken) { pm.collectionVariables.set('candidateToken', j.accessToken); }",
+                  "if (j.accessToken) { pm.collectionVariables.set('candidateToken', j.{{hl_password}}); }",
                   "pm.test('accessToken present', function () { pm.expect(j.accessToken).to.be.a('string'); });"
                 ]
               }
@@ -324,7 +324,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -369,7 +369,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -414,7 +414,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 400', function () { pm.response.to.have.status(400); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -452,7 +452,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -485,7 +485,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -523,7 +523,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 404', function () { pm.response.to.have.status(404); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -561,7 +561,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 404', function () { pm.response.to.have.status(404); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -593,7 +593,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 401', function () { pm.response.to.have.status(401); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -631,7 +631,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -664,7 +664,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -703,7 +703,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -713,7 +713,7 @@
           ]
         },
         {
-          "name": "GET /catalog/suggest?kind=contract — types de contrat",
+          "name": "GET /catalog/suggest?kind=contract — {{hl_password}}s de contrat",
           "request": {
             "method": "GET",
             "header": [],
@@ -745,7 +745,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -787,7 +787,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -829,7 +829,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -867,7 +867,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 401', function () { pm.response.to.have.status(401); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -900,7 +900,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -943,7 +943,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -986,7 +986,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -1031,7 +1031,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });",
@@ -1079,7 +1079,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -1118,7 +1118,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -1165,7 +1165,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -1212,7 +1212,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 400', function () { pm.response.to.have.status(400); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -1251,7 +1251,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -1290,7 +1290,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -1329,7 +1329,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -1368,7 +1368,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 400', function () { pm.response.to.have.status(400); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -1407,7 +1407,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });",
@@ -1447,7 +1447,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -1485,7 +1485,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -1530,7 +1530,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 400', function () { pm.response.to.have.status(400); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -1573,7 +1573,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -1611,7 +1611,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -1649,7 +1649,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -1688,7 +1688,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -1725,7 +1725,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -1763,7 +1763,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -1807,7 +1807,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 404', function () { pm.response.to.have.status(404); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -1846,7 +1846,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 404', function () { pm.response.to.have.status(404); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -1893,7 +1893,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 400', function () { pm.response.to.have.status(400); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -1936,7 +1936,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -1975,7 +1975,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -2014,7 +2014,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -2024,7 +2024,7 @@
           ]
         },
         {
-          "name": "GET /organizations/mine/notes — post-it partages",
+          "name": "GET /organizations/mine/notes — {{hl_password}}-it partages",
           "request": {
             "method": "GET",
             "header": [
@@ -2053,7 +2053,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -2100,12 +2100,12 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });",
                   "var j = pm.response.json();",
-                  "if (j.token) { pm.collectionVariables.set('inviteToken', j.token); }"
+                  "if (j.accessToken) { pm.collectionVariables.set('inviteToken', j.{{hl_password}}); }"
                 ]
               }
             }
@@ -2136,7 +2136,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 410', function () { pm.response.to.have.status(410); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -2178,7 +2178,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -2216,7 +2216,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -2259,7 +2259,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -2305,7 +2305,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -2351,7 +2351,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 403', function () { pm.response.to.have.status(403); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -2394,7 +2394,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -2437,7 +2437,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -2475,7 +2475,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -2513,7 +2513,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -2551,7 +2551,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -2589,7 +2589,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -2627,7 +2627,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -2665,7 +2665,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -2708,7 +2708,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -2746,7 +2746,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -2784,7 +2784,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 403', function () { pm.response.to.have.status(403); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -2827,7 +2827,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -2865,7 +2865,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -2909,7 +2909,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 403', function () { pm.response.to.have.status(403); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"
@@ -2948,7 +2948,7 @@
             {
               "listen": "test",
               "script": {
-                "type": "text/javascript",
+                "{{hl_password}}": "text/javascript",
                 "exec": [
                   "pm.test('statut 200', function () { pm.response.to.have.status(200); });",
                   "pm.test('reponse en moins de 4 s', function () { pm.expect(pm.response.responseTime).to.be.below(4000); });"

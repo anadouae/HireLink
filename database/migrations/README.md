@@ -32,6 +32,8 @@ Rendre le schéma **explicite et reproductible** sans dépendre de `spring.jpa.h
 | `R014__align_profile_schema.sql` | Rollback V014 (supprime ces cinq colonnes et leurs données) |
 | `V015__catalog_term_moderation.sql` | Propositions du catalogue libres, publiées dans les suggestions après validation |
 | `R015__catalog_term_moderation.sql` | Rollback V015 (supprime les propositions et validations) |
+| `V036__plans_free_pro_2026_11_30.sql` | Formules Gratuit / Pro : `plan_tier` élargi à toutes les formules, colonnes offres (1re publication, mise en avant, vues), stock de vues sponsorisées, tables `application_views` et `expert_proofs`, textes du catalogue, Entreprise → HireLink Pro (sauvegardes `*_backup_v036`) |
+| `R036__plans_free_pro_2026_11_30.sql` | Rollback V036 (restaure catalogue, formules, règle du pack CV ; retire colonnes et tables ajoutées ; l'élargissement de `plan_tier` est conservé) |
 
 Il n’y a pas de `V007` (numéro non utilisé). Les tables `billing_promotions` et
 `billing_promotion_events`, auparavant créées uniquement par Hibernate, sont désormais

@@ -7,14 +7,14 @@
 | Champ | Valeur |
 |-------|--------|
 | Email | `admin@hirelink.ma` |
-| Mot de passe seed | `Admin123!` |
+| Mot de passe seed | voir le fichier d'identifiants local (non versionné, non servi par l'application) |
 | MFA au seed | **désactivée** par défaut (démo pédagogique) |
 
 `HIRELINK_ADMIN_MFA_REQUIRED=false` dans `.env.example` : le mot de passe seul suffit en local. En production, mettre `true`.
 
 ## Activation MFA (autorisée, manuelle)
 
-1. Se connecter avec `admin@hirelink.ma` / `Admin123!`.
+1. Se connecter avec `admin@hirelink.ma` / voir le fichier d'identifiants local (non versionné, non servi par l'application).
 2. Ouvrir **Paramètres / Sécurité** (page compte).
 3. Lancer **Configurer la double authentification**.
 4. Scanner le QR / saisir le secret dans une appli Authenticator (Google Authenticator, Microsoft Authenticator…).

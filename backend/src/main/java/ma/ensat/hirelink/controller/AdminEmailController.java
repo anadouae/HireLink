@@ -14,11 +14,14 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.List;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 /** Boîte d'envoi : les derniers e-mails émis (ou seulement journalisés sans SMTP), consultables par l'administration. */
 @PreAuthorize("hasRole('ADMINISTRATEUR')")
 @RestController
 @RequestMapping("/api/v1/admin/emails")
+@Tag(name = "Admin — e-mails", description = "Suivi de la boîte d'envoi et des e-mails transactionnels.")
 public class AdminEmailController {
 
     private static final int PAGE_SIZE = 100;
@@ -40,6 +43,7 @@ public class AdminEmailController {
      * Journal des e-mails, filtré côté serveur. Les dates (AAAA-MM-JJ) sont des jours locaux
      * Africa/Casablanca ; « to » est inclus.
      */
+    @Operation(summary = "Latest")
     @GetMapping
     public PageOut latest(
             @RequestParam(required = false) String from,
@@ -76,6 +80,7 @@ public class AdminEmailController {
                 outbox.distinctKinds(), counts);
     }
 
+    @Operation(summary = "Body")
     @GetMapping("/{id}")
     public Body body(@PathVariable Long id) {
         SentEmail e = outbox.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "E-mail introuvable"));

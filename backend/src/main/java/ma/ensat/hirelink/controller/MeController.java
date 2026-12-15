@@ -20,9 +20,12 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/v1/me")
+@Tag(name = "Mon profil", description = "Profil candidat, import CV, annulation et bibliothèque de CV.")
 public class MeController {
 
     private final UserRepository userRepository;
@@ -39,9 +42,28 @@ public class MeController {
     private final ma.ensat.hirelink.service.CandidateCvLibraryService cvLibrary;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    /** Seul vocabulaire admis pour users.experience_level : celui du select « pf-level » du profil candidat. */
-    private static final java.util.List<String> EXPERIENCE_LEVELS =
+    /** Anciens libellés du profil (conservés en base) + codes et libellés de l'offre, même échelle de score. */
+    private static final java.util.List<String> EXPERIENCE_LEVEL_LEGACY =
             java.util.List.of("Stagiaire", "Junior", "Confirmé", "Senior", "Lead", "Manager");
+    private static final java.util.List<String> EXPERIENCE_LEVEL_CODES =
+            java.util.List.of("NONE", "JUNIOR", "INTERMEDIATE", "SENIOR", "EXPERT");
+    private static final java.util.Map<String, String> EXPERIENCE_LEVEL_LABELS = java.util.Map.of(
+            "Aucune expérience requise", "NONE",
+            "Débutant (moins de 2 ans)", "JUNIOR",
+            "Confirmé (2 à 5 ans)", "INTERMEDIATE",
+            "Senior (5 à 10 ans)", "SENIOR",
+            "Expert (plus de 10 ans)", "EXPERT"
+    );
+
+    private static String normalizeExperienceLevel(String raw) {
+        if (raw == null) return null;
+        String level = raw.trim();
+        if (level.isEmpty()) return "";
+        if (EXPERIENCE_LEVEL_CODES.contains(level)) return level;
+        if (EXPERIENCE_LEVEL_LABELS.containsKey(level)) return EXPERIENCE_LEVEL_LABELS.get(level);
+        if (EXPERIENCE_LEVEL_LEGACY.contains(level)) return level;
+        return null;
+    }
 
     public MeController(
             UserRepository userRepository,
@@ -71,6 +93,7 @@ public class MeController {
         this.cvLibrary = cvLibrary;
     }
 
+    @Operation(summary = "Candidate progress")
     @PostMapping("/progress")
     public java.util.Map<String, Object> candidateProgress(
             @AuthenticationPrincipal User user,
@@ -79,6 +102,7 @@ public class MeController {
         return candidateProgressService.calculate(user, projection);
     }
 
+    @Operation(summary = "Save cv draft")
     @PostMapping(value = "/cv-draft", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public java.util.Map<String, Object> saveCvDraft(
             @AuthenticationPrincipal User user,
@@ -90,28 +114,31 @@ public class MeController {
         return cvImportDraftService.save(user, file, payload, step, expectedUpdatedAt);
     }
 
+    @Operation(summary = "Get cv draft")
     @GetMapping("/cv-draft")
     public java.util.Map<String, Object> getCvDraft(@AuthenticationPrincipal User user) {
         return cvImportDraftService.get(user);
     }
 
+    @Operation(summary = "Get cv draft file")
     @GetMapping("/cv-draft/file")
     public ResponseEntity<Resource> getCvDraftFile(@AuthenticationPrincipal User user) {
-        java.util.Map<String, Object> draft = cvImportDraftService.get(user);
-        Object fileName = draft.get("draft") instanceof java.util.Map<?, ?> row ? row.get("fileName") : null;
-        Resource resource = cvImportDraftService.file(user);
-        String name = fileName == null ? "cv-draft" : String.valueOf(fileName).replaceAll("[^\\p{L}\\p{N}._ -]", "_");
+        var file = cvImportDraftService.file(user);
+        String name = file.fileName() == null ? "cv-draft" : file.fileName().replaceAll("[^\\p{L}\\p{N}._ -]", "_");
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + name + "\"")
-                .body(resource);
+                .contentType(MediaType.parseMediaType(file.mediaType()))
+                .body(file.resource());
     }
 
+    @Operation(summary = "Delete cv draft")
     @DeleteMapping("/cv-draft")
     public java.util.Map<String, Object> deleteCvDraft(@AuthenticationPrincipal User user) {
         cvImportDraftService.delete(user);
         return java.util.Map.of("deleted", true);
     }
 
+    @Operation(summary = "Enregistrer l'import CV dans le profil")
     @PostMapping(value = "/cv/commit", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public java.util.Map<String, Object> commitCvImport(
             @AuthenticationPrincipal User user,
@@ -121,11 +148,13 @@ public class MeController {
         return cvImportCommitService.commit(user, file, payload);
     }
 
+    @Operation(summary = "Indiquer si le dernier import CV est encore annulable (7 jours)")
     @GetMapping("/cv/cancelable-import")
     public java.util.Map<String, Object> cancelableCvImport(@AuthenticationPrincipal User user) {
         return cvImportRollbackService.cancelable(user);
     }
 
+    @Operation(summary = "Annuler le dernier import CV et restaurer l'état précédent")
     @PostMapping("/cv/cancel-import")
     public java.util.Map<String, Object> cancelCvImport(
             @AuthenticationPrincipal User user,
@@ -139,11 +168,13 @@ public class MeController {
     }
 
     /** Bibliothèque multi-CV (T01). */
+    @Operation(summary = "List cvs")
     @GetMapping("/cvs")
     public java.util.List<java.util.Map<String, Object>> listCvs(@AuthenticationPrincipal User user) {
         return cvLibrary.list(user);
     }
 
+    @Operation(summary = "Upload cv library")
     @PostMapping(value = "/cvs", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public java.util.Map<String, Object> uploadCvLibrary(
             @AuthenticationPrincipal User user,
@@ -154,6 +185,7 @@ public class MeController {
         return cvLibrary.upload(user, file, label, primary);
     }
 
+    @Operation(summary = "Patch cv library")
     @PatchMapping("/cvs/{id}")
     public java.util.Map<String, Object> patchCvLibrary(
             @AuthenticationPrincipal User user,
@@ -169,6 +201,7 @@ public class MeController {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indiquez label ou primary");
     }
 
+    @Operation(summary = "Download cv library")
     @GetMapping("/cvs/{id}/file")
     public ResponseEntity<Resource> downloadCvLibrary(@AuthenticationPrincipal User user, @PathVariable Long id) {
         var cv = cvLibrary.loadFile(user, id);
@@ -179,12 +212,14 @@ public class MeController {
                 .body(cv.resource());
     }
 
+    @Operation(summary = "Delete cv library")
     @DeleteMapping("/cvs/{id}")
     public java.util.Map<String, Object> deleteCvLibrary(@AuthenticationPrincipal User user, @PathVariable Long id) {
         return cvLibrary.delete(user, id);
     }
 
     /** Le candidat confirme les sections. Elles entrent dans le profil seulement ici. */
+    @Operation(summary = "Save cv")
     @PostMapping(value = "/cv", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiDtos.UserProfile saveCv(
             @AuthenticationPrincipal User user,
@@ -229,6 +264,7 @@ public class MeController {
         }
     }
 
+    @Operation(summary = "Download cv")
     @GetMapping("/cv")
     public ResponseEntity<Resource> downloadCv(@AuthenticationPrincipal User user) {
         if (user.getRole() != Role.CANDIDAT) {
@@ -249,6 +285,7 @@ public class MeController {
     }
 
     /** Suppression du CV principal du compte (pas des candidatures déjà envoyées). */
+    @Operation(summary = "Delete cv")
     @DeleteMapping("/cv")
     public java.util.Map<String, Object> deleteCv(@AuthenticationPrincipal User user) {
         if (user.getRole() != Role.CANDIDAT) {
@@ -272,17 +309,20 @@ public class MeController {
         );
     }
 
+    @Operation(summary = "Career")
     @GetMapping("/career")
     public java.util.Map<String, Object> career(@AuthenticationPrincipal User user) {
         return careerService.get(user);
     }
 
+    @Operation(summary = "Save career")
     @PutMapping("/career")
     public java.util.Map<String, Object> saveCareer(@AuthenticationPrincipal User user,
                                                     @RequestBody java.util.Map<String, Object> body) {
         return careerService.save(user, body == null ? java.util.Map.of() : body);
     }
 
+    @Operation(summary = "Cv quality")
     @GetMapping("/cv-quality")
     public java.util.Map<String, Object> cvQuality(@AuthenticationPrincipal User user) {
         if (user.getRole() != Role.CANDIDAT) {
@@ -291,11 +331,13 @@ public class MeController {
         return cvQualityService.assess(user);
     }
 
+    @Operation(summary = "Profil de l'utilisateur connecté")
     @GetMapping
     public ApiDtos.UserProfile me(@AuthenticationPrincipal User user) {
         return toProfile(user);
     }
 
+    @Operation(summary = "Mettre à jour une ressource")
     @PatchMapping
     public ApiDtos.UserProfile update(
             @AuthenticationPrincipal User user,
@@ -317,10 +359,10 @@ public class MeController {
             user.setPreferredLocations(body.preferredLocations().trim());
         }
         if (body.experienceLevel() != null) {
-            String level = body.experienceLevel().trim();
-            if (!level.isEmpty() && !EXPERIENCE_LEVELS.contains(level)) {
+            String level = normalizeExperienceLevel(body.experienceLevel());
+            if (level == null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Niveau d'expérience hors liste : " + String.join(", ", EXPERIENCE_LEVELS));
+                        "Niveau d'expérience hors liste. Choisissez une valeur de l'échelle de l'offre (Aucune expérience requise, Débutant, Confirmé, Senior, Expert). Les anciens libellés du profil restent acceptés.");
             }
             user.setExperienceLevel(level.isEmpty() ? null : level);
         }
@@ -366,11 +408,15 @@ public class MeController {
         if (user.getRole() == Role.RECRUTEUR && body.companyIce() != null && !body.companyIce().isBlank()) {
             var v = companyVerificationService.verify(
                     body.companyIce(),
-                    body.company() != null ? body.company() : user.getCompany(),
+                    body.company() != null && !body.company().isBlank()
+                            ? body.company()
+                            : (user.getCompany() != null ? user.getCompany() : ""),
                     user.getId(),
                     user.getEmail()
             );
-            companyVerificationService.apply(user, v);
+            // Option B : renseigner un ICE ne donne jamais le badge ; seul un dossier approuvé le décide.
+            user.setCompanyIce(v.ice());
+            if (v.companyName() != null && !v.companyName().isBlank()) user.setCompany(v.companyName());
         }
         boolean wasComplete = user.isProfileComplete();
         boolean complete = user.getFullName() != null && !user.getFullName().isBlank();
@@ -380,9 +426,9 @@ public class MeController {
                     && user.getSoughtRoles() != null && !user.getSoughtRoles().isBlank();
         }
         if (user.getRole() == Role.RECRUTEUR) {
-            // Profil « complet » = infos renseignées ; badge vérifié = droit de publier (séparé).
-            complete = complete && user.getCompanyIce() != null
-                    && user.getCompany() != null && !user.getCompany().isBlank();
+            // Profil « complet » = profil professionnel renseigné (Option B) ; badge vérifié = dossier approuvé (séparé).
+            ma.ensat.hirelink.model.Organization org = organizationService.currentOrganization(user);
+            complete = complete && organizationService.recruiterProfileMissing(user, org).isEmpty();
         }
         user.setProfileComplete(wasComplete || complete);
         userRepository.save(user);

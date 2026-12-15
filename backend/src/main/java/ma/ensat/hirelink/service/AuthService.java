@@ -10,6 +10,7 @@ import ma.ensat.hirelink.security.PasswordPolicy;
 import org.springframework.security.core.context.SecurityContextHolder;
 import java.util.List;
 import ma.ensat.hirelink.model.ContractType;
+import ma.ensat.hirelink.model.PlanTier;
 import ma.ensat.hirelink.model.Role;
 import ma.ensat.hirelink.model.User;
 import ma.ensat.hirelink.repository.UserRepository;
@@ -51,6 +52,7 @@ public class AuthService {
     private final WebAuthnService webAuthn;
     private final EventNotifier notifier;
     private final LegalConsentService legalConsent;
+    private final VerificationService verificationService;
     private final String dummyHash;
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -76,7 +78,8 @@ public class AuthService {
             MailService mail,
             WebAuthnService webAuthn,
             EventNotifier notifier,
-            LegalConsentService legalConsent
+            LegalConsentService legalConsent,
+            VerificationService verificationService
     ) {
         this.userRepository = userRepository;
         this.otpService = otpService;
@@ -94,6 +97,7 @@ public class AuthService {
         this.webAuthn = webAuthn;
         this.notifier = notifier;
         this.legalConsent = legalConsent;
+        this.verificationService = verificationService;
         this.dummyHash = passwordEncoder.encode("hirelink-dummy-password-for-constant-time");
     }
 
@@ -144,6 +148,7 @@ public class AuthService {
             user.setEmail(email);
             user.setFullName(displayName(req));
             user.setRole(role);
+            user.setPlanTier(PlanTier.normalize(null, role));
             user.setPasswordHash(null);
             user.setMustSetPassword(true);
             user.setEmailVerified(true);
@@ -163,6 +168,80 @@ public class AuthService {
             }
         }
         return complete(user, "otp", ci);
+    }
+
+    /**
+     * Inscription par e-mail seul : le compte naît avec un e-mail prouvé, sans mot de passe ni profil.
+     * Le mot de passe est défini immédiatement après (écran suivant) ; le profil et les démarches
+     * professionnelles se complètent dans l'espace.
+     */
+    @Transactional
+    public AuthResult verifyRegistration(AuthDtos.RegisterAccount req, ClientInfo ci) {
+        String email = req.email().trim().toLowerCase();
+        assertOtpAttemptsAllowed(ci);
+        if (!otpService.consume(email, OtpService.PURPOSE_REGISTER, req.code())) {
+            throw otpInvalid(email, ci);
+        }
+        Role role = req.role() == null ? Role.CANDIDAT : req.role();
+        if (role == Role.ADMINISTRATEUR) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Rôle admin non autorisé à l'inscription");
+        }
+        legalConsent.assertSignupConsents(req.acceptTermsVersion(), req.acceptPrivacyVersion());
+
+        User user = userRepository.findByEmailIgnoreCase(email).orElse(null);
+        boolean created = user == null;
+        if (user == null) {
+            user = new User();
+            user.setEmail(email);
+            user.setFullName(localDisplayName(email));
+        } else {
+            // Un compte déjà utilisable n'est jamais repris par une inscription : le code prouve l'adresse,
+            // pas la propriété du mot de passe ni de la session existante.
+            boolean claimable = user.isActive()
+                    && (user.getPasswordHash() == null || user.getPasswordHash().isBlank())
+                    && (user.getGoogleSub() == null || user.getGoogleSub().isBlank())
+                    && !user.isProfileComplete();
+            if (!claimable) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Un compte existe déjà avec cette adresse. Connectez-vous, ou utilisez « Mot de passe oublié ».");
+            }
+            if (user.getFullName() == null || user.getFullName().isBlank()) {
+                user.setFullName(localDisplayName(email));
+            }
+            audit.ok("REGISTER_CLAIM", user, "USER", user.getId(), "Compte non finalisé repris par inscription e-mail");
+        }
+
+        user.setRole(role);
+        user.setPlanTier(PlanTier.normalize(null, role));
+        user.setPasswordHash(null);
+        user.setMustSetPassword(true);
+        user.setEmailVerified(true);
+        user.setProfileComplete(false);
+        userRepository.save(user);
+        legalConsent.recordSignupConsents(user, req.acceptTermsVersion(), req.acceptPrivacyVersion(), "REGISTER_EMAIL");
+        if (created) {
+            audit.ok("REGISTER", user, "USER", user.getId(), "Inscription e-mail · rôle " + role);
+            notifier.welcome(user);
+        }
+
+        if (role == Role.RECRUTEUR) {
+            organizationService.ensureForRecruiter(user);
+        } else if (role == Role.FORMATEUR) {
+            expertService.ensureSelfProfile(user);
+        }
+        if (role == Role.RECRUTEUR || role == Role.FORMATEUR) {
+            verificationService.ensureCase(user);
+        }
+        return complete(user, "register", ci);
+    }
+
+    private static String localDisplayName(String email) {
+        String local = email == null ? "" : email;
+        int at = local.indexOf('@');
+        if (at > 0) local = local.substring(0, at);
+        local = local.replaceAll("[._-]+", " ").trim();
+        if (local.isEmpty()) return "Compte";
+        return local.length() > 160 ? local.substring(0, 160) : local;
     }
 
     @Transactional
@@ -438,6 +517,9 @@ public class AuthService {
             user.setRole(req.role());
         }
         Role role = user.getRole();
+        if (user.getPlanTier() == null) {
+            user.setPlanTier(PlanTier.normalize(null, role));
+        }
         String firstRaw = req.firstName();
         String lastRaw = req.lastName();
         if ((firstRaw == null || firstRaw.isBlank()) && req.fullName() != null && !req.fullName().isBlank()) {
@@ -488,6 +570,10 @@ public class AuthService {
         } else if (role == Role.FORMATEUR) {
             String job = req.jobTitle() == null || req.jobTitle().isBlank() ? null : requiredText(req.jobTitle(), "Fonction", 2, 120);
             if (job != null) user.setJobTitle(job);
+            if (!Boolean.TRUE.equals(req.expertCommitment()) && !expertService.hasAcceptedCommitment(user)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Acceptez l'engagement de l'expert : ne pas annuler une séance réservée et être payé à la fin du pack.");
+            }
         }
 
         if (req.password() != null && !req.password().isBlank()) {
@@ -508,7 +594,8 @@ public class AuthService {
             organizationService.syncFromRecruiter(user);
         }
         if (role == Role.FORMATEUR) {
-            expertService.registerSelf(user, req.expertDomains(), req.expertMethods(), req.expertBio(), req.expertProfileUrl());
+            expertService.registerSelf(user, req.expertDomains(), req.expertMethods(), req.expertBio(),
+                    req.expertProfileUrl(), Boolean.TRUE.equals(req.expertCommitment()));
         }
         return sameSession(user);
     }
@@ -599,20 +686,31 @@ public class AuthService {
             user.setEmail(identity.email());
             user.setFullName(identity.name());
             user.setRole(role);
+            user.setPlanTier(PlanTier.normalize(null, role));
             user.setGoogleSub(identity.sub());
             user.setEmailVerified(identity.emailVerified());
-            user.setMustSetPassword(true);
+            user.setMustSetPassword(false);
             user.setPasswordHash(null);
             user.setProfileComplete(false);
             applyCompanyIfRecruiter(user, role, req.company(), req.companyIce());
             userRepository.save(user);
             legalConsent.recordSignupConsents(user, req.acceptTermsVersion(), req.acceptPrivacyVersion(), "GOOGLE");
             notifier.welcome(user);
+            if (role == Role.RECRUTEUR) {
+                organizationService.ensureForRecruiter(user);
+            } else if (role == Role.FORMATEUR) {
+                expertService.ensureSelfProfile(user);
+            }
+            if (role == Role.RECRUTEUR || role == Role.FORMATEUR) {
+                verificationService.ensureCase(user);
+            }
         } else {
             if (user.getGoogleSub() == null) {
                 user.setGoogleSub(identity.sub());
             }
             user.setEmailVerified(true);
+            // Google prouve l'identité : aucun mot de passe local n'est imposé à un compte OAuth.
+            user.setMustSetPassword(false);
             userRepository.save(user);
         }
         return complete(user, "google", ci);
@@ -642,9 +740,16 @@ public class AuthService {
         if (role != Role.RECRUTEUR) {
             return;
         }
-        // Inscription libre : raison sociale + e-mail (ICE facultatif) — aucun document.
-        // Badge automatique si l’e-mail est professionnel (companyVerified).
-        var result = companyVerificationService.verify(ice, company, user.getId(), user.getEmail());
-        companyVerificationService.apply(user, result);
+        // Option B : inscription libre (raison sociale, ICE facultatif) ; l'ICE est contrôlé
+        // (format, doublon) mais le badge « Entreprise vérifiée » ne s'obtient que par un dossier approuvé.
+        if (company != null && !company.isBlank()) user.setCompany(company.trim());
+        if (ice == null || ice.isBlank() || user.getCompany() == null || user.getCompany().isBlank()) {
+            return;
+        }
+        var result = companyVerificationService.verify(ice, user.getCompany(), user.getId(), user.getEmail());
+        user.setCompanyIce(result.ice());
+        if (result.companyName() != null && !result.companyName().isBlank()) {
+            user.setCompany(result.companyName());
+        }
     }
 }

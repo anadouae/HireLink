@@ -72,7 +72,7 @@ python -m http.server 5500 --bind 127.0.0.1
 
 Ou `LANCER-FRONTEND.bat`.
 
-4. Contrôles : offres publiques, candidatures inchangées, admin Sources externes (import désactivé), pas d'appel Remote OK.
+4. Contrôles : offres publiques, candidatures inchangées, admin Sources externes (import désactivévoir le fichier d'identifiants local (non versionné, non servi par l'application) d'appel Remote OK.
 
 ## Retour arrière
 

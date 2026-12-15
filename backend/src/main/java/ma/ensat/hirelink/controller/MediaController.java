@@ -11,9 +11,12 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/v1/media")
+@Tag(name = "Médias", description = "Fichiers médias et téléchargements.")
 public class MediaController {
 
     private final OrgLogoStorage orgLogoStorage;
@@ -22,6 +25,7 @@ public class MediaController {
         this.orgLogoStorage = orgLogoStorage;
     }
 
+    @Operation(summary = "Org logo")
     @GetMapping("/org-logos/{orgFolder}/{fileName}")
     public ResponseEntity<Resource> orgLogo(
             @PathVariable String orgFolder,

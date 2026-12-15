@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
@@ -12,17 +12,17 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/tokens.css?v=20261103a" />
   <link rel="stylesheet" href="../css/design-system.css?v=20261106b" />
-  <link rel="stylesheet" href="../css/app.css?v=20261105l" />
+  <link rel="stylesheet" href="../css/app.css?v=20261208a" />
   <link rel="stylesheet" href="../css/components.css?v=20261104h" />
   <link rel="stylesheet" href="../css/search.css?v=20261103d" />
   <link rel="stylesheet" href="../css/skills.css?v=20261103a" />
   <link rel="stylesheet" href="../css/interview.css?v=20261124t05" />
-  <link rel="stylesheet" href="../css/shell.css?v=20261105c" />
+  <link rel="stylesheet" href="../css/shell.css?v=20261214b" />
   <link rel="stylesheet" href="../css/candidate-guide.css?v=20261121a" />
   <link rel="stylesheet" href="../css/match.css?v=20261130c" />
   <link rel="stylesheet" href="../css/mascotte.css?v=20261105i" />
   <link rel="stylesheet" href="../css/premium.css?v=20261107b" />
-  <script data-role="CANDIDAT" src="../js/app-guard.js?v=20261101r"></script>
+  <script data-role="CANDIDAT" src="../js/app-guard.js?v=20261214b"></script>
   <script src="../js/theme.js?v=20261101r"></script>
 </head>
 <body class="rc" data-role="CANDIDAT" data-active="applications">
@@ -47,6 +47,61 @@
             <button type="button" data-st="REJECTED">Refusées</button>
             <button type="button" data-st="WITHDRAWN">Retirées</button>
           </div>
+          <div class="app-filters" id="app-facet-filter" aria-label="Filtrer les candidatures">
+            <label class="app-filter">
+              <span>Période</span>
+              <select id="f-period">
+                <option value="all">Depuis le début</option>
+                <option value="today">Aujourd'hui</option>
+                <option value="7">7 derniers jours</option>
+                <option value="30">30 derniers jours</option>
+                <option value="90">90 derniers jours</option>
+              </select>
+            </label>
+            <label class="app-filter">
+              <span>Envoyée du</span>
+              <input type="date" id="f-from" />
+            </label>
+            <label class="app-filter">
+              <span>Envoyée au</span>
+              <input type="date" id="f-to" />
+            </label>
+            <label class="app-filter">
+              <span>Type de contrat</span>
+              <select id="f-contract"><option value="">Tous les contrats</option></select>
+            </label>
+            <label class="app-filter">
+              <span>Domaine</span>
+              <select id="f-sector"><option value="">Tous les domaines</option></select>
+            </label>
+            <label class="app-filter">
+              <span>Entreprise</span>
+              <select id="f-company"><option value="">Toutes les entreprises</option></select>
+            </label>
+            <label class="app-filter">
+              <span>Localisation</span>
+              <select id="f-location"><option value="">Toutes les localisations</option></select>
+            </label>
+            <label class="app-filter">
+              <span>CV utilisé pour postuler</span>
+              <select id="f-source">
+                <option value="">Tous les CV</option>
+                <option value="PROFILE">CV principal du profil</option>
+                <option value="LIBRARY">CV de la bibliothèque</option>
+                <option value="UPLOAD">Nouveau CV importé en postulant</option>
+              </select>
+            </label>
+            <label class="app-filter">
+              <span>Trier par</span>
+              <select id="f-sort">
+                <option value="recent">Plus récentes</option>
+                <option value="old">Plus anciennes</option>
+                <option value="company">Entreprise A-Z</option>
+                <option value="status">Statut</option>
+              </select>
+            </label>
+            <button type="button" class="btn btn-ghost btn-sm" id="f-reset">Réinitialiser</button>
+          </div>
         </div>
 
         <div class="split-board">
@@ -68,7 +123,9 @@
           <div id="d-details" hidden style="margin:1rem 0;padding:.85rem 1rem;border:1px solid var(--line);border-radius:14px;background:var(--surface-2, #faf7f3)"></div>
           <h3 class="timeline-title">Avancement du dossier</h3>
           <div class="hl-timeline hl-timeline--airy" id="d-timeline"></div>
-          <div style="margin:1rem 0 .3rem">
+          <div id="d-views" hidden style="margin:1rem 0"></div>
+          <div class="hl-upsell-note" id="d-match-locked" hidden>Score de compatibilité profil × offre et offres qui vous correspondent : inclus dans l’abonnement Pro. <a href="../checkout.html?plan=candidate">Découvrir Pro</a></div>
+          <div id="d-match-box" style="margin:1rem 0 .3rem">
             <div style="display:flex;justify-content:space-between;font-size: var(--text-sm);margin-bottom:0.3rem">
               <span class="muted">Compatibilité profil × offre</span>
               <strong id="d-match-pct">—</strong>
@@ -92,17 +149,18 @@
   <script defer src="../js/mascotte.js?v=20261105i"></script>
   <script defer src="../js/premium.js?v=20261106g"></script>
   <script defer src="../js/ui.js?v=20261106g"></script>
-  <script defer src="../js/api.js?v=20261130c"></script>
+  <script defer src="../js/api.js?v=20261214b"></script>
   <script defer src="../js/search.js?v=20261101r"></script>
   <script defer src="../js/places.js?v=20261103h"></script>
   <script defer src="../js/skills.js?v=20261101r"></script>
-  <script defer src="../js/offer-card.js?v=20261105o"></script>
+  <script defer src="../js/offer-card.js?v=20261214b"></script>
   <script defer src="../js/interview.js?v=20261124t05"></script>
-  <script defer src="../js/credits.js?v=20261118d"></script>
-  <script defer src="../js/app-shell.js?v=20261130c"></script>
+  <script defer src="../js/credits.js?v=20261215b4"></script>
+  <script defer src="../js/dates.js?v=20261209t4"></script>
+  <script defer src="../js/app-shell.js?v=20261215b"></script>
   <script defer src="../js/candidate-guide.js?v=20261121a"></script>
-  <script defer src="../js/growth.js?v=20261118c"></script>
+  <script defer src="../js/growth.js?v=20261214b"></script>
   <script defer src="../js/match.js?v=20261130c"></script>
-  <script defer src="../js/candidate-applications.js?v=20261124t04"></script>
+  <script defer src="../js/candidate-applications.js?v=20261215a"></script>
 </body>
 </html>

@@ -63,6 +63,7 @@ public class ApplicationService {
     private final ResponsivenessService responsiveness;
     private final MailService mail;
     private final OfferPipelineService pipelineStages;
+    private final OfferApplicationQuestionService applicationQuestions;
 
     public ApplicationService(
             ApplicationRepository applicationRepository,
@@ -80,7 +81,8 @@ public class ApplicationService {
             EventNotifier notifier,
             ResponsivenessService responsiveness,
             MailService mail,
-            OfferPipelineService pipelineStages
+            OfferPipelineService pipelineStages,
+            OfferApplicationQuestionService applicationQuestions
     ) {
         this.audit = audit;
         this.interviews = interviews;
@@ -98,6 +100,7 @@ public class ApplicationService {
         this.cvStorage = cvStorage;
         this.cvLibrary = cvLibrary;
         this.pipelineStages = pipelineStages;
+        this.applicationQuestions = applicationQuestions;
     }
 
     @Transactional
@@ -178,7 +181,7 @@ public class ApplicationService {
             if (letter.length() > 8000) letter = letter.substring(0, 8000);
             app.setCoverLetter(letter);
         }
-        app.setApplicationDetails(cleanDetails(req.details()));
+        app.setApplicationDetails(cleanDetails(req.details(), offer));
         String sections = cleanSections(req.cvSections());
         if (sections == null && "PROFILE".equals(cvSource)) {
             sections = candidate.getCvSections();
@@ -211,6 +214,7 @@ public class ApplicationService {
             }
         }
         applicationRepository.save(app);
+        applicationQuestions.saveAnswers(app, offer, req.questionAnswers());
 
         timelineService.append(app.getId(), reopen ? ApplicationStatus.WITHDRAWN.name() : null,
                 ApplicationStatus.SUBMITTED.name(),
@@ -220,9 +224,29 @@ public class ApplicationService {
         return toDto(app);
     }
 
+    /** Candidature + candidat + offre + organisation chargés dans la transaction (explication de score). */
+    @Transactional(readOnly = true)
+    public Application findWithParties(Long applicationId) {
+        Application app = applicationRepository.findById(applicationId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Candidature introuvable"));
+        if (app.getCandidate() != null) {
+            app.getCandidate().getSkills();
+        }
+        if (app.getJobOffer() != null) {
+            app.getJobOffer().getRequiredSkills();
+            if (app.getJobOffer().getOrganization() != null) {
+                app.getJobOffer().getOrganization().getId();
+            }
+            if (app.getJobOffer().getRecruiter() != null) {
+                app.getJobOffer().getRecruiter().getId();
+            }
+        }
+        return app;
+    }
+
     @Transactional(readOnly = true)
     public List<ApiDtos.ApplicationResponse> mineAsCandidate(User candidate) {
-        return applicationRepository.findByCandidateId(candidate.getId()).stream()
+        return applicationRepository.findByCandidateIdOrderBySubmittedAtDescIdDesc(candidate.getId()).stream()
                 .map(a -> toDto(a, true))
                 .toList();
     }
@@ -232,7 +256,7 @@ public class ApplicationService {
         JobOffer offer = jobOfferRepository.findById(offerId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Offre introuvable"));
         organizationService.assertSameOrg(recruiter, offer);
-        List<Application> apps = applicationRepository.findByJobOfferId(offerId);
+        List<Application> apps = applicationRepository.findByJobOfferIdFetched(offerId);
         return filterForActor(recruiter, apps).stream().map(this::toDto).toList();
     }
 
@@ -271,6 +295,74 @@ public class ApplicationService {
                 .map(this::toDto).toList();
     }
 
+    /** Page de pipeline : éléments, total filtré, compteurs par statut (même périmètre que /pipeline). */
+    public record PipelinePage(List<ApiDtos.ApplicationResponse> items, long totalElements, int totalPages,
+                               int page, int size, Map<String, Long> statusCounts, boolean matchLocked) {}
+
+    private static final Map<String, Set<ApplicationStatus>> PIPELINE_GROUPS = Map.of(
+            "active", EnumSet.of(ApplicationStatus.SUBMITTED, ApplicationStatus.SCREENING,
+                    ApplicationStatus.SHORTLISTED, ApplicationStatus.INTERVIEW));
+
+    /**
+     * Pipeline paginé côté serveur (vue liste). Mêmes dossiers que {@link #pipelineForRecruiter} (une seule
+     * requête avec JOIN FETCH), puis, dans l'ordre : offre, seuil de compatibilité Pro (score en direct, arrondi,
+     * comme l'écran : 80 / 60 / 40 / 0 = toutes), recherche texte, statut ; tri stable (critère puis id) ; page.
+     * Le score n'est jamais filtré ni trié pour une entreprise sans HireLink Pro (il ne lui est pas transmis).
+     */
+    @Transactional(readOnly = true)
+    public PipelinePage pipelinePage(User recruiter, Long offerId, String status, Integer minScore, String q,
+                                     String sort, int page, int size) {
+        int safeSize = Math.max(1, Math.min(100, size));
+        int safePage = Math.max(0, page);
+        List<ApiDtos.ApplicationResponse> all = pipelineForRecruiter(recruiter);
+        boolean locked = all.stream().anyMatch(a -> Boolean.TRUE.equals(a.matchLocked()));
+        java.util.stream.Stream<ApiDtos.ApplicationResponse> scope = all.stream();
+        if (offerId != null) scope = scope.filter(a -> offerId.equals(a.jobOfferId()));
+        int min = locked || minScore == null ? 0 : Math.max(0, minScore);
+        if (min > 0) scope = scope.filter(a -> a.matchScore() != null && Math.round(a.matchScore()) >= min);
+        String needle = q == null ? "" : TextMatcher.fold(q);
+        if (!needle.isBlank()) {
+            scope = scope.filter(a -> TextMatcher.fold(String.join(" ",
+                    String.valueOf(a.candidateName()), String.valueOf(a.candidateEmail()),
+                    String.valueOf(a.jobTitle()), String.valueOf(a.candidateSkills()))).contains(needle));
+        }
+        List<ApiDtos.ApplicationResponse> scoped = scope.toList();
+        Map<String, Long> counts = new java.util.LinkedHashMap<>();
+        counts.put("active", scoped.stream().filter(a -> PIPELINE_GROUPS.get("active").contains(a.status())).count());
+        for (ApplicationStatus st : ApplicationStatus.values()) {
+            counts.put(st.name(), scoped.stream().filter(a -> a.status() == st).count());
+        }
+        counts.put("all", (long) scoped.size());
+        String st = status == null || status.isBlank() ? "active" : status.trim();
+        List<ApiDtos.ApplicationResponse> rows;
+        if ("all".equalsIgnoreCase(st)) rows = scoped;
+        else if (PIPELINE_GROUPS.containsKey(st)) rows = scoped.stream().filter(a -> PIPELINE_GROUPS.get(st).contains(a.status())).toList();
+        else {
+            ApplicationStatus wanted;
+            try { wanted = ApplicationStatus.valueOf(st.toUpperCase(java.util.Locale.ROOT)); }
+            catch (IllegalArgumentException e) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Statut inconnu."); }
+            rows = scoped.stream().filter(a -> a.status() == wanted).toList();
+        }
+        java.util.Comparator<ApiDtos.ApplicationResponse> byRecent = java.util.Comparator
+                .comparing(ApiDtos.ApplicationResponse::submittedAt, java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder()))
+                .thenComparing(ApiDtos.ApplicationResponse::id, java.util.Comparator.reverseOrder());
+        java.util.Comparator<ApiDtos.ApplicationResponse> cmp = switch (sort == null ? "recent" : sort) {
+            case "match" -> locked ? byRecent : java.util.Comparator
+                    .comparing(ApiDtos.ApplicationResponse::matchScore, java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder()))
+                    .thenComparing(byRecent);
+            case "name" -> java.util.Comparator
+                    .comparing((ApiDtos.ApplicationResponse a) -> TextMatcher.fold(String.valueOf(a.candidateName())))
+                    .thenComparing(ApiDtos.ApplicationResponse::id);
+            default -> byRecent;
+        };
+        rows = rows.stream().sorted(cmp).toList();
+        long total = rows.size();
+        int pages = total == 0 ? 0 : (int) Math.ceil(total / (double) safeSize);
+        int from = (int) Math.min(total, (long) safePage * safeSize);
+        int to = (int) Math.min(total, (long) from + safeSize);
+        return new PipelinePage(rows.subList(from, to), total, pages, safePage, safeSize, counts, locked);
+    }
+
     @Transactional
     public ApiDtos.ApplicationResponse assignHm(User actor, Long appId, Long hmUserId) {
         Application app = applicationRepository.findById(appId)
@@ -296,11 +388,14 @@ public class ApplicationService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "Retrait impossible à cette étape (R11)");
             }
+            OfferPipelineStage stoppedAt = pipelineStages.resolveStage(app);
             app.setStatus(ApplicationStatus.WITHDRAWN);
+            app.setPipelineStage(null);
             applicationRepository.save(app);
             audit.ok("STAGE_CHANGE", actor, "APPLICATION", app.getId(), from + " → WITHDRAWN");
             timelineService.append(app.getId(), from.name(), ApplicationStatus.WITHDRAWN.name(),
-                    actor.getId(), "{\"event\":\"WITHDRAW\"}");
+                    actor.getId(), "{\"event\":\"WITHDRAW\""
+                            + (stoppedAt != null ? ",\"stoppedAtStageId\":" + stoppedAt.getId() : "") + "}");
             for (Long target : organizationService.offerNotificationTargets(app.getJobOffer())) {
                 notificationService.push("application:" + app.getId(), target,
                         "Candidature retirée",
@@ -315,6 +410,10 @@ public class ApplicationService {
         OfferPipelineStage targetStage = null;
         ApplicationStatus targetStatus = req.status();
         if (req.stageId() != null) {
+            if (OfferPipelineService.isClosed(app)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Candidature clôturée : elle ne peut plus changer d'étape.");
+            }
             pipelineStages.ensureDefaults(app.getJobOffer());
             targetStage = pipelineStages.findActive(req.stageId(), app.getJobOffer().getId());
             List<OfferPipelineStage> ordered = pipelineStages.ensureDefaults(app.getJobOffer());
@@ -359,9 +458,13 @@ public class ApplicationService {
             interviewCancelledOnReject = true;
         }
 
-        String fromLabel = app.getPipelineStage() != null ? app.getPipelineStage().getLabel() : from.name();
+        // Historique : toujours des codes de statut ; l'étape (id, code, nom) va dans le payload.
+        OfferPipelineStage fromStage = pipelineStages.resolveStage(app);
         app.setStatus(targetStatus);
-        if (targetStatus != ApplicationStatus.REJECTED && targetStage != null) {
+        if (targetStatus == ApplicationStatus.REJECTED) {
+            // Refusée : le dossier quitte sa colonne ; l'étape atteinte reste dans l'historique (stoppedAtStageId).
+            app.setPipelineStage(null);
+        } else if (targetStage != null) {
             app.setPipelineStage(targetStage);
         }
         applicationRepository.save(app);
@@ -375,14 +478,25 @@ public class ApplicationService {
         }
         String toLabel = targetStage != null ? targetStage.getLabel() : targetStatus.name();
         String payload = buildTimelinePayload(app, req);
-        if (targetStage != null) {
-            payload = payload == null || payload.isBlank() || !payload.startsWith("{")
-                    ? "{\"stageId\":" + targetStage.getId() + ",\"stageLabel\":\"" + escapeJson(toLabel) + "\"}"
-                    : payload.substring(0, payload.length() - 1)
-                    + ",\"stageId\":" + targetStage.getId()
-                    + ",\"stageLabel\":\"" + escapeJson(toLabel) + "\"}";
+        StringBuilder stageJson = new StringBuilder();
+        if (fromStage != null) {
+            stageJson.append(",\"fromStageId\":").append(fromStage.getId())
+                    .append(",\"fromStageLabel\":\"").append(escapeJson(fromStage.getLabel())).append('"');
         }
-        timelineService.append(app.getId(), fromLabel, toLabel, actor.getId(), payload);
+        if (targetStage != null) {
+            stageJson.append(",\"stageId\":").append(targetStage.getId())
+                    .append(",\"stageCode\":").append(targetStage.getSystemCode() == null ? "null" : "\"" + targetStage.getSystemCode() + "\"")
+                    .append(",\"stageLabel\":\"").append(escapeJson(targetStage.getLabel())).append('"');
+        } else if (targetStatus == ApplicationStatus.REJECTED && fromStage != null) {
+            // Refus : le dossier garde l'étape atteinte, notée explicitement.
+            stageJson.append(",\"stoppedAtStageId\":").append(fromStage.getId());
+        }
+        if (stageJson.length() > 0) {
+            payload = payload == null || payload.isBlank() || !payload.startsWith("{")
+                    ? "{" + stageJson.substring(1) + "}"
+                    : payload.substring(0, payload.length() - 1) + stageJson + "}";
+        }
+        timelineService.append(app.getId(), from.name(), targetStatus.name(), actor.getId(), payload);
         // Invitation e-mail uniquement si un créneau existe déjà : sinon, on annonce l'étape et rien de plus.
         if (targetStatus == ApplicationStatus.INTERVIEW && interviews.isPlanned(app)) {
             notifier.interviewScheduled(app, false);
@@ -425,6 +539,7 @@ public class ApplicationService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "HM : dossier non assigné (R14)");
         }
+        organizationService.assertCanTreatOffer(actor, app.getJobOffer());
     }
 
     private List<Application> filterForActor(User actor, List<Application> apps) {
@@ -463,6 +578,7 @@ public class ApplicationService {
             return;
         }
         RefusalReason catalog = refusalReasonRepository.findByCode(reason)
+                .filter(RefusalReason::isActive)
                 .or(() -> refusalReasonRepository.findByActiveTrue().stream()
                         .filter(rr -> rr.getLabel().equalsIgnoreCase(reason))
                         .findFirst())
@@ -493,12 +609,19 @@ public class ApplicationService {
         Instant deadline = null;
         Long remaining = null;
         boolean breached = false;
-        var compat = matchingService.evaluateIfAvailable(app.getCandidate(), o);
+        // Score de compatibilité : HireLink Pro côté entreprise, abonnement Pro côté candidat (PlanSettings).
+        // Pas transmis du tout au lecteur Gratuit : il n'est pas seulement masqué dans l'interface.
+        boolean seesMatch = candidateView
+                ? ma.ensat.hirelink.config.PlanSettings.candidateSeesMatch(app.getCandidate())
+                : ma.ensat.hirelink.config.PlanSettings.orgSeesMatch(o.getOrganization());
+        var compat = seesMatch ? matchingService.evaluateIfAvailable(app.getCandidate(), o) : null;
         Double currentScore = compat == null ? null : compat.score();
         ResponsivenessService.Signal pace = responsiveness.signalOf(o.getRecruiter().getAssignedOrgId());
-        OfferPipelineStage stage = app.getPipelineStage();
-        String stageLabel = stage != null ? stage.getLabel() : STATUS_FR.getOrDefault(app.getStatus(), app.getStatus().name());
-        String candidateStageLabel = stage != null
+        OfferPipelineStage stage = pipelineStages.resolveStage(app);
+        boolean closedApp = OfferPipelineService.isClosed(app);
+        String stageLabel = stage != null && !closedApp ? stage.getLabel() : STATUS_FR.getOrDefault(app.getStatus(), app.getStatus().name());
+        // Dossier refusé ou retiré : le candidat voit « Refusée » / « Retirée », pas l'étape où il s'est arrêté.
+        String candidateStageLabel = stage != null && !closedApp
                 ? OfferPipelineService.publicLabel(stage)
                 : STATUS_FR.getOrDefault(app.getStatus(), app.getStatus().name());
         return new ApiDtos.ApplicationResponse(
@@ -542,13 +665,24 @@ public class ApplicationService {
                 app.getCvStorageName() != null && !app.getCvStorageName().isBlank(),
                 compat,
                 app.getApplicationDetails(),
-                app.getMatchScore(),
+                seesMatch ? app.getMatchScore() : null,
                 currentScore,
                 compat != null,
                 interviews.planningState(app),
                 stage != null ? stage.getId() : null,
                 candidateView ? null : stageLabel,
-                candidateStageLabel
+                candidateStageLabel,
+                !candidateView && ma.ensat.hirelink.config.PlanSettings.isActivePaidCandidate(app.getCandidate()),
+                !seesMatch,
+                applicationQuestions.listAnswers(app.getId()),
+                app.getCandidate().getSchool(),
+                app.getCandidate().getEducationDomain(),
+                app.getCandidate().getGraduationYear(),
+                app.getCandidate().getExperienceLevel(),
+                o.getOrganization() == null ? null : o.getOrganization().getName(),
+                o.getLocation(),
+                o.getContractType(),
+                o.getOrganization() == null ? null : o.getOrganization().getSector()
         );
     }
 
@@ -729,13 +863,21 @@ public class ApplicationService {
     }
 
     /** Réponses facultatives du candidat : JSON objet uniquement, longueur bornée, sinon ignorées. */
-    private static String cleanDetails(String raw) {
+    private static String cleanDetails(String raw, JobOffer offer) {
         if (raw == null) return null;
         String t = raw.trim();
         if (t.isEmpty() || t.length() > 4000 || !t.startsWith("{") || !t.endsWith("}")) return null;
         try {
-            new com.fasterxml.jackson.databind.ObjectMapper().readTree(t);
-            return t;
+            var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            var node = mapper.readTree(t);
+            if (!(node instanceof com.fasterxml.jackson.databind.node.ObjectNode obj)) return null;
+            obj.remove("workMode");
+            obj.remove("relocation");
+            if (offer != null && !offer.isAskSalaryExpectation()) {
+                obj.remove("salary");
+            }
+            String out = mapper.writeValueAsString(obj);
+            return out.length() > 4000 ? null : out;
         } catch (Exception e) {
             return null;
         }

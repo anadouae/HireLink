@@ -52,22 +52,12 @@ public class CvImportRollbackService {
             );
         }
 
-        Long restored = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM profile_versions
-                WHERE user_id = ? AND reason = 'CV_IMPORT_RESTORED'
-                """, Long.class, user.getId());
-        Long committedImports = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM cv_import_drafts
-                WHERE user_id = ? AND status = 'COMMITTED'
-                """, Long.class, user.getId());
-        boolean expired = committedImports != null && committedImports > 0
-                && (restored == null || restored == 0);
+        // Aucune version en attente : les imports déjà confirmés ne sont pas « la version précédente »
+        // d'un CV à annuler. Signaler une expiration permanente affichait un avertissement sans objet.
         return Map.of(
                 "available", false,
-                "expired", expired,
-                "message", expired
-                        ? "La version précédente a expiré et n’est plus annulable."
-                        : "Aucun import annulable."
+                "expired", false,
+                "message", "Aucun import annulable."
         );
     }
 

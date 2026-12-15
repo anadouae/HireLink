@@ -1,11 +1,9 @@
 package ma.ensat.hirelink.service;
 
-import ma.ensat.hirelink.model.CatalogForYouRun;
 import ma.ensat.hirelink.model.CatalogListing;
 import ma.ensat.hirelink.model.JobOffer;
 import ma.ensat.hirelink.model.Organization;
 import ma.ensat.hirelink.model.User;
-import ma.ensat.hirelink.repository.CatalogForYouRunRepository;
 import ma.ensat.hirelink.repository.CatalogListingRepository;
 import ma.ensat.hirelink.repository.JobOfferRepository;
 import org.springframework.beans.factory.annotation.Value;
@@ -20,7 +18,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
 
 /**
  * Catalogue unifié : pagination SQL, mode Pour toi, et recherche intelligente
@@ -78,7 +75,6 @@ public class CatalogOfferService {
     }
 
     private final CatalogListingRepository listings;
-    private final CatalogForYouRunRepository forYouRuns;
     private final CatalogListingIndexer indexer;
     private final SkillMatchingService matching;
     private final ExternalSourceCatalog sources;
@@ -93,10 +89,91 @@ public class CatalogOfferService {
     private final int smartScanCap;
     private final int webSearchLimit;
     private final boolean includeImported;
+    /** Index plein texte constaté une fois : absent (schéma reconstruit à la main), le requêter marquerait la transaction en échec. */
+    private volatile Boolean fullTextIndexPresent;
+
+    /**
+     * Mémo des recherches par mot-clé : le classement complet (2 000+ annonces) est refait pour la moindre page.
+     * Une même recherche (mêmes critères) réutilise donc son classement, ses scores et ses compteurs pendant
+     * quelques minutes ; la pagination et les facettes répondent sans rescanner le catalogue.
+     */
+    private static final long SMART_CACHE_TTL_MS = 300_000L;
+    private static final int SMART_CACHE_MAX_ENTRIES = 4;
+    private final java.util.LinkedHashMap<String, SmartCacheEntry> smartCache =
+            new java.util.LinkedHashMap<>(8, 0.75f, true);
+
+    /** Résultat classé d'une recherche : annonces dédupliquées, scores par identifiant et compteurs de filtres. */
+    private static final class SmartCacheEntry {
+        final long storedAt;
+        final List<CatalogSmartRanker.ScoredListing> ranked;
+        final int poolSize;
+        final Map<Long, Double> scores;
+        volatile Map<String, Object> facets;
+
+        SmartCacheEntry(long storedAt, List<CatalogSmartRanker.ScoredListing> ranked, int poolSize,
+                        Map<Long, Double> scores, Map<String, Object> facets) {
+            this.storedAt = storedAt;
+            this.ranked = ranked;
+            this.poolSize = poolSize;
+            this.scores = scores;
+            this.facets = facets;
+        }
+    }
+
+    /**
+     * Mémo du mode « Correspond à mon profil » : le scan complet (jusqu'à {@code forYouMaxScan} annonces)
+     * n'est refait que pour une nouvelle combinaison profil + critères ; les pages suivantes découpent le
+     * classement déjà calculé. Aucune écriture en base : deux requêtes simultanées ne peuvent plus se bloquer.
+     */
+    private static final long FOR_YOU_CACHE_TTL_MS = 300_000L;
+    private static final int FOR_YOU_CACHE_MAX_ENTRIES = 8;
+    private final java.util.LinkedHashMap<String, ForYouEntry> forYouCache =
+            new java.util.LinkedHashMap<>(16, 0.75f, true);
+
+    /** Annonces classées par compatibilité (identifiants et scores parallèles), dans l'ordre d'affichage. */
+    private static final class ForYouEntry {
+        final long storedAt;
+        final long[] ids;
+        final double[] scores;
+        final boolean truncated;
+        final int scanned;
+
+        ForYouEntry(long storedAt, long[] ids, double[] scores, boolean truncated, int scanned) {
+            this.storedAt = storedAt;
+            this.ids = ids;
+            this.scores = scores;
+            this.truncated = truncated;
+            this.scanned = scanned;
+        }
+    }
+
+    private ForYouEntry forYouCacheGet(String key) {
+        if (key == null) return null;
+        synchronized (forYouCache) {
+            ForYouEntry entry = forYouCache.get(key);
+            if (entry == null) return null;
+            if (System.currentTimeMillis() - entry.storedAt > FOR_YOU_CACHE_TTL_MS) {
+                forYouCache.remove(key);
+                return null;
+            }
+            return entry;
+        }
+    }
+
+    private void forYouCachePut(String key, ForYouEntry entry) {
+        if (key == null || entry == null) return;
+        synchronized (forYouCache) {
+            forYouCache.put(key, entry);
+            while (forYouCache.size() > FOR_YOU_CACHE_MAX_ENTRIES) {
+                java.util.Iterator<String> it = forYouCache.keySet().iterator();
+                it.next();
+                it.remove();
+            }
+        }
+    }
 
     public CatalogOfferService(
             CatalogListingRepository listings,
-            CatalogForYouRunRepository forYouRuns,
             CatalogListingIndexer indexer,
             SkillMatchingService matching,
             ExternalSourceCatalog sources,
@@ -112,7 +189,6 @@ public class CatalogOfferService {
             @Value("${hirelink.web-search.max-results:20}") int webSearchLimit,
             @Value("${hirelink.catalog.include-imported:false}") boolean includeImported) {
         this.listings = listings;
-        this.forYouRuns = forYouRuns;
         this.indexer = indexer;
         this.matching = matching;
         this.sources = sources;
@@ -131,7 +207,12 @@ public class CatalogOfferService {
 
     @Transactional
     public int rebuildIndex() {
-        return indexer.rebuild();
+        int n = indexer.rebuild();
+        clearSmartCache();
+        synchronized (forYouCache) {
+            forYouCache.clear();
+        }
+        return n;
     }
 
     /** Compat tests / anciens appels sans filtres salaire·expérience·secteur. */
@@ -289,6 +370,9 @@ public class CatalogOfferService {
             int page,
             int size,
             String opportunityType) {
+        // Recherche libre : une saisie sans mot exploitable (une lettre, « de », ponctuation…) n'est jamais
+        // refusée ; elle se comporte comme une recherche sans mot-clé (toutes les offres, filtres conservés).
+        q = freeQuery(q);
         String whereN = blank(where);
         if (whereN != null) {
             String[] place = resolveWhere(whereN);
@@ -296,12 +380,20 @@ public class CatalogOfferService {
             city = place[1];
         }
         String sortN = sort == null ? "" : TextMatcher.fold(sort);
+        // Abonnement candidat : « offres qui vous correspondent » et tri par compatibilité réservés au Pro.
+        if (matchLockedFor(user)) {
+            forYou = false;
+            minMatch = null;
+            if (sortN.startsWith("compat")) sortN = "";
+        }
         boolean byCompatibility = sortN.startsWith("compat");
         boolean byDate = sortN.equals("date") || sortN.equals("recent");
         boolean rankByProfile = forYou || byCompatibility;
         WebJobDiscovery.DiscoveryResult[] webUsed = new WebJobDiscovery.DiscoveryResult[1];
         // Scores textuels de la requête courante, réutilisés pour les compteurs de filtres.
         Map<Long, Double> scoreMemo = new HashMap<>();
+        ROW_MEMO.set(new HashMap<>());
+        try {
         CatalogPage result = searchCore(user, q, country, city, contract, workMode, source, opportunityType, origin, sinceDays,
                 minSalary, experience, sector, company, rankByProfile, minMatch, byDate, deferWeb, page, size, webUsed,
                 scoreMemo);
@@ -311,11 +403,176 @@ public class CatalogOfferService {
         Map<String, Object> facets;
         try {
             facets = computeFacets(q, country, city, contract, workMode, source, opportunityType, origin, sinceDays, minSalary,
-                    experience, sector, company, smartPath, smartPath ? webUsed[0] : null, scoreMemo);
+                    experience, sector, company, smartPath, byDate, smartPath ? webUsed[0] : null, scoreMemo);
         } catch (RuntimeException e) {
             facets = null; // compteurs indicatifs : jamais bloquants pour la recherche
         }
         return result.withFacets(facets);
+        } finally {
+            ROW_MEMO.remove();
+        }
+    }
+
+    /**
+     * Annonces déjà lues pendant la requête en cours (recherche puis compteurs de filtres) : la seconde lecture
+     * ne recharge que les lignes manquantes au lieu de relire jusqu'à {@code smart-scan-cap} lignes complètes.
+     */
+    private static final ThreadLocal<Map<Long, CatalogListing>> ROW_MEMO = new ThreadLocal<>();
+
+    /** Lecture groupée des annonces par identifiant, avec réutilisation des lignes déjà lues (ordre non garanti). */
+    private List<CatalogListing> loadRows(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) return new ArrayList<>();
+        Map<Long, CatalogListing> memo = ROW_MEMO.get();
+        if (memo == null) return new ArrayList<>(listings.findByIdIn(ids));
+        List<Long> missing = new ArrayList<>();
+        for (Long id : ids) if (!memo.containsKey(id)) missing.add(id);
+        if (!missing.isEmpty()) {
+            for (CatalogListing row : listings.findByIdIn(missing)) memo.put(row.getId(), row);
+        }
+        List<CatalogListing> out = new ArrayList<>(ids.size());
+        for (Long id : ids) {
+            CatalogListing row = memo.get(id);
+            if (row != null) out.add(row);
+        }
+        return out;
+    }
+
+    /** Clé de mémo : mêmes critères ⇒ même classement ; la page demandée n'en fait pas partie. */
+    static String smartCacheKey(String q, String country, String cityFold, String contract, String workMode,
+                                String source, String opportunityType, String origin, Integer sinceDays,
+                                Integer minSalary, String experience, String sector, String company, boolean byDate) {
+        return String.join("\u0001",
+                nz(q), nz(country), nz(cityFold), nz(contract), nz(workMode), nz(source), nz(opportunityType),
+                nz(origin), sinceDays == null ? "" : sinceDays.toString(),
+                minSalary == null ? "" : minSalary.toString(),
+                nz(experience), nz(sector), nz(company), byDate ? "date" : "rel");
+    }
+
+    private static String nz(String v) {
+        return v == null ? "" : v;
+    }
+
+    private SmartCacheEntry smartCacheGet(String key) {
+        if (key == null) return null;
+        synchronized (smartCache) {
+            SmartCacheEntry entry = smartCache.get(key);
+            if (entry == null) return null;
+            if (System.currentTimeMillis() - entry.storedAt > SMART_CACHE_TTL_MS) {
+                smartCache.remove(key);
+                return null;
+            }
+            return entry;
+        }
+    }
+
+    private void smartCachePut(String key, SmartCacheEntry entry) {
+        if (key == null || entry == null) return;
+        synchronized (smartCache) {
+            smartCache.put(key, entry);
+            while (smartCache.size() > SMART_CACHE_MAX_ENTRIES) {
+                java.util.Iterator<String> it = smartCache.keySet().iterator();
+                it.next();
+                it.remove();
+            }
+        }
+    }
+
+    void clearSmartCache() {
+        synchronized (smartCache) {
+            smartCache.clear();
+        }
+    }
+
+    /** {@code null} si la saisie ne contient aucun mot exploitable par le classement (recherche « parcourir »). */
+    private String freeQuery(String q) {
+        String t = blank(q);
+        if (t == null) return null;
+        return lexicon.significantTokens(t).isEmpty() ? null : t;
+    }
+
+    /** Nombre minimal de résultats plein texte pour s'y fier ; en dessous, parcours complet (fautes de frappe). */
+    private static final int FULLTEXT_MIN_HITS = 5;
+
+    /**
+     * Expression MATCH ... AGAINST (mode booléen), même logique « ET » que le classement : chaque mot significatif
+     * de la saisie forme un groupe obligatoire contenant le mot et ses synonymes du lexique, en préfixe
+     * (« développeur java » → « +(developpeur* developer* …) +(java*) »). Uniquement lettres et chiffres ASCII :
+     * aucun opérateur saisi par l'utilisateur n'atteint MariaDB. {@code null} (parcours complet conservé) si un mot
+     * fait moins de 3 lettres (taille minimale de l'index InnoDB) ou ne donne aucun terme indexable (ex. « C++ »).
+     */
+    String fullTextExpression(String q) {
+        if (q == null) return null;
+        List<String> tokens = lexicon.significantTokens(q);
+        if (tokens.isEmpty()) return null;
+        StringBuilder sb = new StringBuilder();
+        int total = 0;
+        for (String token : tokens) {
+            if (token.length() < 3) return null;
+            java.util.LinkedHashSet<String> terms = new java.util.LinkedHashSet<>();
+            addFullTextTerms(terms, token);
+            for (String v : lexicon.expand(token)) addFullTextTerms(terms, v);
+            if (terms.isEmpty()) return null;
+            if (sb.length() > 0) sb.append(' ');
+            sb.append("+(");
+            int n = 0;
+            for (String t : terms) {
+                if (n >= 24 || total >= 64) break;
+                if (n++ > 0) sb.append(' ');
+                sb.append(t).append('*');
+                total++;
+            }
+            sb.append(')');
+        }
+        return sb.toString();
+    }
+
+    private static void addFullTextTerms(java.util.Set<String> terms, String raw) {
+        if (raw == null) return;
+        for (String w : TextMatcher.fold(raw).split(" ")) {
+            if (w.length() >= 3 && w.length() <= 40 && w.chars().allMatch(Character::isLetterOrDigit)
+                    && w.chars().allMatch(c -> c < 128)) {
+                terms.add(w);
+            }
+        }
+    }
+
+    /**
+     * Candidats au classement fin pour une recherche par mot-clé. D'abord l'index plein texte (toutes les offres
+     * qui contiennent un des termes, pas seulement les plus récentes) ; si l'index ne donne presque rien
+     * (faute de frappe, mot de moins de 3 lettres), repli sur le parcours historique des offres les plus récentes.
+     */
+    private boolean fullTextIndexAvailable() {
+        Boolean known = fullTextIndexPresent;
+        if (known == null) {
+            known = listings.countFullTextIndexes() > 0;
+            fullTextIndexPresent = known;
+        }
+        return known;
+    }
+
+    private List<Long> keywordCandidateIds(String q, String country, String city, String contract, String workMode,
+                                           String source, String opportunityType, String origin, Instant since,
+                                           Integer minSalary, String experience, String sector, String company) {
+        String ft = fullTextExpression(q);
+        if (ft != null && fullTextIndexAvailable()) {
+            try {
+                List<Number> hits = listings.findIdsByFullText(ft, country, city, contract, workMode, source,
+                        opportunityType, origin, since, minSalary, experience, sector, company,
+                        Math.max(smartScanCap, forYouMaxScan));
+                if (hits.size() >= FULLTEXT_MIN_HITS) {
+                    List<Long> ids = new ArrayList<>(hits.size());
+                    for (Number h : hits) ids.add(h.longValue());
+                    return ids;
+                }
+            } catch (RuntimeException e) {
+                // index absent ou requête refusée : repli silencieux sur le parcours historique
+            }
+        }
+        List<Object[]> rows = listings.findForYouCandidates(null, country, city, contract, workMode, source,
+                opportunityType, origin, since, minSalary, experience, sector, company, smartScanCap);
+        List<Long> ids = new ArrayList<>(rows.size());
+        for (Object[] r : rows) ids.add(((Number) r[0]).longValue());
+        return ids;
     }
 
     /** Offres web d'une recherche, chargées après les offres HireLink (affichage progressif). */
@@ -334,7 +591,8 @@ public class CatalogOfferService {
      * à ceux des offres HireLink), doublons d'une offre HireLink retirés (HireLink d'abord).
      * Une source lente ou en panne n'empêche jamais la réponse.
      */
-    @Transactional(readOnly = true)
+    // Pas de @Transactional : l'appel aux sites d'emploi (HTTP, plusieurs secondes) ne doit pas garder une des
+    // 10 connexions du pool ; chaque lecture SQL ci-dessous ouvre et rend sa connexion immédiatement.
     public WebOffersPage searchWebOffers(
             String q, String where, String country, String city, String contract, String workMode, String origin,
             Integer sinceDays, Integer minSalary, String experience, String sector, String company, String sort,
@@ -343,7 +601,6 @@ public class CatalogOfferService {
                 experience, sector, company, sort, withFacets);
     }
 
-    @Transactional(readOnly = true)
     public WebOffersPage searchWebOffers(
             String q, String where, String country, String city, String contract, String workMode, String source,
             String opportunityType, String origin, Integer sinceDays, Integer minSalary, String experience,
@@ -354,7 +611,7 @@ public class CatalogOfferService {
             country = place[0];
             city = place[1];
         }
-        String qn = blank(q);
+        String qn = freeQuery(q);
         String countryN = blankUpper(country);
         String cityRaw = places.canonicalCity(blank(city));
         String cityN = cityRaw == null ? null : TextMatcher.fold(cityRaw);
@@ -527,14 +784,14 @@ public class CatalogOfferService {
         // minMatch > 0 = filtre explicite (API) uniquement.
         if (forYou || matchFloor > 0) {
             double threshold = matchFloor > 0 ? matchFloor : 0.0;
-            return searchForYou(user, qn, countryN, cityN, cityRaw, contractN, workModeN, sourceN, opportunityTypeN, originN, since,
-                    minSalaryN, experienceN, sectorN, companyN, safePage, safeSize, threshold, web);
+            return searchForYou(user, qn, countryN, cityN, cityRaw, contractN, workModeN, sourceN, opportunityTypeN, originN,
+                    since, sinceDays, minSalaryN, experienceN, sectorN, companyN, safePage, safeSize, threshold, web);
         }
 
         // Recherche libre : fuzzy + synonymes + fusion Web (sans favoriser l'interne).
         if (qn != null) {
-            return searchSmart(user, qn, countryN, cityN, cityRaw, contractN, workModeN, sourceN, opportunityTypeN, originN, since,
-                    minSalaryN, experienceN, sectorN, companyN, safePage, safeSize, byDate, web, scoreMemo);
+            return searchSmart(user, qn, countryN, cityN, cityRaw, contractN, workModeN, sourceN, opportunityTypeN, originN,
+                    since, sinceDays, minSalaryN, experienceN, sectorN, companyN, safePage, safeSize, byDate, web, scoreMemo);
         }
         DimFilters dims = new DimFilters(contractN, workModeN, since, minSalaryN, experienceN, sectorN,
                 sourceN, opportunityTypeN);
@@ -549,8 +806,9 @@ public class CatalogOfferService {
                         catalogOrigin(originN), since,
                         minSalaryN, experienceN, sectorN, companyN, safeSize, offset);
         List<Map<String, Object>> items = new ArrayList<>(rows.size());
+        Map<Long, JobOffer> offersOfPage = preloadInternalOffers(rows);
         for (CatalogListing row : rows) {
-            items.add(toDto(row, user, null, null));
+            items.add(toDto(row, user, null, null, offersOfPage));
         }
         int pages = total == 0 ? 0 : (int) Math.ceil(total / (double) safeSize);
         // q vide : fusion Web éphémère (page 0) — pas pour le filtre « internes seulement ».
@@ -599,28 +857,31 @@ public class CatalogOfferService {
     private CatalogPage searchSmart(
             User user,
             String q, String country, String cityFold, String cityLabel, String contract, String workMode,
-            String source, String opportunityType, String origin, Instant since,
+            String source, String opportunityType, String origin, Instant since, Integer sinceDays,
             Integer minSalary, String experience, String sector, String company,
             int page, int size, boolean byDate, WebJobDiscovery.DiscoveryResult web,
             Map<Long, Double> scoreMemo) {
         DimFilters dims = new DimFilters(contract, workMode, since, minSalary, experience, sector,
                 source, opportunityType);
-        // Préfiltre SQL sans q (accents / fautes) puis ranking in-memory.
-        List<Object[]> candidateIds = listings.findForYouCandidates(
-                null, country, cityFold, contract, workMode, source, opportunityType, catalogOrigin(origin), since,
-                minSalary, experience, sector, company, smartScanCap);
-        Map<Long, CatalogListing> byId = new HashMap<>();
-        if (!candidateIds.isEmpty()) {
-            List<Long> ids = new ArrayList<>(candidateIds.size());
-            for (Object[] row : candidateIds) {
-                ids.add(((Number) row[0]).longValue());
-            }
-            for (CatalogListing row : listings.findByIdIn(ids)) {
-                byId.put(row.getId(), row);
-            }
+        // Même recherche (mêmes critères) : le classement déjà calculé est réutilisé, la page ne rescanne rien.
+        // Jamais quand des annonces Web live doivent être fusionnées : elles changent à chaque appel.
+        boolean cacheable = web == null || web.jobs() == null || web.jobs().isEmpty();
+        String cacheKey = cacheable ? smartCacheKey(q, country, cityFold, contract, workMode, source,
+                opportunityType, origin, sinceDays, minSalary, experience, sector, company, byDate) : null;
+        SmartCacheEntry memoized = smartCacheGet(cacheKey);
+        if (memoized != null) {
+            return smartPage(user, memoized.ranked, memoized.poolSize, page, size, byDate, web);
         }
-        List<CatalogListing> pool = new ArrayList<>(byId.values());
+        // Préfiltre SQL : index plein texte (V041) quand il est fiable, sinon parcours des offres récentes ;
+        // puis classement fin en mémoire (accents, fautes, synonymes).
+        List<Long> candidateIds = keywordCandidateIds(q, country, cityFold, contract, workMode, source, opportunityType,
+                catalogOrigin(origin), since, minSalary, experience, sector, company);
+        List<CatalogListing> pool = loadRows(candidateIds);
         List<CatalogSmartRanker.ScoredListing> ranked = ranker.dedupe(ranker.rank(q, pool, scoreMemo));
+        if (cacheKey != null) {
+            smartCachePut(cacheKey, new SmartCacheEntry(System.currentTimeMillis(), List.copyOf(ranked),
+                    pool.size(), new HashMap<>(scoreMemo), null));
+        }
 
         // Web éphémère : jamais si filtre « HireLink seulement ».
         // Fusion cache importé + live : même source+sourceJobId → live remplace le cache.
@@ -645,6 +906,22 @@ public class CatalogOfferService {
                     .thenComparing(s -> s.listing().getSortAt(),
                             java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
         }
+        return smartPage(user, ranked, pool.size(), page, size, byDate, web);
+    }
+
+    /**
+     * Page d'une liste de résultats déjà classée : tri « Date » éventuel, mise en avant sponsorisée,
+     * découpe et DTO. Ne recalcule jamais la pertinence.
+     */
+    private CatalogPage smartPage(
+            User user,
+            List<CatalogSmartRanker.ScoredListing> rankedIn,
+            int poolSize,
+            int page,
+            int size,
+            boolean byDate,
+            WebJobDiscovery.DiscoveryResult web) {
+        List<CatalogSmartRanker.ScoredListing> ranked = rankedIn;
         if (byDate) {
             // Tri « Date » : plus récentes d'abord ; annonces Web sans date fiable en fin de liste.
             ranked = new ArrayList<>(ranked);
@@ -653,21 +930,57 @@ public class CatalogOfferService {
                     java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
         }
 
+        // HireLink Pro : offres mises en avant en tête de page, uniquement parmi ces résultats pertinents.
+        java.util.Set<Long> sponsoredShown = java.util.Set.of();
+        boolean candidateAudience = user == null || user.getRole() == ma.ensat.hirelink.model.Role.CANDIDAT;
+        if (sponsored != null && !byDate && candidateAudience && !ranked.isEmpty()) {
+            java.util.Set<Integer> idx = sponsored.boostedIndexes(ranked, s -> internalOfferId(s.listing()));
+            if (!idx.isEmpty()) {
+                ranked = SponsoredVisibilityService.pinBoosted(ranked, idx, size,
+                        ma.ensat.hirelink.config.PlanSettings.SPONSORED_MAX_PER_PAGE);
+                int offset0 = page * size;
+                List<Long> onPage = new ArrayList<>();
+                if (offset0 < ranked.size()) {
+                    List<CatalogSmartRanker.ScoredListing> head = ranked.subList(offset0, Math.min(offset0 + size, ranked.size()));
+                    List<Long> headIds = new ArrayList<>();
+                    for (CatalogSmartRanker.ScoredListing s : head) {
+                        Long id = internalOfferId(s.listing());
+                        if (id != null) headIds.add(id);
+                    }
+                    java.util.Set<Long> eligible = sponsored.boostedOfferIds(headIds);
+                    for (CatalogSmartRanker.ScoredListing s : head) {
+                        Long id = internalOfferId(s.listing());
+                        if (id == null || !eligible.contains(id)) break; // seules les places de tête sont sponsorisées
+                        onPage.add(id);
+                    }
+                }
+                sponsoredShown = sponsored.chargeImpressions(onPage);
+            }
+        }
+
         long total = ranked.size();
         int offset = page * size;
         List<CatalogSmartRanker.ScoredListing> pageRows = total == 0 || offset >= total
                 ? List.of()
                 : ranked.subList(offset, (int) Math.min(offset + size, total));
         List<Map<String, Object>> items = new ArrayList<>(pageRows.size());
+        List<CatalogListing> pageListings = new ArrayList<>(pageRows.size());
+        for (CatalogSmartRanker.ScoredListing scored : pageRows) pageListings.add(scored.listing());
+        Map<Long, JobOffer> offersOfPage = preloadInternalOffers(pageListings);
         for (CatalogSmartRanker.ScoredListing scored : pageRows) {
             CatalogListing row = scored.listing();
             Map<String, Object> dto = row.getId() != null && row.getId() < 0
                     ? toDtoEphemeral(row, scored.relevance())
-                    : toDto(row, user, null, scored.relevance());
+                    : toDto(row, user, null, scored.relevance(), offersOfPage);
+            Long oid = internalOfferId(row);
+            if (oid != null && sponsoredShown.contains(oid)) {
+                dto.put("sponsored", true);
+                dto.put("sponsoredLabel", "Mis en avant");
+            }
             items.add(dto);
         }
         int pages = total == 0 ? 0 : (int) Math.ceil(total / (double) size);
-        return new CatalogPage(page, size, total, pages, items, false, pool.size(), smartScanCap,
+        return new CatalogPage(page, size, total, pages, items, false, poolSize, smartScanCap,
                 true, web.available(), web.status(), web.message(),
                 web.coverageSummary(), web.sources());
     }
@@ -821,7 +1134,7 @@ public class CatalogOfferService {
             String q, String country, String city, String contract, String workMode, String source,
             String opportunityType, String origin, Integer sinceDays, Integer minSalary,
             String experience, String sector, String company,
-            boolean smartPath, WebJobDiscovery.DiscoveryResult web,
+            boolean smartPath, boolean byDate, WebJobDiscovery.DiscoveryResult web,
             Map<Long, Double> scoreMemo) {
         String qn = blank(q);
         String countryN = blankUpper(country);
@@ -835,13 +1148,34 @@ public class CatalogOfferService {
                 (minSalary != null && minSalary > 0) ? minSalary : null, blankUpper(experience), blank(sector),
                 sourceN, blankUpper(opportunityType));
 
+        // Mêmes critères que la recherche : compteurs et classement déjà calculés sont réutilisés tels quels.
+        boolean cacheable = web == null || web.jobs() == null || web.jobs().isEmpty();
+        String cacheKey = cacheable && qn != null && smartPath
+                ? smartCacheKey(qn, countryN, cityN, f.contract(), f.workMode(), sourceN, f.opportunityType(),
+                    catalogOrigin(originN), sinceDays, f.minSalary(), f.experience(), f.sector(), companyN, byDate)
+                : null;
+        SmartCacheEntry entry = smartCacheGet(cacheKey);
+        if (entry != null) {
+            if (entry.facets != null) return entry.facets;
+            scoreMemo.putAll(entry.scores);
+        }
+
         // Même périmètre que la recherche, sans les filtres à choix (appliqués ci-dessous dimension par dimension).
-        List<Object[]> idRows = listings.findForYouCandidates(
-                null, countryN, cityN, null, null, sourceN, blankUpper(opportunityType), catalogOrigin(originN),
-                null, null, null, null, companyN, smartScanCap);
-        List<Long> ids = new ArrayList<>(idRows.size());
-        for (Object[] r : idRows) ids.add(((Number) r[0]).longValue());
-        List<CatalogListing> pool = ids.isEmpty() ? new ArrayList<>() : new ArrayList<>(listings.findByIdIn(ids));
+        // Lignes déjà lues par la recherche réutilisées (ROW_MEMO) : seules les lignes manquantes sont relues.
+        List<Long> ids;
+        if (qn != null) {
+            ids = keywordCandidateIds(qn, countryN, cityN, null, null, sourceN, blankUpper(opportunityType),
+                    catalogOrigin(originN), null, null, null, null, companyN);
+        } else {
+            // Compteurs de filtres sur tout le catalogue filtré, pas seulement les 1 200 annonces les plus
+            // récentes (toutes externes) : sinon « CDI (0) » alors que le filtre CDI rend 113 offres.
+            List<Object[]> idRows = listings.findForYouCandidates(
+                    null, countryN, cityN, null, null, sourceN, blankUpper(opportunityType), catalogOrigin(originN),
+                    null, null, null, null, companyN, forYouMaxScan);
+            ids = new ArrayList<>(idRows.size());
+            for (Object[] r : idRows) ids.add(((Number) r[0]).longValue());
+        }
+        List<CatalogListing> pool = loadRows(ids);
         List<CatalogListing> rows = new ArrayList<>();
         if (qn != null) {
             List<CatalogSmartRanker.ScoredListing> scored = ranker.rank(qn, pool, scoreMemo);
@@ -868,7 +1202,9 @@ public class CatalogOfferService {
         } else {
             rows.addAll(pool);
         }
-        return facetsOf(rows, f, pool.size());
+        Map<String, Object> facets = facetsOf(rows, f, pool.size());
+        if (entry != null) entry.facets = facets;
+        return facets;
     }
 
     /** Compteurs par choix pour un ensemble d'offres déjà restreint à la recherche (sans les filtres à choix). */
@@ -1107,131 +1443,165 @@ public class CatalogOfferService {
     private CatalogPage searchForYou(
             User user,
             String q, String country, String cityFold, String cityLabel, String contract, String workMode,
-            String source, String opportunityType, String origin, Instant since,
+            String source, String opportunityType, String origin, Instant since, Integer sinceDays,
             Integer minSalary, String experience, String sector, String company,
             int page, int size, double scoreThreshold, WebJobDiscovery.DiscoveryResult web) {
         DimFilters dims = new DimFilters(contract, workMode, since, minSalary, experience, sector,
                 source, opportunityType);
         // Profil vide : on liste quand même (score 0), jamais une liste vide « aucune offre au monde ».
         boolean canScore = user != null && matching.hasProfileData(user);
+        String cacheKey = "fy\u0001" + (user == null ? "0" : user.getId()) + "\u0001"
+                + smartCacheKey(q, country, cityFold, contract, workMode, source, opportunityType, origin,
+                        sinceDays, minSalary, experience, sector, company, false)
+                + "\u0001" + scoreThreshold;
+        ForYouEntry entry = forYouCacheGet(cacheKey);
+        if (entry == null) {
+            entry = buildForYou(user, q, country, cityFold, contract, workMode, source, opportunityType, origin,
+                    since, minSalary, experience, sector, company, scoreThreshold, canScore);
+            forYouCachePut(cacheKey, entry);
+        }
+        int offset = page * size;
+        List<Long> pageIds = new ArrayList<>();
+        Map<Long, Double> pageScores = new HashMap<>();
+        for (int i = offset; i < Math.min(entry.ids.length, offset + size); i++) {
+            pageIds.add(entry.ids[i]);
+            pageScores.put(entry.ids[i], entry.scores[i]);
+        }
+        Map<Long, CatalogListing> byId = new HashMap<>();
+        if (!pageIds.isEmpty()) {
+            for (CatalogListing row : listings.findByIdIn(pageIds)) {
+                byId.put(row.getId(), row);
+            }
+        }
+        List<Map<String, Object>> items = new ArrayList<>(pageIds.size());
+        Map<Long, JobOffer> offersOfPage = preloadInternalOffers(byId.values());
+        for (Long id : pageIds) {
+            CatalogListing row = byId.get(id);
+            if (row == null) continue;
+            Double textRel = (q != null && !q.isBlank()) ? ranker.scoreListing(q, row) : null;
+            items.add(toDto(row, user, pageScores.get(id), textRel, offersOfPage));
+        }
+        // Web éphémère : même ensemble accessible qu'en mode OFF (page 0).
+        // Pas de classement global unique interne+Web (sources hétérogènes) : annonces Web
+        // ajoutées avec indicateur neutre après le catalogue trié.
+        boolean allowWeb = origin == null || CatalogListing.ORIGIN_EXTERNAL.equals(origin);
+        if (allowWeb && web.available() && page == 0 && web.jobs() != null && !web.jobs().isEmpty()) {
+            int cap = Math.min(5, Math.max(1, size / 2));
+            List<Map<String, Object>> webItems = new ArrayList<>();
+            java.util.Set<String> liveKeys = new java.util.HashSet<>();
+            for (WebJobDiscovery.DiscoveredJob job : web.jobs()) {
+                if (job == null || job.originUrl() == null) continue;
+                if (!passes(ephemeralListing(job), dims, company, null)) continue;
+                double rel;
+                if (q != null && !q.isBlank()) {
+                    rel = ranker.scoreDiscovered(q, job);
+                    if (rel < CatalogSmartRanker.MIN_SCORE) continue;
+                } else {
+                    rel = Math.max(CatalogSmartRanker.MIN_SCORE, 0.35);
+                }
+                String key = sourceIdentityKey(job);
+                if (key != null) liveKeys.add(key);
+                webItems.add(toDtoEphemeral(ephemeralListing(job), rel));
+                if (webItems.size() >= cap) break;
+            }
+            if (!liveKeys.isEmpty()) {
+                items = items.stream()
+                        .filter(dto -> {
+                            String key = sourceIdentityKey(
+                                    dto.get("source") == null ? null : String.valueOf(dto.get("source")),
+                                    dto.get("sourceJobId") == null ? null : String.valueOf(dto.get("sourceJobId")));
+                            return key == null || !liveKeys.contains(key);
+                        })
+                        .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+            }
+            // Après le catalogue trié par compatibilité (score non calculable pour le Web).
+            List<Map<String, Object>> mixed = new ArrayList<>(webItems.size() + items.size());
+            mixed.addAll(items);
+            mixed.addAll(webItems);
+            items = mixed;
+        }
+        long total = entry.ids.length;
+        int pages = total == 0 ? 0 : (int) Math.ceil(total / (double) size);
+        return new CatalogPage(page, size, total, pages, items, entry.truncated, entry.scanned, forYouMaxScan,
+                q != null && !q.isBlank(), web.available(), web.status(), web.message(),
+                web.coverageSummary(), web.sources());
+    }
+
+    /**
+     * Classe une fois tout le vivier filtré puis mémorise le résultat : le score est calculé en parallèle
+     * (appariement sans état partagé), ce qui ramène le premier affichage de plusieurs dizaines de secondes
+     * à quelques secondes, et les pages suivantes à une seule lecture de page.
+     */
+    private ForYouEntry buildForYou(
+            User user, String q, String country, String cityFold, String contract, String workMode,
+            String source, String opportunityType, String origin, Instant since,
+            Integer minSalary, String experience, String sector, String company,
+            double scoreThreshold, boolean canScore) {
         // q smart : pas de LIKE SQL (accents / fautes) — filtre textuel après chargement.
-        String sqlQ = null;
-        long filteredTotal = listings.countFiltered(sqlQ, country, cityFold, contract, workMode, source, opportunityType,
-                catalogOrigin(origin), since,
-                minSalary, experience, sector, company);
+        long filteredTotal = listings.countFiltered(null, country, cityFold, contract, workMode, source,
+                opportunityType, catalogOrigin(origin), since, minSalary, experience, sector, company);
         boolean truncated = filteredTotal > forYouMaxScan;
         List<Object[]> candidates = listings.findForYouCandidates(
-                sqlQ, country, cityFold, contract, workMode, source, opportunityType, catalogOrigin(origin), since,
+                null, country, cityFold, contract, workMode, source, opportunityType, catalogOrigin(origin), since,
                 minSalary, experience, sector, company, forYouMaxScan);
         Map<Long, CatalogListing> listingCache = new HashMap<>();
-        if ((q != null && !q.isBlank()) || !candidates.isEmpty()) {
-            List<Long> ids = new ArrayList<>();
+        if (q != null && !q.isBlank() && !candidates.isEmpty()) {
+            List<Long> ids = new ArrayList<>(candidates.size());
             for (Object[] row : candidates) ids.add(((Number) row[0]).longValue());
-            if (!ids.isEmpty()) {
-                for (CatalogListing L : listings.findByIdIn(ids)) listingCache.put(L.getId(), L);
+            for (CatalogListing L : listings.findByIdIn(ids)) listingCache.put(L.getId(), L);
+        }
+        Map<Long, JobOffer> internalCache = new HashMap<>();
+        if (canScore && !candidates.isEmpty()) {
+            // Chargement groupé des offres HireLink à scorer (une requête au lieu d'une par offre).
+            List<Long> internalRefs = new ArrayList<>();
+            for (Object[] row : candidates) {
+                if (CatalogListing.ORIGIN_INTERNAL.equals(String.valueOf(row[1]))) {
+                    internalRefs.add(((Number) row[2]).longValue());
+                }
+            }
+            for (int i = 0; i < internalRefs.size(); i += 500) {
+                for (JobOffer o : jobOffers.findAllFetchedByIdIn(
+                        internalRefs.subList(i, Math.min(internalRefs.size(), i + 500)))) {
+                    internalCache.put(o.getId(), o);
+                }
             }
         }
-        forYouRuns.deleteOlderThan(Instant.now().minus(Duration.ofHours(1)));
-        String runId = UUID.randomUUID().toString();
-        List<CatalogForYouRun> batch = new ArrayList<>();
-        Map<Long, JobOffer> internalCache = new HashMap<>();
-        for (Object[] row : candidates) {
+        double[] rawScores = new double[candidates.size()];
+        boolean[] keep = new boolean[candidates.size()];
+        java.util.stream.IntStream.range(0, candidates.size()).parallel().forEach(i -> {
+            Object[] row = candidates.get(i);
             Long listingId = ((Number) row[0]).longValue();
-            String originCode = String.valueOf(row[1]);
-            Long refId = ((Number) row[2]).longValue();
-            String skills = row[3] == null ? "" : String.valueOf(row[3]);
             if (q != null && !q.isBlank()) {
                 CatalogListing L = listingCache.get(listingId);
-                if (L == null || ranker.scoreListing(q, L) < CatalogSmartRanker.MIN_SCORE) continue;
+                if (L == null || ranker.scoreListing(q, L) < CatalogSmartRanker.MIN_SCORE) return;
             }
-            // Pas de « : 0.0 » ici : le mélange Double/double déballait un score null (NullPointerException
-            // → « Une erreur interne est survenue ») dès qu'une offre n'était pas évaluable (ex. sans compétences).
-            Double score = canScore ? scoreCandidate(user, originCode, refId, skills, internalCache) : null;
-            if (score == null) {
-                score = 0.0; // score inconnu : on conserve l'offre en bas de liste
-            }
-            if (scoreThreshold <= 0 || score >= scoreThreshold) {
-                batch.add(new CatalogForYouRun(runId, listingId, score));
-            }
+            // Pas de « : 0.0 » ici : un score null (offre non évaluable) doit rester bas, pas manquant.
+            Double score = canScore
+                    ? scoreCandidate(user, String.valueOf(row[1]), ((Number) row[2]).longValue(),
+                            row[3] == null ? "" : String.valueOf(row[3]), internalCache)
+                    : null;
+            rawScores[i] = score == null ? 0.0 : score;
+            keep[i] = true;
+        });
+        // Tri stable : à score égal, l'ordre des candidats (date desc, id desc) est conservé.
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < keep.length; i++) {
+            if (keep[i] && rawScores[i] >= scoreThreshold) order.add(i);
         }
-        if (!batch.isEmpty()) forYouRuns.saveAll(batch);
-        forYouRuns.flush();
-        try {
-            long total = forYouRuns.countEligible(runId, scoreThreshold);
-            int offset = page * size;
-            List<Long> pageIds = total == 0 || offset >= total
-                    ? List.of()
-                    : forYouRuns.findPageIds(runId, scoreThreshold, size, offset);
-            Map<Long, Double> scores = new HashMap<>();
-            for (Object[] s : forYouRuns.scoresForRun(runId, scoreThreshold)) {
-                scores.put(((Number) s[0]).longValue(), ((Number) s[1]).doubleValue());
-            }
-            Map<Long, CatalogListing> byId = new HashMap<>();
-            if (!pageIds.isEmpty()) {
-                for (CatalogListing row : listings.findByIdIn(pageIds)) {
-                    byId.put(row.getId(), row);
-                }
-            }
-            List<Map<String, Object>> items = new ArrayList<>(pageIds.size());
-            for (Long id : pageIds) {
-                CatalogListing row = byId.get(id);
-                if (row != null) {
-                    Double forced = scores.get(row.getId());
-                    Double textRel = (q != null && !q.isBlank()) ? ranker.scoreListing(q, row) : null;
-                    items.add(toDto(row, user, forced, textRel));
-                }
-            }
-            // Web éphémère : même ensemble accessible qu'en mode OFF (page 0).
-            // Pas de classement global unique interne+Web (sources hétérogènes) : annonces Web
-            // ajoutées avec indicateur neutre après le catalogue trié.
-            boolean allowWeb = origin == null || CatalogListing.ORIGIN_EXTERNAL.equals(origin);
-            if (allowWeb && web.available() && page == 0 && web.jobs() != null && !web.jobs().isEmpty()) {
-                int cap = Math.min(5, Math.max(1, size / 2));
-                List<Map<String, Object>> webItems = new ArrayList<>();
-                java.util.Set<String> liveKeys = new java.util.HashSet<>();
-                for (WebJobDiscovery.DiscoveredJob job : web.jobs()) {
-                    if (job == null || job.originUrl() == null) continue;
-                    if (!passes(ephemeralListing(job), dims, company, null)) continue;
-                    double rel;
-                    if (q != null && !q.isBlank()) {
-                        rel = ranker.scoreDiscovered(q, job);
-                        if (rel < CatalogSmartRanker.MIN_SCORE) continue;
-                    } else {
-                        rel = Math.max(CatalogSmartRanker.MIN_SCORE, 0.35);
-                    }
-                    String key = sourceIdentityKey(job);
-                    if (key != null) liveKeys.add(key);
-                    webItems.add(toDtoEphemeral(ephemeralListing(job), rel));
-                    if (webItems.size() >= cap) break;
-                }
-                if (!liveKeys.isEmpty()) {
-                    items = items.stream()
-                            .filter(dto -> {
-                                String key = sourceIdentityKey(
-                                        dto.get("source") == null ? null : String.valueOf(dto.get("source")),
-                                        dto.get("sourceJobId") == null ? null : String.valueOf(dto.get("sourceJobId")));
-                                return key == null || !liveKeys.contains(key);
-                            })
-                            .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
-                }
-                // Après le catalogue trié par compatibilité (score non calculable pour le Web).
-                List<Map<String, Object>> mixed = new ArrayList<>(webItems.size() + items.size());
-                mixed.addAll(items);
-                mixed.addAll(webItems);
-                items = mixed;
-            }
-            int pages = total == 0 ? 0 : (int) Math.ceil(total / (double) size);
-            return new CatalogPage(page, size, total, pages, items, truncated, candidates.size(), forYouMaxScan,
-                    q != null && !q.isBlank(), web.available(), web.status(), web.message(),
-                    web.coverageSummary(), web.sources());
-        } finally {
-            forYouRuns.deleteByRunId(runId);
+        order.sort((a, b) -> Double.compare(rawScores[b], rawScores[a]));
+        long[] ids = new long[order.size()];
+        double[] scores = new double[order.size()];
+        for (int j = 0; j < order.size(); j++) {
+            int i = order.get(j);
+            ids[j] = ((Number) candidates.get(i)[0]).longValue();
+            scores[j] = rawScores[i];
         }
+        return new ForYouEntry(System.currentTimeMillis(), ids, scores, truncated, candidates.size());
     }
 
     private Double scoreCandidate(User user, String origin, Long refId, String skills, Map<Long, JobOffer> cache) {
         if (CatalogListing.ORIGIN_INTERNAL.equals(origin)) {
-            JobOffer offer = cache.computeIfAbsent(refId, id -> jobOffers.findById(id).orElse(null));
+            JobOffer offer = cache.get(refId);
             if (offer == null) return null;
             SkillMatchingService.Compatibility compat = matching.evaluateIfAvailable(user, offer);
             return compat == null ? null : compat.score();
@@ -1241,7 +1611,48 @@ public class CatalogOfferService {
         return matching.computeMatchScore(user.getSkills(), skills);
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SponsoredVisibilityService sponsored;
+
+    /** Candidat sans l'abonnement Pro : aucun score, aucune « offre qui vous correspond » (PlanSettings). */
+    public static boolean matchLockedFor(User user) {
+        return user != null && user.getRole() == ma.ensat.hirelink.model.Role.CANDIDAT
+                && !ma.ensat.hirelink.config.PlanSettings.candidateSeesMatch(user);
+    }
+
+    /** Identifiant de l'offre HireLink derrière une ligne du catalogue ; {@code null} pour le Web. */
+    static Long internalOfferId(CatalogListing row) {
+        if (row == null || row.getId() == null || row.getId() < 0) return null;
+        return CatalogListing.ORIGIN_INTERNAL.equals(row.getOrigin()) ? row.getRefId() : null;
+    }
+
     private Map<String, Object> toDto(CatalogListing row, User user, Double forcedScore, Double relevance) {
+        return toDto(row, user, forcedScore, relevance, null);
+    }
+
+    /** Offres HireLink d'une page lues en une requête (recruteur + organisation inclus) : plus de lecture par ligne. */
+    private Map<Long, JobOffer> preloadInternalOffers(java.util.Collection<CatalogListing> rows) {
+        Map<Long, JobOffer> out = new HashMap<>();
+        if (rows == null) return out;
+        List<Long> refs = new ArrayList<>();
+        for (CatalogListing row : rows) {
+            if (row != null && row.getId() != null && row.getId() > 0
+                    && CatalogListing.ORIGIN_INTERNAL.equals(row.getOrigin()) && row.getRefId() != null) {
+                refs.add(row.getRefId());
+            }
+        }
+        if (refs.isEmpty()) return out;
+        for (JobOffer o : jobOffers.findAllFetchedByIdIn(refs)) out.put(o.getId(), o);
+        return out;
+    }
+
+    private JobOffer internalOffer(CatalogListing row, Map<Long, JobOffer> preloaded) {
+        if (preloaded != null && preloaded.containsKey(row.getRefId())) return preloaded.get(row.getRefId());
+        return jobOffers.findById(row.getRefId()).orElse(null);
+    }
+
+    private Map<String, Object> toDto(CatalogListing row, User user, Double forcedScore, Double relevance,
+                                      Map<Long, JobOffer> preloaded) {
         Map<String, Object> body = new LinkedHashMap<>();
         boolean external = CatalogListing.ORIGIN_EXTERNAL.equals(row.getOrigin());
         body.put("external", external);
@@ -1288,12 +1699,15 @@ public class CatalogOfferService {
         }
         body.put("createdAt", row.getSortAt());
 
-        Double score = forcedScore;
+        boolean seesMatch = !matchLockedFor(user);
+        Double score = seesMatch ? forcedScore : null;
         boolean matchAvailable = false;
-        String matchLabel = "Correspondance non calculée — l’offre reste visible.";
-        if (user != null && (!external ? matching.hasProfileData(user) : matching.hasConfirmedSkills(user))) {
+        String matchLabel = seesMatch ? "Correspondance non calculée — l’offre reste visible."
+                : ma.ensat.hirelink.config.PlanSettings.CANDIDATE_MATCH_LOCKED_MESSAGE;
+        if (!seesMatch) body.put("matchLocked", true);
+        if (seesMatch && user != null && (!external ? matching.hasProfileData(user) : matching.hasConfirmedSkills(user))) {
             if (!external) {
-                JobOffer offer = jobOffers.findById(row.getRefId()).orElse(null);
+                JobOffer offer = internalOffer(row, preloaded);
                 if (offer != null) {
                     SkillMatchingService.Compatibility compat = matching.evaluateIfAvailable(user, offer);
                     if (compat != null) {
@@ -1321,7 +1735,7 @@ public class CatalogOfferService {
             body.put("matchScore", score);
         }
         // Toujours exposer compétences présentes / manquantes quand calculables (transparence « match profil »).
-        if (user != null && matching.hasConfirmedSkills(user) && row.getSkillsText() != null && !row.getSkillsText().isBlank()) {
+        if (seesMatch && user != null && matching.hasConfirmedSkills(user) && row.getSkillsText() != null && !row.getSkillsText().isBlank()) {
             SkillMatchingService.MatchDetail skills = matching.explain(user.getSkills(), row.getSkillsText());
             body.put("skillsPresent", skills.covered());
             body.put("skillsMissing", skills.missing());
@@ -1333,7 +1747,7 @@ public class CatalogOfferService {
             body.put("relevanceScore", Math.round(relevance * 1000.0) / 1000.0);
         }
         body.put("provenance", ranker.provenance(row, sources));
-        enrichTerms(body, row, external);
+        enrichTerms(body, row, external, preloaded);
         body.put("cacheFreshnessAt", row.getSortAt());
         if (external) {
             body.put("applyHint", "Ouvrir l’annonce sur le site d’origine — HireLink ne crée pas de candidature pour cette offre.");
@@ -1344,14 +1758,15 @@ public class CatalogOfferService {
     }
 
     /** Salaire / expérience / secteur : colonnes catalogue d’abord, repli job_offers HireLink. */
-    private void enrichTerms(Map<String, Object> body, CatalogListing row, boolean external) {
+    private void enrichTerms(Map<String, Object> body, CatalogListing row, boolean external,
+                             Map<Long, JobOffer> preloaded) {
         if (row.getSalaryMin() != null) body.put("salaryMin", row.getSalaryMin());
         if (row.getSalaryMax() != null) body.put("salaryMax", row.getSalaryMax());
         if (row.getExperienceLevel() != null) body.put("experienceLevel", row.getExperienceLevel());
         if (row.getSector() != null && !row.getSector().isBlank()) body.put("sector", row.getSector());
         if (external) return;
         if (body.containsKey("salaryMin") && body.containsKey("experienceLevel") && body.containsKey("sector")) return;
-        JobOffer offer = jobOffers.findById(row.getRefId()).orElse(null);
+        JobOffer offer = internalOffer(row, preloaded);
         if (offer == null) return;
         if (!body.containsKey("salaryMin") && offer.getSalaryMin() != null) body.put("salaryMin", offer.getSalaryMin());
         if (!body.containsKey("salaryMax") && offer.getSalaryMax() != null) body.put("salaryMax", offer.getSalaryMax());

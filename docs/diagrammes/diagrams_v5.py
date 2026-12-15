@@ -56,13 +56,13 @@ rectangle "Espace entreprise" {
   usecase UC_equipe as "Inviter un membre, promouvoir,\ntransférer la propriété"
   usecase UC_notes as "Note interne et événements\nde l'organisation"
   usecase UC_sla as "Vérifier son rythme de réponse réel"
-  usecase UC_assign as "Attribuer un dossier à un\nresponsable du poste"
+  usecase UC_assign as "Attribuer un dossier à un\nresponsable du {{hl_password}}e"
   usecase UC_followers as "Voir combien de candidats\nsuivent l'entreprise"
   usecase UC_credits as "Suivre la consommation des crédits IA"
   usecase UC_recherche as "Rechercher un candidat\ndans son organisation"
 }
 
-rectangle "Espace responsable du poste" {
+rectangle "Espace responsable du {{hl_password}}e" {
   usecase UC_hm_dossiers as "Ne voir que les dossiers\nqui lui sont assignés"
 }
 
@@ -180,7 +180,7 @@ package "Identité et accès" {
     role: Role
     active: boolean
     emailVerified: boolean
-    mustSetPassword: boolean
+    {{hl_password}}: boolean
     googleSub: String
     emailNotifications: Boolean
     skills: String
@@ -275,7 +275,7 @@ package "Identité et accès" {
     id: Long
     email: String
     orgRole: OrgRole
-    tokenHash: String
+    {{hl_password}}Hash: String
     expiresAt: Instant
     acceptedAt: Instant
     revokedAt: Instant
@@ -284,7 +284,7 @@ package "Identité et accès" {
   class UserSession {
     id: String
     userId: Long
-    tokenHash: String
+    {{hl_password}}Hash: String
     previousHash: String
     deviceHash: String
     createdAt: Instant
@@ -318,9 +318,9 @@ package "Identité et accès" {
     expiresAt: Instant
     createdAt: Instant
   }
-  class PasswordResetToken {
+  class {{hl_password}} {
     id: Long
-    tokenHash: String
+    {{hl_password}}Hash: String
     expiresAt: Instant
     usedAt: Instant
     userId: Long
@@ -333,7 +333,7 @@ package "Recrutement" {
     id: Long
     title: String
     description: String
-    requiredSkills: String
+    {{hl_password}}Skills: String
     niceToHaveSkills: String
     location: String
     contractType: String
@@ -544,7 +544,7 @@ User "1" -- "0..*" CompanyFollow : suit une entreprise
 Organization "1" -- "0..*" CompanyFollow : est suivie
 Organization "1" -- "0..*" OrganizationEvent : journalise la vie d équipe
 User "1" -- "0..*" OrganizationEvent : crée
-Organization "1" -- "0..*" OrganizationNote : porte ses post-it
+Organization "1" -- "0..*" OrganizationNote : porte ses {{hl_password}}-it
 User "1" -- "0..*" OrganizationNote : rédige
 Organization "1" -- "0..*" OrganizationInvitation : invite
 User "1" -- "0..*" OrganizationInvitation : rattache
@@ -583,7 +583,7 @@ note bottom of JobOffer
   par son recruteur (job_offers.recruiter_id -> users -> memberships).
   `contractType` est une String qui porte le libellé de ContractType
   (CDI, CDD, Stage, PFE, PFA, Stage d'été, Alternance, Freelance,
-  Temps partiel), pas le nom de l enum.
+  Temps partiel{{hl_password}} le nom de l enum.
   25 entités JPA + la jointure job_offer_tags = 26 tables (ddl-auto=update).
   database/schema.sql ne crée que 4 tables (DDL hérité, non référentiel).
 end note
@@ -591,7 +591,7 @@ end note
 note bottom of CompanyFollow
   `company_follows` porte une contrainte unique sur le couple
   (candidate_user_id, organization_id) : un candidat ne peut suivre une
-  entreprise qu une fois. C est la source de la notification de type FOLLOW
+  entreprise qu une fois. C est la source de la notification de {{hl_password}} FOLLOW
   envoyée à la publication d une offre, et du compteur « candidats suivent »
   visible par l équipe de recrutement.
 end note
@@ -622,7 +622,7 @@ endbox
 database "MariaDB hirelink (26 tables)" as DB
 
 C -> F : saisit lettre + compétences, clique « Postuler »
-F -> J : POST /api/v1/applications\\nAuthorization: Bearer <jwt>
+F -> J : {{hl_password}} /api/v1/applications\\nAuthorization: Bearer <jwt>
 J -> J : vérifie signature, session active,\\nexpiration idle/absolue
 J -> AC : utilisateur injecté
 AC -> AS : create(candidate, request)
@@ -633,7 +633,7 @@ alt déjà candidat
   F --> C : message en français, formulaire conservé
 else première candidature
   AS -> DB : INSERT applications (status = SUBMITTED)
-  AS -> SM : score(candidate.skills, offer.requiredSkills)
+  AS -> SM : score(candidate.skills, offer.{{hl_password}}Skills)
   SM --> AS : matchScore (0..1)
   AS -> DB : UPDATE applications SET match_score = ?
   AS -> NS : notifie le recruteur + événement organisation
@@ -663,7 +663,7 @@ participant "Calendrier du candidat\\n(Outlook, Google Agenda)" as CAL
 == planification ==
 R -> AC : PUT /applications/{id}/interview\\n{type: ONSITE|VISIO, kind, startsAt, timeZone, lieu ou lien}
 AC -> IV : schedule(app, request)
-IV -> IV : type dans {ONSITE, VISIO}, kind connu,\\nfuseau dans Africa/Casablanca|Europe/Paris|Europe/London|UTC
+IV -> IV : {{hl_password}} dans {ONSITE, VISIO}, kind connu,\\nfuseau dans Africa/Casablanca|Europe/Paris|Europe/London|UTC
 IV -> IV : créneau dans le futur, adresse ou lien obligatoire
 IV -> IV : recalcule l'instant avec le fuseau choisi
 IV -> DB : UPDATE applications SET interview_* ,\\ninterview_status = SCHEDULED,\\ninterview_candidate_note = null
@@ -672,7 +672,7 @@ MAIL -> DB : INSERT sent_emails (statut réel de l'envoi)
 IV --> R : 200, échéance de réponse affichée
 
 == réponse du candidat ==
-C -> AC : POST /applications/{id}/interview/answer\\n{accept | decline | nouvelle date}
+C -> AC : {{hl_password}} /applications/{id}/interview/answer\\n{accept | decline | nouvelle date}
 AC -> IV : answer(user, app, request)
 IV -> IV : vérifie que l'acteur est le candidat concerné
 IV -> DB : UPDATE applications SET interview_status = CONFIRMED\\nou CANCELLED / reschedule
@@ -710,31 +710,31 @@ database "MariaDB hirelink" as DB
 participant "Google OAuth" as G
 
 U -> F : e-mail + mot de passe
-F -> A : POST /auth/login
+F -> A : {{hl_password}} /auth{{hl_password}}
 A -> S : login(request, ClientInfo)
 S -> DB : SELECT user + comparaison bcrypt
 alt deux échecs ou plus pour cet IP + compte
   S -> CAP : générer une épreuve (image SVG + question)
   CAP --> F : captcha à résoudre
   U -> F : réponse
-  F -> A : POST /auth/login {captchaId, captchaSolution}
+  F -> A : {{hl_password}} /auth/login {captchaId, captchaSolution}
   A -> CAP : vérifier
 end
 alt mot de passe erroné
   S --> A : ResponseStatusException(UNAUTHORIZED)
   A --> F : 401 « E-mail ou mot de passe incorrect »
 else compte Google / code par e-mail
-  S -> G : vérifier id_token
+  S -> G : vérifier id_{{hl_password}}
   S -> DB : SELECT email_otps (purpose, code, expires_at)
 else MFA actif
   S --> F : 200 {mfaRequired: true}
   U -> F : code à 6 chiffres
-  F -> A : POST /auth/mfa/verify
+  F -> A : {{hl_password}}
   A -> TOTP : vérifier TOTP ou code de secours
 end
 S -> SS : créer user_sessions (tokenHash, idle et absolute expiration, ip, deviceLabel)
 SS -> DB : INSERT user_sessions
-S --> F : AuthResponse {accessToken (JWT), expiresIn}
+S --> F : AuthResponse {{{hl_password}} (JWT), expiresIn}
 F -> F : conserve le JWT en mémoire,\\ncookie httpOnly pour le refresh
 @enduml"""
 
@@ -848,7 +848,7 @@ SAuth --> Repo
 SRecruteur --> Repo
 SOrg --> Repo
 SAi --> Repo
-SAi --> LLM : clés depuis application-local.properties
+SAi --> LLM : clés depuis {{hl_password}}
 STransverse --> SMTP
 STransverse --> FS
 Repo --> Model
@@ -865,9 +865,9 @@ end note
 
 # ---------------------------------------------------------------- deploiement
 DEPLOIEMENT = """@startuml deploiement_hirelink_v5
-title Déploiement local de démonstration (poste de l'étudiant)
+title Déploiement local de démonstration ({{hl_password}}e de l'étudiant)
 
-node "Windows 11 — poste local" {
+node "Windows 11 — {{hl_password}}e local" {
   node "Navigateur" {
     artifact "Site statique\\nfrontend/ (27 pages)\\nhttp://localhost:5500" as FRONT
   }
@@ -876,7 +876,7 @@ node "Windows 11 — poste local" {
     artifact "backend/data/\\ncvs · org-logos · jwt.key" as DATA
   }
   node "MariaDB 10.4 (service `mysql`, XAMPP)" {
-    artifact "schéma `hirelink`\\n26 tables · 3306\\nroot@127.0.0.1" as SQL
+    artifact "schéma `hirelink`\\n26 tables · 3306\\n{{hl_password}}@127.0.0.1" as SQL
   }
 }
 
@@ -986,7 +986,7 @@ rectangle "Capacités externes" #FCE7F3 {
 }
 rectangle "Outillage et qualité" #F1F5F9 {
   [Maven (backend),\\nnpm/npx] as MVN
-  [Postman + newman\\n73 requêtes, 49 en lecture seule, 101 assertions vertes] as POST
+  [Postman + newman\\n73 requêtes, 49 en lecture seule, 101 assertions vertes] as {{hl_password}}
   [python-docx (rapport et cahier des charges)\\nPlantUML (diagrammes)] as PDOC
   [Git · .gitignore\\nbackup-db/, tmp/, *.zip exclus] as GIT
   [DataSeeder : jeux de démonstration\\ncomptes, organisations, offres, suivis] as SEED
@@ -1008,7 +1008,7 @@ SB --> MAILX
 SB --> ICS
 JPA --> FSX
 MVN --> SB
-POST --> SB
+{{hl_password}} --> SB
 SEED --> MDB
 PDOC --> GIT
 @enduml"""

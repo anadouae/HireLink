@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
@@ -12,15 +12,15 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../css/tokens.css?v=20261103a" />
   <link rel="stylesheet" href="../css/design-system.css?v=20261106b" />
-  <link rel="stylesheet" href="../css/app.css?v=20261105l" />
+  <link rel="stylesheet" href="../css/app.css?v=20261130pro" />
   <link rel="stylesheet" href="../css/components.css?v=20261104h" />
   <link rel="stylesheet" href="../css/search.css?v=20261103d" />
   <link rel="stylesheet" href="../css/skills.css?v=20261103a" />
-  <link rel="stylesheet" href="../css/shell.css?v=20261105c" />
+  <link rel="stylesheet" href="../css/shell.css?v=20261214b" />
   <link rel="stylesheet" href="../css/mascotte.css?v=20261105i" />
   <link rel="stylesheet" href="../css/premium.css?v=20261107b" />
-  <link rel="stylesheet" href="../css/admin.css?v=20261130a" />
-  <script data-role="ADMINISTRATEUR" src="../js/app-guard.js?v=20261101r"></script>
+  <link rel="stylesheet" href="../css/admin.css?v=20261210c" />
+  <script data-role="ADMINISTRATEUR" src="../js/app-guard.js?v=20261214b"></script>
   <script src="../js/theme.js?v=20261101r"></script>
 </head>
 <body class="rc" data-role="ADMINISTRATEUR" data-active="dash">
@@ -30,35 +30,29 @@
       <header class="rc-topbar" id="rc-topbar"></header>
       <main class="rc-content" id="rc-content">
         <section id="view-dash">
-          <div class="rc-head"><div><p class="rc-eyebrow">Administration</p><h1>Aperçu</h1><p>Indicateurs live recalculés à chaque ouverture — revenus, comptes, activité et file à traiter.</p></div>
+          <div class="rc-head"><div><p class="rc-eyebrow">Administration</p><h1>Aperçu</h1><p>Indicateurs live recalculés à chaque ouverture — revenus, comptes, activité et file à traiter. La recherche transversale est dans la barre en haut de la page.</p></div>
             <div class="rc-head-actions"><button type="button" class="btn btn-soft btn-sm" id="dash-refresh">Actualiser</button></div></div>
           <div class="adm-kpis" id="dash-kpis"></div>
           <div class="adm-grid">
-            <section class="rc-card"><div class="rc-card-head"><div><h2>Revenu mensuel par formule</h2><p>Prix mensuel × abonnés actifs.</p></div></div>
+            <section class="rc-card"><div class="rc-card-head"><div><h2>Revenus : formules et packs</h2><p>Abonnements : prix mensuel × abonnés actifs. Packs : ventes réellement payées.</p></div></div>
               <div class="adm-card-body"><div class="adm-hbars" id="dash-revenue"></div><p class="adm-foot-note" id="dash-revenue-note"></p></div></section>
-            <section class="rc-card"><div class="rc-card-head"><div><h2>Répartition des formules</h2><p>Entreprises et candidats actifs.</p></div></div>
+            <section class="rc-card"><div class="rc-card-head"><div><h2>Répartition des formules et packs</h2><p id="dash-plans-sub">Entreprises et candidats abonnés.</p></div>
+              <div class="rc-seg" id="dash-plans-switch" role="tablist" aria-label="Abonnements ou packs"><button type="button" class="rc-seg-btn is-on" data-rp="subs" role="tab">Abonnements</button><button type="button" class="rc-seg-btn" data-rp="packs" role="tab">Packs</button></div></div>
               <div class="adm-card-body"><div class="adm-donuts" id="dash-plans"></div></div></section>
           </div>
           <div class="adm-grid">
             <section class="rc-card"><div class="rc-card-head"><div><h2>Inscriptions</h2><p>Candidats vs recruteurs.</p></div>
               <div class="rc-seg" id="dash-gran" role="tablist" aria-label="Période"><button type="button" class="rc-seg-btn is-on" data-g="week">12 semaines</button><button type="button" class="rc-seg-btn" data-g="month">12 mois</button></div></div>
               <div class="adm-card-body adm-hist"><div id="dash-signups"></div><div class="adm-hist-legend"><span><i class="c"></i>Candidats</span><span><i class="r"></i>Recruteurs</span></div></div></section>
-            <section class="rc-card"><div class="rc-card-head"><div><h2>Encaissements</h2><p>Factures payées, 12 derniers mois.</p></div></div>
+            <section class="rc-card"><div class="rc-card-head"><div><h2>Encaissements</h2><p>Factures payées, par mois. Montants en MAD.</p></div><div class="rc-head-actions"><div class="rc-chips" id="rev-span" role="group" aria-label="Période des encaissements"><button type="button" class="rc-chip" data-m="6">6 mois</button><button type="button" class="rc-chip is-on" data-m="12">12 mois</button><button type="button" class="rc-chip" data-m="24">24 mois</button></div></div></div>
               <div class="adm-card-body adm-hist"><div id="dash-revenue-time"></div><p class="adm-foot-note" id="dash-revenue-time-note"></p></div></section>
           </div>
           <h2 class="db-h">À traiter</h2>
           <div class="db-actions" id="db-actions"></div>
-          <section class="rc-card db-card">
-            <div class="rc-card-head"><div><h2>Recherche transversale</h2><p>Un compte, une entreprise, une offre ou une candidature, en une seule recherche.</p></div></div>
-            <div class="rc-card-body">
-              <input id="gs-query" class="rc-search-input" type="search" placeholder="Nom, e-mail, ICE, titre d’offre, ville…" aria-label="Rechercher sur la plateforme" autocomplete="off" />
-              <div id="gs-results" class="gs-results" aria-live="polite"></div>
-            </div>
-          </section>
         </section>
 
         <section id="view-orgs" hidden>
-          <div class="rc-head"><div><p class="rc-eyebrow">Entreprises</p><h1>Gestion des entreprises</h1><p>Le badge « Entreprise vérifiée » est attribué automatiquement grâce à l’e-mail professionnel. Ouvrez une fiche pour retirer un badge, désactiver ou retirer une entreprise.</p></div></div>
+          <div class="rc-head"><div><p class="rc-eyebrow">Entreprises</p><h1>Gestion des entreprises</h1><p>Le badge « Entreprise vérifiée » se décide par le dossier du centre de vérification ; une entreprise sans dossier peut encore passer le contrôle automatique. Ouvrez une fiche pour retirer un badge, relancer un contrôle automatique, désactiver ou retirer une entreprise.</p></div></div>
           <div class="rc-toolbar">
             <div class="rc-chips" id="org-filter" role="tablist"><button type="button" class="rc-chip is-on" data-f="all">Toutes</button><button type="button" class="rc-chip" data-f="verified">Vérifiées</button><button type="button" class="rc-chip" data-f="pending">Sans badge</button><button type="button" class="rc-chip" data-f="paid">Formule payante</button><button type="button" class="rc-chip" data-f="disabled">Désactivées</button><button type="button" class="rc-chip" data-f="removed">Retirées</button></div>
             <span class="rc-spacer"></span>
@@ -73,7 +67,7 @@
         <section id="view-users" hidden>
           <div class="rc-head"><div><p class="rc-eyebrow">Comptes</p><h1>Utilisateurs</h1><p>Désactivez un compte : un compte désactivé ne peut plus se connecter.</p></div></div>
           <div class="rc-toolbar">
-            <div class="rc-chips" id="user-filter" role="tablist"><button type="button" class="rc-chip is-on" data-f="all">Tous</button><button type="button" class="rc-chip" data-f="CANDIDAT">Candidats</button><button type="button" class="rc-chip" data-f="RECRUTEUR">Recruteurs</button><button type="button" class="rc-chip" data-f="OWNER">Créateurs d’espace</button><button type="button" class="rc-chip" data-f="ADMINISTRATEUR">Administrateurs</button><button type="button" class="rc-chip" data-f="inactive">Désactivés</button></div>
+            <div class="rc-chips" id="user-filter" role="tablist"><button type="button" class="rc-chip is-on" data-f="all">Tous</button><button type="button" class="rc-chip" data-f="CANDIDAT">Candidats</button><button type="button" class="rc-chip" data-f="RECRUTEUR">Recruteurs</button><button type="button" class="rc-chip" data-f="FORMATEUR">Experts</button><button type="button" class="rc-chip" data-f="OWNER">Créateurs d’espace</button><button type="button" class="rc-chip" data-f="ADMINISTRATEUR">Administrateurs</button><button type="button" class="rc-chip" data-f="inactive">Désactivés</button></div>
             <span class="rc-spacer"></span>
             <select id="user-org" aria-label="Filtrer par entreprise"><option value="">Toutes les entreprises</option></select>
             <input id="user-search" class="rc-search-input" type="search" placeholder="Rechercher un compte…" aria-label="Rechercher un compte" />
@@ -113,8 +107,15 @@
             <span class="rc-spacer"></span>
             <input id="offer-search" class="rc-search-input" type="search" placeholder="Rechercher une offre…" aria-label="Rechercher une offre" />
           </div>
+          <div class="adm-filters">
+            <div class="adm-field"><label for="offer-from">Créée du</label><input type="date" id="offer-from" /></div>
+            <div class="adm-field"><label for="offer-to">au</label><input type="date" id="offer-to" /></div>
+            <div class="adm-presets" data-range="offer"><button type="button" data-days="7">7 derniers jours</button><button type="button" data-days="30">30 derniers jours</button><button type="button" data-days="90">90 derniers jours</button><button type="button" data-days="0">Tout l’historique</button></div><span class="adm-range-note" data-range-note="offer"></span>
+            <span class="rc-spacer"></span>
+            <p class="adm-note">La période porte sur la date de création de l’annonce, filtrée côté serveur.</p>
+          </div>
           <section class="rc-card is-flush"><div class="rc-tablewrap"><table class="rc-table">
-            <thead><tr><th>Offre</th><th>Entreprise</th><th>État</th><th>Candidatures</th><th></th></tr></thead>
+            <thead><tr><th>Offre</th><th>Entreprise</th><th>Créée le</th><th>État</th><th>Candidatures</th><th></th></tr></thead>
             <tbody id="offers-body"></tbody>
           </table></div></section>
         </section>
@@ -135,36 +136,18 @@
         </section>
 
         <section id="view-prep" hidden>
-          <div class="rc-head"><div><p class="rc-eyebrow">Accompagnement</p><h1>Préparation &amp; experts</h1><p>Packs ponctuels (hors abonnements), experts partenaires à vérifier, réservations, avis et gains. Aucun document CV n’est exposé ici.</p></div>
+          <div class="rc-head"><div><p class="rc-eyebrow">Accompagnement</p><h1>Préparation &amp; experts</h1><p>Packs ponctuels (hors abonnements), experts partenaires à vérifier, avis et gains. Aucun document CV n’est exposé ici.</p></div>
             <div class="rc-head-actions"><button type="button" class="btn btn-soft btn-sm" id="prep-refresh">Actualiser</button></div></div>
           <div class="adm-switch"><div class="rc-seg" id="prep-switch" role="tablist" aria-label="Préparation">
-            <button type="button" class="rc-seg-btn is-on" data-pv="reservations" role="tab">Réservations</button>
-            <button type="button" class="rc-seg-btn" data-pv="packs" role="tab">Packs</button>
+            <button type="button" class="rc-seg-btn is-on" data-pv="packs" role="tab">Packs</button>
             <button type="button" class="rc-seg-btn" data-pv="applications" role="tab">Candidatures experts</button>
             <button type="button" class="rc-seg-btn" data-pv="trainers" role="tab">Experts</button>
             <button type="button" class="rc-seg-btn" data-pv="earnings" role="tab">Gains</button>
             <button type="button" class="rc-seg-btn" data-pv="ratings" role="tab">Avis</button>
+            <button type="button" class="rc-seg-btn" data-pv="settings" role="tab">Réglages</button>
           </div></div>
 
-          <div data-prep="reservations">
-            <section class="rc-card is-flush">
-              <div class="adm-filters"><div class="rc-chips" id="prep-res-filter" role="tablist">
-                <button type="button" class="rc-chip is-on" data-f="">Toutes</button>
-                <button type="button" class="rc-chip" data-f="PENDING">En attente</button>
-                <button type="button" class="rc-chip" data-f="CONFIRMED">Confirmées</button>
-                <button type="button" class="rc-chip" data-f="SCHEDULED">Séance réservée</button>
-                <button type="button" class="rc-chip" data-f="IN_PROGRESS">En cours</button>
-                <button type="button" class="rc-chip" data-f="COMPLETED">Terminées</button>
-                <button type="button" class="rc-chip" data-f="CANCELLED">Annulées</button>
-              </div></div>
-              <div class="rc-tablewrap"><table class="rc-table">
-                <thead><tr><th>Candidat</th><th>Pack</th><th>Statut</th><th>Paiement</th><th>Expert</th><th>Montant</th><th></th></tr></thead>
-                <tbody id="prep-res-body"><tr><td colspan="7" class="adm-empty-cell">Ouvrez cette vue pour charger.</td></tr></tbody>
-              </table></div>
-            </section>
-          </div>
-
-          <div data-prep="packs" hidden>
+          <div data-prep="packs">
             <div class="rc-head-actions" style="justify-content:flex-end;margin-bottom:.75rem">
               <button type="button" class="btn btn-primary btn-sm" id="prep-pack-new">Nouveau pack</button>
             </div>
@@ -207,6 +190,18 @@
           </div>
 
           <div data-prep="earnings" hidden>
+            <section class="rc-card">
+              <div class="rc-card-head"><div><h2>Comment l’argent circule</h2><p>Un pack payé par le candidat n’est un revenu de l’expert qu’à la fin du pack, après toutes les séances.</p></div></div>
+              <div class="rc-card-body">
+                <ol class="adm-flow">
+                  <li>Le candidat choisit et retient toutes les dates de ses séances puis paie : le montant est <strong>débité immédiatement</strong>, les séances sont <strong>confirmées</strong>, facture émise.</li>
+                  <li>Le montant est <strong>conservé par la plateforme</strong> jusqu’à la fin du pack : l’expert n’est payé qu’une fois toutes les séances terminées (ou le pack clôturé : expiration, validation automatique sous 24 h).</li>
+                  <li>Les séances annulées par l’expert et remboursées au candidat sont <strong>déduites</strong> (le candidat est remboursé à l’unité, montant du pack ÷ nombre de séances). Une séance perdue par le candidat (absence, pack expiré) reste due et réglée à l’expert : le partage porte sur le montant réellement conservé (montant payé − remboursements).</li>
+                  <li>À la clôture, le montant conservé se partage : <strong>part expert</strong> (85 % par défaut) et <strong>part plateforme</strong> ; la part expert passe à <strong>« À verser »</strong>, puis <strong>« Versé »</strong> quand le virement est effectué.</li>
+                </ol>
+                <p class="rc-muted">Le pourcentage exact est celui du pack (onglet « Packs ») ; 85 % est la valeur par défaut.</p>
+              </div>
+            </section>
             <section class="rc-card is-flush">
               <div class="adm-filters"><div class="rc-chips" id="prep-earn-filter" role="tablist">
                 <button type="button" class="rc-chip is-on" data-f="DUE">À verser</button>
@@ -214,25 +209,83 @@
                 <button type="button" class="rc-chip" data-f="">Tous</button>
               </div><p class="rc-cell-sub" id="prep-earn-total"></p></div>
               <div class="rc-tablewrap"><table class="rc-table">
-                <thead><tr><th>Expert</th><th>Séance</th><th>Prix payé</th><th>Part expert</th><th>Part plateforme</th><th>Statut</th><th></th></tr></thead>
+                <thead><tr><th>Expert</th><th>Pack</th><th>Montant conservé</th><th>Part expert</th><th>Part plateforme</th><th>Virement</th><th></th></tr></thead>
                 <tbody id="prep-earn-body"><tr><td colspan="7" class="adm-empty-cell">Ouvrez cette vue pour charger.</td></tr></tbody>
               </table></div>
+            </section>
+          </div>
+
+          <div data-prep="settings" hidden>
+            <section class="rc-card">
+              <div class="rc-card-head"><div><h2>Minimum d’heures ouvertes par semaine</h2><p>Un expert dont les horaires ouverts de la semaine (horaires récurrents + créneaux libres des 7 prochains jours) sont inférieurs à ce minimum n’accepte plus de nouveaux candidats. Ses accompagnements en cours continuent.</p></div></div>
+              <div class="rc-card-body">
+                <form id="prep-settings-form" class="adm-filters" style="align-items:flex-end">
+                  <div class="adm-field"><label for="prep-min-hours">Heures ouvertes minimum par semaine</label><input id="prep-min-hours" type="number" min="0" max="168" step="0.5" required /></div>
+                  <button type="submit" class="btn btn-primary btn-sm">Enregistrer</button>
+                  <button type="button" class="btn btn-soft btn-sm" id="prep-lifecycle-run">Lancer le contrôle automatique</button>
+                </form>
+                <p class="rc-muted" id="prep-settings-note"></p>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <section id="view-verification" hidden>
+          <div class="rc-head"><div><p class="rc-eyebrow">Confiance &amp; conformité</p><h1>Centre de vérification</h1><p>Dossiers entreprises et experts. Chaque décision est motivée, journalisée et notifiée au titulaire ; les justificatifs restent privés et chaque aperçu est journalisé.</p></div>
+            <div class="rc-head-actions"><button type="button" class="btn btn-soft btn-sm" id="verif-refresh">Actualiser</button></div></div>
+          <div class="adm-kpis" id="verif-kpis"></div>
+          <div class="adm-filters">
+            <div class="adm-field"><label for="verif-q">Rechercher</label><input type="search" id="verif-q" placeholder="Nom, e-mail, organisation" /></div>
+            <div class="rc-seg" id="verif-type" role="tablist" aria-label="Type de dossier"><button type="button" class="rc-seg-btn is-on" data-type="" role="tab">Tous</button><button type="button" class="rc-seg-btn" data-type="RECRUITER" role="tab">Entreprises</button><button type="button" class="rc-seg-btn" data-type="EXPERT" role="tab">Experts</button></div>
+            <div class="rc-chips" id="verif-filter" role="tablist" aria-label="Filtrer les dossiers">
+              <button type="button" class="rc-chip is-on" data-f="PENDING">À examiner</button>
+              <button type="button" class="rc-chip" data-f="CHANGES_REQUESTED">Corrections</button>
+              <button type="button" class="rc-chip" data-f="APPROVED">Approuvés</button>
+              <button type="button" class="rc-chip" data-f="REJECTED">Refusés</button>
+              <button type="button" class="rc-chip" data-f="SUSPENDED">Suspendus</button>
+              <button type="button" class="rc-chip" data-f="">Tous</button>
+            </div>
+          </div>
+          <div class="adm-verif">
+            <section class="rc-card is-flush adm-verif-list">
+              <div class="rc-card-head"><div><h2>Dossiers</h2><p id="verif-count">Chargement…</p></div></div>
+              <div class="adm-verif-items" id="verif-list"></div>
+            </section>
+            <section class="rc-card adm-verif-detail" id="verif-detail">
+              <div class="adm-empty-cell">Choisissez un dossier dans la liste.</div>
             </section>
           </div>
         </section>
 
         <section id="view-billing" hidden>
           <div class="rc-head"><div><p class="rc-eyebrow">Facturation</p><h1>Abonnements &amp; factures</h1><p>Formules et factures émises. L’administration consulte sans changer le statut de paiement.</p></div></div>
-          <div class="adm-switch"><div class="rc-seg" id="plans-switch" role="tablist" aria-label="Affichage"><button type="button" class="rc-seg-btn is-on" data-pv="plans" role="tab">Formules</button><button type="button" class="rc-seg-btn" data-pv="invoices" role="tab">Factures</button><button type="button" class="rc-seg-btn" data-pv="ai" role="tab">Conso IA</button></div></div>
+          <div class="adm-switch"><div class="rc-seg" id="plans-switch" role="tablist" aria-label="Affichage"><button type="button" class="rc-seg-btn is-on" data-pv="plans" role="tab">Formules</button><button type="button" class="rc-seg-btn" data-pv="invoices" role="tab">Factures</button><button type="button" class="rc-seg-btn" data-pv="ai" role="tab">Conso IA</button><button type="button" class="rc-seg-btn" data-pv="pro" role="tab">Abonnés Pro</button></div></div>
+          <div class="adm-switch adm-switch--aud"><span class="adm-switch-label">Périmètre</span><div class="rc-seg" id="billing-aud" role="tablist" aria-label="Candidats ou entreprises"><button type="button" class="rc-seg-btn is-on" data-au="ENTREPRISE" role="tab">Entreprises</button><button type="button" class="rc-seg-btn" data-au="CANDIDAT" role="tab">Candidats</button></div><p class="adm-switch-note" id="billing-aud-note"></p></div>
           <div data-pane="plans"><div class="rc-grid rc-grid--2" id="plan-cards"></div></div>
           <div data-pane="invoices" hidden>
-            <section class="rc-card is-flush">
-              <div class="rc-card-head"><div><h2>Factures</h2><p class="rc-muted" id="invoices-note">Le reste à recevoir est la somme des factures non payées.</p></div></div>
-              <div class="adm-filters"><div class="adm-field"><label for="invoice-q">Rechercher</label><input type="search" id="invoice-q" placeholder="Numéro, entreprise, débiteur" /></div>
-                <div class="rc-chips" id="invoice-filter" role="tablist"><button type="button" class="rc-chip is-on" data-f="all">Toutes</button><button type="button" class="rc-chip" data-f="NON_PAYEE">Non payées</button><button type="button" class="rc-chip" data-f="PAYEE">Payées</button></div></div>
+            <section class="rc-card">
+              <div class="rc-card-head"><div><h2>Factures</h2><p class="rc-muted">Période, statut, type, entreprise et formule filtrés côté serveur. Les totaux portent sur le périmètre retenu, hors pagination. « Voir » ouvre l’aperçu du PDF.</p></div></div>
+              <div class="rc-card-body">
+                <div class="adm-filters" id="invoices-org-row"><div class="adm-field"><label for="invoices-org">Entreprise</label><select id="invoices-org"><option value="">Toutes les entreprises</option></select></div></div>
+                <div id="invoices-panel"><p class="inv-loading">Chargement des factures…</p></div></div>
+            </section>
+          </div>
+          <div data-pane="pro" hidden>
+            <div class="adm-ai-kpis" id="pro-kpis"></div>
+            <section class="rc-card is-flush" id="pro-orgs-card">
+              <div class="rc-card-head"><div><h2>Vues sponsorisées des entreprises HireLink Pro</h2><p class="rc-muted" id="pro-orgs-note">Stock mensuel par entreprise, remis à zéro chaque mois.</p></div></div>
+              <div class="rc-card-body"><p class="adm-note">Une <strong>vue sponsorisée</strong> est une apparition en tête des résultats, décomptée à chaque affichage d’une offre mise en avant. Le stock se recharge au début de chaque mois ; « reste » indique ce qu’il reste à consommer.</p></div>
               <div class="rc-tablewrap"><table class="rc-table">
-                <thead><tr><th>N°</th><th>Date</th><th>Entreprise</th><th>Débiteur</th><th>Total TTC</th><th>Statut</th><th></th></tr></thead>
-                <tbody id="invoices-body"></tbody>
+                <thead><tr><th>Entreprise</th><th>Offres sponsorisées</th><th>Vues cumulées des offres</th><th>Vues sponsorisées du mois</th></tr></thead>
+                <tbody id="pro-orgs-body"></tbody>
+              </table></div>
+            </section>
+            <section class="rc-card is-flush" id="pro-cands-card">
+              <div class="rc-card-head"><div><h2>Abonnements Pro candidat</h2><p class="rc-muted">Échéance, résiliation demandée et crédits IA du mois.</p></div></div>
+              <div class="rc-card-body"><p class="adm-note">L’abonnement Pro candidat donne un quota mensuel de crédits IA et l’accès aux offres « Pour vous ». « Prochaine échéance » est la date de renouvellement ; lorsqu’une résiliation est demandée, l’accès s’arrête à cette date. « Crédits IA du mois » indique les crédits consommés sur le plafond mensuel.</p></div>
+              <div class="rc-tablewrap"><table class="rc-table">
+                <thead><tr><th>Candidat</th><th>Prochaine échéance</th><th>État</th><th>Crédits IA du mois</th></tr></thead>
+                <tbody id="pro-cands-body"></tbody>
               </table></div>
             </section>
           </div>
@@ -241,14 +294,14 @@
             <section class="rc-card adm-ai-providers">
               <div class="rc-card-head"><div><h2>Fournisseurs IA</h2><p>Ordre configuré pour la génération et l’analyse IA.</p></div></div>
               <div class="rc-card-body">
-                <p><strong>Fournisseur principal :</strong> Groq · <strong>Secours :</strong> Gemini puis Mistral · <strong>Repli :</strong> analyse locale sans clé.</p>
-                <p class="rc-muted">Les fournisseurs externes sont utilisés uniquement lorsqu’une clé API est configurée.</p>
+                <div id="ai-providers-billing"><p class="rc-muted">Chargement de la configuration…</p></div>
               </div>
             </section>
             <section class="rc-card is-flush">
-              <div class="rc-card-head"><div><h2>Consommation IA du mois</h2><p class="rc-muted">1 crédit par action IA réussie.</p></div></div>
+              <div class="rc-card-head"><div><h2>Consommation IA du mois</h2><p class="rc-muted">Comptes ayant utilisé l’IA depuis le 1<sup>er</sup> du mois.</p></div></div>
+              <div class="rc-card-body"><p class="adm-note"><strong>1 crédit = 1 action IA réussie</strong> (analyse, génération, score). Le plafond d’un compte est le nombre de crédits de sa formule multiplié par ses sièges actifs, plus les bonus éventuels. La barre montre la part consommée : orange à partir de 80 %, rouge à 100 %.</p></div>
               <div class="rc-tablewrap"><table class="rc-table">
-                <thead><tr><th>Entreprise ou candidat</th><th>Formule</th><th>Sièges</th><th>Crédits du mois</th><th>Actions</th><th>Utilisation</th></tr></thead>
+                <thead id="ai-usage-head"></thead>
                 <tbody id="ai-usage-body"></tbody>
               </table></div>
             </section>
@@ -271,13 +324,13 @@
               <div class="adm-filters">
                 <div class="adm-field"><label for="audit-from">Du</label><input type="date" id="audit-from" /></div>
                 <div class="adm-field"><label for="audit-to">Au</label><input type="date" id="audit-to" /></div>
-                <div class="adm-presets" data-range="audit"><button type="button" data-days="7">7 j</button><button type="button" data-days="30">30 j</button><button type="button" data-days="90">90 j</button><button type="button" data-days="0">Tout</button></div>
+                <div class="adm-presets" data-range="audit"><button type="button" data-days="7">7 derniers jours</button><button type="button" data-days="30">30 derniers jours</button><button type="button" data-days="90">90 derniers jours</button><button type="button" data-days="0">Tout l’historique</button></div><span class="adm-range-note" data-range-note="audit"></span>
                 <div class="adm-field"><label for="audit-result">Résultat</label><select id="audit-result"><option value="">Tous</option><option value="ok">Réussis</option><option value="fail">Échecs</option></select></div>
                 <span class="rc-spacer"></span>
                 <div class="adm-field"><label for="audit-q">Compte ou détail</label><input type="search" id="audit-q" placeholder="e-mail, mot du détail…" /></div>
               </div>
               <div class="rc-tablewrap"><table class="rc-table">
-                <thead><tr><th>Date</th><th>Évènement</th><th>Compte</th><th>Cible</th><th>Résultat</th><th>Détail</th></tr></thead>
+                <thead><tr><th>Date</th><th>Évènement</th><th>Compte</th><th>Résultat</th><th>Détail</th></tr></thead>
                 <tbody id="audit-body"></tbody>
               </table></div>
               <div class="adm-pager" id="audit-pager"></div>
@@ -292,7 +345,7 @@
               <div class="adm-filters">
                 <div class="adm-field"><label for="mail-from">Du</label><input type="date" id="mail-from" /></div>
                 <div class="adm-field"><label for="mail-to">Au</label><input type="date" id="mail-to" /></div>
-                <div class="adm-presets" data-range="mail"><button type="button" data-days="7">7 j</button><button type="button" data-days="30">30 j</button><button type="button" data-days="90">90 j</button><button type="button" data-days="0">Tout</button></div>
+                <div class="adm-presets" data-range="mail"><button type="button" data-days="7">7 derniers jours</button><button type="button" data-days="30">30 derniers jours</button><button type="button" data-days="90">90 derniers jours</button><button type="button" data-days="0">Tout l’historique</button></div><span class="adm-range-note" data-range-note="mail"></span>
                 <div class="adm-field"><label for="mail-kind">Type</label><select id="mail-kind"><option value="">Tous les types</option></select></div>
                 <span class="rc-spacer"></span>
                 <div class="adm-field"><label for="mail-q">Destinataire ou objet</label><input type="search" id="mail-q" placeholder="adresse, mot de l’objet…" /></div>
@@ -306,28 +359,38 @@
           </div>
         </section>
 
+        <section id="view-sources" hidden>
+          <div class="rc-head"><div><p class="rc-eyebrow">Recherche</p><h1>Sources de recherche</h1><p>Une <strong>source</strong> est un site d’emploi externe que HireLink peut exploiter de deux façons : interrogation en direct (recherche instantanée, rien n’est stocké) ou import d’annonces dans le catalogue. Chaque ligne ci-dessous est une source unique.</p></div>
+            <div class="rc-head-actions"><button type="button" class="btn btn-soft btn-sm" id="ext-refresh">Actualiser</button></div></div>
+          <div class="adm-sources" id="ext-boxes"></div>
+          <section class="rc-card is-flush">
+            <div class="rc-card-head"><div><h2>Sources configurées</h2><p>« Activée » : HireLink l’utilise réellement pour les candidats. « Désactivée » : la source est connue mais ignorée — aucun résultat ni annonce n’en provient (accord écrit avec l’éditeur absent ou source coupée).</p></div></div>
+            <div class="rc-tablewrap"><table class="rc-table">
+              <thead><tr><th>Source</th><th>Rôle</th><th>Statut</th></tr></thead>
+              <tbody id="ext-body"><tr><td colspan="3" class="adm-empty-cell">Chargement…</td></tr></tbody>
+            </table></div>
+          </section>
+          <section class="rc-card is-flush">
+            <div class="rc-card-head"><div><h2>Historique des imports</h2><p>Chaque synchronisation du catalogue importé, de la plus récente à la plus ancienne : date de fin, source, annonces créées, mises à jour, retirées et rejetées, et le compte rendu du serveur.</p></div></div>
+            <div id="ext-runs-summary" class="rc-card-body"><p class="rc-muted">Chargement de l’historique…</p></div>
+            <div class="rc-tablewrap"><table class="rc-table">
+              <thead><tr><th>Date</th><th>Source</th><th>Créées</th><th>Mises à jour</th><th>Retirées</th><th>Rejetées</th><th>Doublons</th><th>Compte rendu</th></tr></thead>
+              <tbody id="ext-runs-body"><tr><td colspan="8" class="adm-empty-cell">Chargement…</td></tr></tbody>
+            </table></div>
+          </section>
+        </section>
+
         <section id="view-settings" hidden>
-          <div class="rc-head"><div><p class="rc-eyebrow">Administration</p><h1>Réglages</h1><p>Compte administrateur, sécurité et sources de recherche externes.</p></div></div>
+          <div class="rc-head"><div><p class="rc-eyebrow">Administration</p><h1>Réglages</h1><p>Compte administrateur, sécurité et fournisseur d’analyse IA réellement actif.</p></div></div>
           <div class="adm-settings-links">
             <a class="adm-settings-card" href="account.html"><strong>Mon compte</strong><span>Profil, e-mail et photo.</span></a>
             <a class="adm-settings-card" href="security.html"><strong>Sécurité</strong><span>Mot de passe, MFA et appareils.</span></a>
           </div>
           <section class="rc-card adm-ai-providers">
-            <div class="rc-card-head"><div><h2>Fournisseurs IA</h2><p>Ordre configuré pour la génération et l’analyse.</p></div></div>
+            <div class="rc-card-head"><div><h2>Fournisseur IA</h2><p>Lu dans la configuration du serveur — aucune valeur simulée.</p></div></div>
             <div class="rc-card-body">
-              <p><strong>Principal :</strong> Groq · <strong>Secours :</strong> Gemini puis Mistral · <strong>Repli :</strong> analyse locale sans clé.</p>
-              <p class="rc-muted">Les fournisseurs externes ne sont sollicités que si une clé API est configurée.</p>
+              <div id="ai-providers-settings"><p class="rc-muted">Chargement de la configuration…</p></div>
             </div>
-          </section>
-          <div class="rc-head adm-settings-sub"><div><p class="rc-eyebrow">Recherche</p><h2>Sources de recherche</h2><p>Recherche instantanée (live) et catalogue d’offres importées.</p></div>
-            <div class="rc-head-actions"><button type="button" class="btn btn-soft btn-sm" id="ext-refresh">Actualiser</button></div></div>
-          <div class="adm-sources" id="ext-boxes"></div>
-          <section class="rc-card is-flush">
-            <div class="rc-card-head"><div><h2>Sources configurées</h2><p>Chaque ligne est une source unique — live ou import.</p></div></div>
-            <div class="rc-tablewrap"><table class="rc-table">
-              <thead><tr><th>Source</th><th>Rôle</th><th>Pour les candidats</th></tr></thead>
-              <tbody id="ext-body"><tr><td colspan="3" class="adm-empty-cell">Chargement…</td></tr></tbody>
-            </table></div>
           </section>
         </section>
 
@@ -336,12 +399,14 @@
   </div>
   <div class="rc-scrim" id="rc-scrim"></div>
   <script defer src="../js/mascotte.js?v=20261105i"></script>
-  <script defer src="../js/premium.js?v=20261106g"></script>
+  <script defer src="../js/premium.js?v=20261210a"></script>
   <script defer src="../js/ui.js?v=20261106g"></script>
-  <script defer src="../js/api.js?v=20261130c"></script>
+  <script defer src="../js/api.js?v=20261214b"></script>
   <script defer src="../js/search.js?v=20261101r"></script>
   <script defer src="../js/places.js?v=20261103h"></script>
-  <script defer src="../js/app-shell.js?v=20261130c"></script>
-  <script defer src="../js/admin.js?v=20261130c"></script>
+  <script defer src="../js/dates.js?v=20261209t4"></script>
+  <script defer src="../js/app-shell.js?v=20261215b"></script>
+  <script defer src="../js/invoices.js?v=20261210c"></script>
+  <script defer src="../js/admin.js?v=20261215b"></script>
 </body>
 </html>

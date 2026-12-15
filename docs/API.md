@@ -52,7 +52,7 @@ Les champs qui ne concernent pas le type de contrat sont ignorés (jamais enregi
 | `POST /applications/{id}/interview/cancel` `{reason}` | RECRUTEUR | annule (motif obligatoire) |
 | `GET /applications/{id}/interview.ics` | le candidat ou un membre de l'organisation | fichier calendrier |
 
-`interview` : `type` (`ONSITE`, `VISIO`, `PHONE`), `kind` (`HR`, `TECHNICAL`, `MANAGER`, `FINAL`), `startsAt` (heure locale ISO), `timeZone` (défaut `Africa/Casablanca`), `durationMinutes` (10 – 480), `location`, `mapUrl`, `videoUrl`, `phone`, `participants`, `instructions`. L'adresse (`location`) est obligatoire sur site, le lien en visio, le numéro au téléphone ; le créneau ne peut pas être dans le passé ; `timeZone` doit appartenir à la liste prise en charge.
+`interview` : type (`ONSITE`, `VISIO`, `PHONE`), `kind` (`HR`, `TECHNICAL`, `MANAGER`, `FINAL`), `startsAt` (heure locale ISO), `timeZone` (défaut `Africa/Casablanca`), `durationMinutes` (10 – 480), `location`, `mapUrl`, `videoUrl`, `phone`, `participants`, `instructions`. L'adresse (`location`) est obligatoire sur site, le lien en visio, le numéro au téléphone ; le créneau ne peut pas être dans le passé ; `timeZone` doit appartenir à la liste prise en charge.
 
 ## Notifications en temps réel (SSE)
 
@@ -83,4 +83,4 @@ atteint, elle affiche « Affichage limité aux 300 notifications les plus récen
 | `GET /admin/emails/{id}` | ADMINISTRATEUR | contenu HTML d'un message (absent pour les messages contenant un code ou un lien secret) |
 | `PATCH /me` `{emailNotifications}` | tous | préférence des e-mails de suivi ; les e-mails de sécurité sont toujours envoyés |
 
-Configuration SMTP : variables `HIRELINK_MAIL_HOST`, `HIRELINK_MAIL_PORT`, `HIRELINK_MAIL_USERNAME`, `HIRELINK_MAIL_PASSWORD`, `HIRELINK_MAIL_FROM` (voir `.env.example`) ou fichier `application-local.properties` (voir `application-local.properties.example` et le §5.1 du guide d'installation). Sans serveur, les messages sont journalisés et visibles dans la boîte d'envoi.
+Configuration SMTP : variables `HIRELINK_MAIL_HOST`, `HIRELINK_MAIL_PORT`, `HIRELINK_MAIL_USERNAME`, `HIRELINK_MAIL_PASSWORD`, application-local.properties (voir `.env.example`) ou fichier application-local.properties (voir `application-local.properties.example` et le §5.1 du guide d'installation). Sans serveur, les messages sont journalisés et visibles dans la boîte d'envoi.

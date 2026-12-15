@@ -33,14 +33,18 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMINISTRATEUR')")
 @RestController
 @RequestMapping("/api/v1/admin")
+@Tag(name = "Administration", description = "Pilotage de la plateforme : utilisateurs, organisations, contenu et statistiques.")
 public class AdminController {
 
     private final UserRepository userRepository;
@@ -62,6 +66,8 @@ public class AdminController {
     private final PaymentService paymentService;
     private final ma.ensat.hirelink.service.AdminInsightsService insights;
     private final ma.ensat.hirelink.service.AdminOrganizationService orgAdmin;
+    private final ma.ensat.hirelink.service.AdminDossierService dossierService;
+    private final ma.ensat.hirelink.service.HttpLlmProvider llmProvider;
 
     public AdminController(
             UserRepository userRepository,
@@ -82,10 +88,14 @@ public class AdminController {
             JobOfferService jobOfferService,
             PaymentService paymentService,
             ma.ensat.hirelink.service.AdminInsightsService insights,
-            ma.ensat.hirelink.service.AdminOrganizationService orgAdmin
+            ma.ensat.hirelink.service.AdminOrganizationService orgAdmin,
+            ma.ensat.hirelink.service.AdminDossierService dossierService,
+            ma.ensat.hirelink.service.HttpLlmProvider llmProvider
     ) {
+        this.llmProvider = llmProvider;
         this.insights = insights;
         this.orgAdmin = orgAdmin;
+        this.dossierService = dossierService;
         this.audit = audit;
         this.sessionService = sessionService;
         this.auditLogRepository = auditLogRepository;
@@ -105,6 +115,7 @@ public class AdminController {
         this.billingInvoiceRepository = billingInvoiceRepository;
     }
 
+    @Operation(summary = "Stats")
     @GetMapping("/stats")
     public ApiDtos.AdminStats stats(@AuthenticationPrincipal User user) {
         requireAdmin(user);
@@ -118,19 +129,25 @@ public class AdminController {
         );
     }
 
+    @Operation(summary = "Charts", description = "Répartition des candidatures et encaissements mensuels. months = nombre de mois retournés (1 à 24).")
     @GetMapping("/charts")
-    public Map<String, Object> charts(@AuthenticationPrincipal User user) {
+    public Map<String, Object> charts(@AuthenticationPrincipal User user,
+                                      @RequestParam(defaultValue = "12") String months) {
         requireAdmin(user);
         Map<String, Long> byStatus = new LinkedHashMap<>();
         for (ApplicationStatus status : ApplicationStatus.values()) {
             byStatus.put(status.name(), applicationRepository.countByStatus(status));
         }
+        int span = ma.ensat.hirelink.service.InvoiceFilters.count(months, 12, "nombre de mois");
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("applicationsByStatus", byStatus);
+        body.put("months", span);
+        body.put("revenueByMonth", paymentService.revenueByMonth(span));
         return body;
     }
 
     /** Tableau de bord : revenus, répartition des formules, comptes, inscriptions et actions en attente. */
+    @Operation(summary = "Overview")
     @GetMapping("/overview")
     public Map<String, Object> overview(@AuthenticationPrincipal User user,
                                         @RequestParam(defaultValue = "week") String granularity) {
@@ -138,6 +155,7 @@ public class AdminController {
         return insights.overview(granularity);
     }
 
+    @Operation(summary = "Users")
     @GetMapping("/users")
     public List<Map<String, Object>> users(@AuthenticationPrincipal User user) {
         requireAdmin(user);
@@ -153,6 +171,7 @@ public class AdminController {
             row.put("fullName", u.getFullName());
             row.put("role", u.getRole().name());
             row.put("active", u.isActive());
+            row.put("demo", u.isDemo());
             row.put("mustSetPassword", u.isMustSetPassword());
             row.put("emailVerified", u.isEmailVerified());
             ma.ensat.hirelink.model.Membership m = memberOf.get(u.getId());
@@ -165,6 +184,7 @@ public class AdminController {
         return rows;
     }
 
+    @Operation(summary = "Toggle active")
     @PatchMapping("/users/{id}/active")
     public Map<String, Object> toggleActive(
             @AuthenticationPrincipal User admin,
@@ -187,11 +207,28 @@ public class AdminController {
         return Map.of("id", u.getId(), "active", u.isActive());
     }
 
+    /**
+     * Fiche détail d'un compte : identité, statut, formule, candidatures, packs réservés,
+     * historique. Les factures elles-mêmes restent dans « /admin/invoices?debtorId= » pour y mettre des filtres.
+     */
+    @Operation(summary = "Dossier d'un compte", description = "Réservé à l'administration : aucune donnée bancaire ni document personnel.")
+    @GetMapping("/users/{id}/dossier")
+    @Transactional(readOnly = true)
+    public Map<String, Object> userDossier(@AuthenticationPrincipal User admin, @PathVariable Long id) {
+        requireAdmin(admin);
+        User target = userRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Compte introuvable"));
+        Map<String, Object> dossier = dossierService.dossier(admin, id);
+        audit.ok("USER_DOSSIER_READ", admin, "USER", target.getId(), target.getEmail());
+        return dossier;
+    }
+
 
     /**
      * Journal d'audit filtré côté serveur : actions (liste séparée par des virgules), période du/au
      * (jours locaux, fin incluse), recherche sur le compte ou le détail, résultat. Paginé.
      */
+    @Operation(summary = "Audit log")
     @GetMapping("/audit")
     public Map<String, Object> auditLog(
             @AuthenticationPrincipal User user,
@@ -245,6 +282,7 @@ public class AdminController {
                 AdminDates.dayStart(from), AdminDates.dayEndExclusive(to), like, success, pageable);
     }
 
+    @Operation(summary = "Organizations")
     @GetMapping("/organizations")
     @Transactional(readOnly = true)
     public List<Map<String, Object>> organizations(@AuthenticationPrincipal User user) {
@@ -263,6 +301,7 @@ public class AdminController {
                 .toList();
     }
 
+    @Operation(summary = "Organization")
     @GetMapping("/organizations/{id}")
     @Transactional(readOnly = true)
     public Map<String, Object> organization(@AuthenticationPrincipal User user, @PathVariable Long id) {
@@ -282,9 +321,11 @@ public class AdminController {
             ));
         }
         body.put("members", members);
+        body.put("billing", paymentService.orgBilling(org));
         return body;
     }
 
+    @Operation(summary = "Update organization")
     @PatchMapping("/organizations/{id}")
     @Transactional
     public Map<String, Object> updateOrganization(
@@ -296,10 +337,10 @@ public class AdminController {
         Organization org = organizationRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Entreprise introuvable"));
         if (body.containsKey("verified")) {
-            // La vérification est automatique (e-mail professionnel). L'administration peut seulement retirer un badge.
+            // Le badge se décide par le dossier de vérification. L'administration peut seulement le retirer.
             if (Boolean.TRUE.equals(body.get("verified"))) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "La vérification est automatique. Vous pouvez seulement retirer un badge, ou relancer le contrôle automatique.");
+                        "La vérification se décide par le dossier du centre de vérification. Vous pouvez seulement retirer un badge.");
             }
             boolean verified = false;
             companyVerificationService.revokeByAdmin(org);
@@ -328,7 +369,8 @@ public class AdminController {
         return orgSummary(org);
     }
 
-    /** Relance le contrôle automatique (e-mail professionnel du créateur), par exemple après un retrait de badge. */
+    /** Relance le contrôle (e-mail du créateur) d'une entreprise sans dossier ; un dossier existant fait foi. */
+    @Operation(summary = "Recheck organization")
     @PostMapping("/organizations/{id}/recheck")
     @Transactional
     public Map<String, Object> recheckOrganization(@AuthenticationPrincipal User admin, @PathVariable Long id) {
@@ -347,6 +389,7 @@ public class AdminController {
     }
 
     /** Désactive (active=false) ou réactive (active=true) une entreprise. */
+    @Operation(summary = "Set organization active")
     @PatchMapping("/organizations/{id}/active")
     @Transactional
     public Map<String, Object> setOrganizationActive(
@@ -361,6 +404,7 @@ public class AdminController {
     }
 
     /** Retire une entreprise : plus d'accès ni d'offres en ligne ; factures et historique conservés. */
+    @Operation(summary = "Remove organization")
     @DeleteMapping("/organizations/{id}")
     public Map<String, Object> removeOrganization(@AuthenticationPrincipal User admin, @PathVariable Long id) {
         requireAdmin(admin);
@@ -368,23 +412,30 @@ public class AdminController {
         return Map.of("id", org.getId(), "removed", true);
     }
 
+    @Operation(summary = "Lister les factures", description = "Mêmes filtres que les espaces privés : période, statut, type, formule, compte, entreprise, recherche, tri, pagination.")
     @GetMapping("/invoices")
     @Transactional(readOnly = true)
-    public List<Map<String, Object>> invoices(
+    public Map<String, Object> invoices(
             @AuthenticationPrincipal User user,
             @RequestParam(required = false) String q,
-            @RequestParam(required = false) String status
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String type,
+            @RequestParam(required = false) String plan,
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to,
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) String page,
+            @RequestParam(required = false) String size,
+            @RequestParam(required = false) String debtorId,
+            @RequestParam(required = false) String organizationId,
+            @RequestParam(required = false) String audience
     ) {
         requireAdmin(user);
-        String query = q == null ? "" : q.trim().toLowerCase();
-        String wanted = status == null ? "" : status.trim().toUpperCase();
-        return billingCatalogService.invoices().stream()
-                .map(billingCatalogService::toInvoice)
-                .filter(row -> wanted.isEmpty() || wanted.equals(String.valueOf(row.get("status"))))
-                .filter(row -> query.isEmpty() || (String.valueOf(row.get("number")) + " " + row.get("organization") + " " + row.get("debtorName") + " " + row.get("debtorEmail")).toLowerCase().contains(query))
-                .toList();
+        return paymentService.listAll(ma.ensat.hirelink.service.InvoiceFilters.of(
+                from, to, status, type, plan, q, sort, page, size, debtorId, organizationId, audience));
     }
 
+    @Operation(summary = "Invoice pdf")
     @GetMapping("/invoices/{id}/pdf")
     public org.springframework.http.ResponseEntity<byte[]> invoicePdf(@AuthenticationPrincipal User admin, @PathVariable Long id) {
         requireAdmin(admin);
@@ -397,21 +448,27 @@ public class AdminController {
 
     /* ---------------------------------------------------------------- offres */
 
-    /** Toutes les offres de la plateforme, avec leur état et le nombre de dossiers. */
+    /** Toutes les offres de la plateforme, avec leur état et le nombre de dossiers. Période = jours locaux, fin incluse. */
+    @Operation(summary = "Offers", description = "from / to (AAAA-MM-JJ) filtrent la date de création de l'annonce ; sans borne, toutes les offres.")
     @GetMapping("/offers")
     @Transactional(readOnly = true)
-    public List<Map<String, Object>> offers(@AuthenticationPrincipal User admin) {
+    public List<Map<String, Object>> offers(@AuthenticationPrincipal User admin,
+                                            @RequestParam(required = false) String from,
+                                            @RequestParam(required = false) String to) {
         requireAdmin(admin);
+        Instant fromAt = AdminDates.dayStart(from);
+        Instant toAt = AdminDates.dayEndExclusive(to);
         Map<Long, Integer> apps = applicationsByOffer();
         Map<Long, String> orgNames = orgNamesByRecruiter();
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (JobOffer o : jobOfferRepository.findAllWithRecruiter()) {
+        for (JobOffer o : jobOfferRepository.findAdminRange(fromAt, toAt)) {
             rows.add(offerRow(o, apps.getOrDefault(o.getId(), 0), orgNames));
         }
         rows.sort((a, b) -> Long.compare(((Number) b.get("id")).longValue(), ((Number) a.get("id")).longValue()));
         return rows;
     }
 
+    @Operation(summary = "Suspend offer")
     @PostMapping("/offers/{id}/suspend")
     public ApiDtos.JobOfferResponse suspendOffer(
             @AuthenticationPrincipal User admin,
@@ -424,6 +481,7 @@ public class AdminController {
         return dto;
     }
 
+    @Operation(summary = "Restore offer")
     @PostMapping("/offers/{id}/restore")
     public ApiDtos.JobOfferResponse restoreOffer(@AuthenticationPrincipal User admin, @PathVariable Long id) {
         requireAdmin(admin);
@@ -432,6 +490,7 @@ public class AdminController {
         return dto;
     }
 
+    @Operation(summary = "Unpublish offer")
     @PostMapping("/offers/{id}/unpublish")
     public ApiDtos.JobOfferResponse unpublishOffer(@AuthenticationPrincipal User admin, @PathVariable Long id) {
         requireAdmin(admin);
@@ -443,6 +502,7 @@ public class AdminController {
     /* ------------------------------------------------------------------ recherche */
 
     /** Une seule question, quatre réponses : où chercher quand on ne sait pas quelle entité on a sous les yeux. */
+    @Operation(summary = "Rechercher")
     @GetMapping("/search")
     @Transactional(readOnly = true)
     public Map<String, Object> search(@AuthenticationPrincipal User admin, @RequestParam(required = false) String q) {
@@ -468,6 +528,7 @@ public class AdminController {
             row.put("email", u.getEmail());
             row.put("role", u.getRole().name());
             row.put("active", u.isActive());
+            row.put("demo", u.isDemo());
             users.add(row);
         }
 
@@ -492,6 +553,7 @@ public class AdminController {
         for (ma.ensat.hirelink.model.Application a : applicationRepository.search(like, org.springframework.data.domain.PageRequest.of(0, 10))) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("id", a.getId());
+            row.put("candidateId", a.getCandidate().getId());
             row.put("candidate", a.getCandidate().getFullName());
             row.put("candidateEmail", a.getCandidate().getEmail());
             row.put("offerId", a.getJobOffer().getId());
@@ -511,6 +573,7 @@ public class AdminController {
     /* --------------------------------------------------------------------- export */
 
     /** Export CSV (séparateur point-virgule, BOM UTF-8) : la copie d'écran du journal ne suffit pas à un auditeur. */
+    @Operation(summary = "Export audit")
     @GetMapping(value = "/audit/export", produces = "text/csv;charset=UTF-8")
     public ResponseEntity<String> exportAudit(
             @AuthenticationPrincipal User admin,
@@ -595,6 +658,7 @@ public class AdminController {
         return row;
     }
 
+    @Operation(summary = "Lister les plans accessibles au compte connecté")
     @GetMapping("/plans")
     public List<Map<String, Object>> plans(@AuthenticationPrincipal User user) {
         requireAdmin(user);
@@ -602,6 +666,7 @@ public class AdminController {
         return billingCatalogService.catalog().stream().map(billingCatalogService::toPlan).toList();
     }
 
+    @Operation(summary = "Update plan")
     @PatchMapping("/plans/{code}")
     public Map<String, Object> updatePlan(
             @AuthenticationPrincipal User admin,
@@ -613,9 +678,68 @@ public class AdminController {
     }
 
     /**
+     * Suivi des formules payantes : stock de vues sponsorisées des entreprises HireLink Pro
+     * et abonnements Pro candidat (échéance, résiliation demandée, crédits IA du mois).
+     */
+    @Operation(summary = "Pro usage")
+    @GetMapping("/pro-usage")
+    @Transactional(readOnly = true)
+    public Map<String, Object> proUsage(@AuthenticationPrincipal User user) {
+        requireAdmin(user);
+        java.time.YearMonth ym = java.time.YearMonth.now(java.time.ZoneOffset.UTC);
+        java.time.Instant from = ym.atDay(1).atStartOfDay().toInstant(java.time.ZoneOffset.UTC);
+        Map<Long, Integer> creditsByUser = new LinkedHashMap<>();
+        for (Object[] row : aiUsageLogRepository.spentByUserSince(from)) {
+            if (row[1] == null) continue;
+            creditsByUser.merge(((Number) row[1]).longValue(), row[3] == null ? 0 : ((Number) row[3]).intValue(), Integer::sum);
+        }
+
+        List<Map<String, Object>> orgs = new ArrayList<>();
+        for (Organization org : organizationRepository.findAll()) {
+            if (!ma.ensat.hirelink.config.PlanSettings.isProOrg(org)) continue;
+            List<JobOffer> mine = jobOfferRepository.findByOrganizationId(org.getId());
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("id", org.getId());
+            r.put("name", org.getName());
+            r.put("planLabel", ma.ensat.hirelink.config.PlanSettings.RECRUITER_PRO_LABEL);
+            r.put("monthlyAllowance", ma.ensat.hirelink.config.PlanSettings.SPONSORED_VIEWS_PER_MONTH);
+            r.put("used", ma.ensat.hirelink.service.SponsoredVisibilityService.usedThisMonth(org));
+            r.put("remaining", ma.ensat.hirelink.service.SponsoredVisibilityService.remaining(org));
+            r.put("boostedOffers", mine.stream().filter(JobOffer::isBoosted).count());
+            r.put("liveBoostedOffers", mine.stream().filter(ma.ensat.hirelink.service.SponsoredVisibilityService::isEffectivelyBoosted).count());
+            r.put("offerViews", mine.stream().mapToLong(JobOffer::getViewCount).sum());
+            orgs.add(r);
+        }
+        orgs.sort((a, b) -> Integer.compare(((Number) b.get("used")).intValue(), ((Number) a.get("used")).intValue()));
+
+        List<Map<String, Object>> candidates = new ArrayList<>();
+        for (User c : userRepository.findByRoleAndPlanTier(Role.CANDIDAT, PlanTier.PERFORMANCE)) {
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("id", c.getId());
+            r.put("fullName", c.getFullName());
+            r.put("email", c.getEmail());
+            r.put("renewsAt", c.getSubscriptionEndsAt() == null ? "" : c.getSubscriptionEndsAt().toString());
+            r.put("cancelAtPeriodEnd", c.isCancelAtPeriodEnd());
+            r.put("credits", creditsByUser.getOrDefault(c.getId(), 0));
+            r.put("limit", ma.ensat.hirelink.config.PlanSettings.CANDIDATE_PAID_MONTHLY_AI_CREDITS);
+            candidates.add(r);
+        }
+        candidates.sort((a, b) -> String.valueOf(a.get("renewsAt")).compareTo(String.valueOf(b.get("renewsAt"))));
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("period", ma.ensat.hirelink.service.SponsoredVisibilityService.currentPeriod());
+        out.put("organizations", orgs);
+        out.put("candidates", candidates);
+        out.put("recruiterProWeeklyCredits", ma.ensat.hirelink.config.PlanSettings.RECRUITER_PRO_WEEKLY_AI_CREDITS);
+        out.put("recruiterProMonthlyBonus", ma.ensat.hirelink.config.PlanSettings.RECRUITER_PRO_MONTHLY_BONUS_AI_CREDITS);
+        return out;
+    }
+
+    /**
      * Consommation IA du mois en cours, par entreprise et par compte individuel.
      * Le plafond est une somme de sièges : ce qui compte est le taux d'occupation de l'enveloppe.
      */
+    @Operation(summary = "Ai usage")
     @GetMapping("/ai-usage")
     @Transactional(readOnly = true)
     public Map<String, Object> aiUsage(@AuthenticationPrincipal User user) {
@@ -665,20 +789,28 @@ public class AdminController {
                 quietEnvelope += limit;
                 continue;
             }
-            rows.add(usageRow(org.getName(), org.getPlanTier(), seats, use, personById));
+            rows.add(usageRow(org.getName(), org.getPlanTier(), seats, use, personById, "ENTREPRISE"));
         }
         // les comptes sans entreprise rattachée (candidats) portent leur propre formule
         for (Map.Entry<Long, int[]> e : byOrg.getOrDefault(0L, Map.of()).entrySet()) {
             User p = personById.get(e.getKey());
             if (p == null) continue;
-            rows.add(usageRow(p.getFullName(), aiCreditService.resolveTier(p), 1, Map.of(e.getKey(), e.getValue()), personById));
+            rows.add(usageRow(p.getFullName(), aiCreditService.resolveTier(p), 1, Map.of(e.getKey(), e.getValue()), personById, "CANDIDAT"));
         }
         rows.sort((a, b) -> Integer.compare(((Number) b.get("credits")).intValue(), ((Number) a.get("credits")).intValue()));
+
+        // Enveloppe candidats : tous les comptes candidats, pas seulement ceux qui ont consommé,
+        // sinon « X sur 500 disponibles » contredit le nombre d'abonnés Pro affiché à côté.
+        int candidateEnvelope = 0;
+        for (User c : userRepository.findByRole(Role.CANDIDAT)) {
+            candidateEnvelope += billingCatalogService.require(aiCreditService.resolveTier(c)).getCredits();
+        }
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("rows", rows);
         out.put("quietOrganizations", quietOrgs);
         out.put("quietEnvelope", quietEnvelope);
+        out.put("candidateEnvelope", candidateEnvelope);
         return out;
     }
 
@@ -687,7 +819,8 @@ public class AdminController {
             PlanTier tier,
             int seats,
             Map<Long, int[]> use,
-            Map<Long, User> personById
+            Map<Long, User> personById,
+            String audience
     ) {
         ma.ensat.hirelink.model.CommercialPlan plan = billingCatalogService.require(tier);
         int actions = 0;
@@ -709,6 +842,7 @@ public class AdminController {
         int limit = plan.getCredits() * Math.max(1, seats);
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("organization", name);
+        row.put("audience", audience);
         row.put("planTier", tier.name());
         row.put("planLabel", plan.getLabel());
         row.put("monthlyMad", plan.getMonthlyMad());
@@ -720,6 +854,14 @@ public class AdminController {
         row.put("remaining", Math.max(0, limit - credits));
         row.put("people", people);
         return row;
+    }
+
+    /** Fournisseur IA réellement configuré côté serveur. Aucune clé n'est renvoyée : seulement des booléens. */
+    @Operation(summary = "Ai providers")
+    @GetMapping("/ai/providers")
+    public Map<String, Object> aiProviders(@AuthenticationPrincipal User admin) {
+        requireAdmin(admin);
+        return llmProvider.describe();
     }
 
     private Map<String, Object> orgSummary(Organization org) {

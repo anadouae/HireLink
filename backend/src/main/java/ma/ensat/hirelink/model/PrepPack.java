@@ -58,18 +58,10 @@ public class PrepPack {
     @Column(name = "included_documents", length = 2000)
     private String includedDocuments;
 
-    /** Contact direct avec l'expert pendant toute la durée de l'accompagnement (messagerie ouverte entre les séances). */
+    /** Échanges par e-mail avec l'expert pendant toute la durée de l'accompagnement (coordonnées après acceptation). */
     @Column(name = "direct_contact", nullable = false)
     @org.hibernate.annotations.ColumnDefault("0")
     private boolean directContact;
-
-    /** Formule d'abonnement qui inclut ce pack (ex. PERFORMANCE), null si aucun. */
-    @Column(name = "included_plan", length = 32)
-    private String includedPlan;
-
-    /** Règle d'inclusion : YEARLY (abonnés annuels, 1 par période annuelle) ou AFTER_3_MONTHS (après 3 mois payés, 1 par 12 mois). */
-    @Column(name = "included_rule", length = 20)
-    private String includedRule;
 
     /** Nombre d'offres visées que le candidat peut rattacher à la réservation. */
     @Column(name = "max_target_offers", nullable = false)
@@ -79,6 +71,10 @@ public class PrepPack {
     /** Délai de réponse attendu de l'expert, en heures ouvrées. */
     @Column(name = "contact_response_hours")
     private Integer contactResponseHours;
+
+    /** Préavis de préparation propre au pack, en heures (null = plancher plateforme) ; le plus long des préavis s'applique. */
+    @Column(name = "lead_time_hours")
+    private Integer leadTimeHours;
 
     @Column(nullable = false)
     private boolean active = true;
@@ -122,14 +118,12 @@ public class PrepPack {
     public void setIncludedDocuments(String v) { this.includedDocuments = v; }
     public boolean isDirectContact() { return directContact; }
     public void setDirectContact(boolean v) { this.directContact = v; }
-    public String getIncludedPlan() { return includedPlan; }
-    public void setIncludedPlan(String v) { this.includedPlan = v; }
-    public String getIncludedRule() { return includedRule == null ? "YEARLY" : includedRule; }
-    public void setIncludedRule(String v) { this.includedRule = v; }
     public int getMaxTargetOffers() { return maxTargetOffers; }
     public void setMaxTargetOffers(int v) { this.maxTargetOffers = v; }
     public Integer getContactResponseHours() { return contactResponseHours; }
     public void setContactResponseHours(Integer v) { this.contactResponseHours = v; }
+    public Integer getLeadTimeHours() { return leadTimeHours; }
+    public void setLeadTimeHours(Integer v) { this.leadTimeHours = v; }
 
     /** Séance n (à partir de 1) : durée et contenu tirés du programme. */
     public record Session(int no, int minutes, String title) {}

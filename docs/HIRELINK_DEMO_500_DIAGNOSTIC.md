@@ -24,7 +24,7 @@ Dès qu’un chemin recruteur charge une classe Hibernate pas encore résolue �
 | Appel | Compte | Résultat |
 |---|---|---|
 | `GET /api/v1/health` | — | **200 UP** |
-| `POST /auth/login` | `recruteur@hirelink.ma` | **200** |
+| `voir le fichier d'identifiants local (non versionné, non servi par l'application) /authvoir le fichier d'identifiants local (non versionné, non servi par l'application)` | `recruteur@hirelink.ma` | **200** |
 | `GET /organizations/mine` | recruteur | **500** (ex. ref `429acea9`, puis `8016a7ae`) |
 | `GET /offers/mine` | recruteur | **500** (ex. `81b3e333`) |
 | `GET /applications/pipeline` | recruteur | **500** (ex. `f78adf64`) |

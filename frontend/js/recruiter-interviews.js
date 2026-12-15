@@ -61,8 +61,7 @@
     if (diff === 0) return "Aujourd’hui";
     if (diff === 1) return "Demain";
     if (diff === -1) return "Hier";
-    const s = x.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
-    return s.charAt(0).toUpperCase() + s.slice(1);
+    return window.HireLinkDates.dateWithWeekday(x);
   }
 
   function item(a) {
@@ -82,8 +81,8 @@
     } else {
       const d = new Date(a.interviewAt);
       whenHtml =
-        '<div class="iv-when"><b>' + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + "</b><small>" +
-        d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + "</small></div>";
+        '<div class="iv-when"><b>' + window.HireLinkDates.time(d) + "</b><small>" +
+        window.HireLinkDates.dayMonth(d) + "</small></div>";
     }
     head.innerHTML =
       whenHtml +

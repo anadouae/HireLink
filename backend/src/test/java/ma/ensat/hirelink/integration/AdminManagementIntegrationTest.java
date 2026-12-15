@@ -7,6 +7,7 @@ import ma.ensat.hirelink.model.User;
 import ma.ensat.hirelink.repository.JobOfferRepository;
 import ma.ensat.hirelink.repository.OrganizationRepository;
 import ma.ensat.hirelink.repository.UserRepository;
+import ma.ensat.hirelink.repository.VerificationCaseRepository;
 import ma.ensat.hirelink.security.ClientInfo;
 import ma.ensat.hirelink.security.JwtService;
 import ma.ensat.hirelink.service.OrganizationService;
@@ -42,6 +43,7 @@ class AdminManagementIntegrationTest {
     @Autowired SessionService sessions;
     @Autowired JwtService jwt;
     @Autowired PasswordEncoder encoder;
+    @Autowired VerificationCaseRepository verificationCases;
 
     @Test
     void desactiverPuisReactiverRetablitComptesEtOffres() {
@@ -49,6 +51,7 @@ class AdminManagementIntegrationTest {
         String adminToken = token(admin);
         User owner = compte(Role.RECRUTEUR, "Nadia Gestion", "atlas-gestion.ma");
         Organization org = organizations.createOwned(owner, "Atlas Gestion " + owner.getId(), null);
+        ma.ensat.hirelink.support.VerificationFixtures.approveRecruiter(verificationCases, owner.getId(), org.getId());
         org.setVerified(true);
         org.setVerificationStatus("DOMAIN_EMAIL");
         organisations.saveAndFlush(org);
@@ -139,7 +142,7 @@ class AdminManagementIntegrationTest {
         ResponseEntity<Map> vue = http.exchange("/api/v1/admin/overview?granularity=month", HttpMethod.GET, auth(t), Map.class);
         assertEquals(HttpStatus.OK, vue.getStatusCode(), () -> String.valueOf(vue.getBody()));
         Map<?, ?> revenue = (Map<?, ?>) vue.getBody().get("revenue");
-        assertEquals(4, ((List<?>) revenue.get("byPlan")).size());
+        assertEquals(3, ((List<?>) revenue.get("byPlan")).size()); // Gratuit, HireLink Pro, Pro candidat (30/11/2026)
         Map<?, ?> signups = (Map<?, ?>) vue.getBody().get("signups");
         assertEquals(12, ((List<?>) signups.get("buckets")).size());
 

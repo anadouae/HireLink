@@ -11,12 +11,15 @@ import java.sql.Connection;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
  * Endpoint de santé — valide le démarrage Spring Boot et la connexion MySQL (Séance 1).
  */
 @RestController
 @RequestMapping("/api/v1")
+@Tag(name = "Santé", description = "État de l'application et de la connexion à la base.")
 public class HealthController {
 
     private final DataSource dataSource;
@@ -26,6 +29,7 @@ public class HealthController {
         this.dataSource = dataSource;
     }
 
+    @Operation(summary = "État de santé de l'application et de la base")
     @GetMapping("/health")
     public ResponseEntity<Map<String, Object>> health() {
         Map<String, Object> body = new LinkedHashMap<>();

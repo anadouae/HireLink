@@ -148,6 +148,11 @@ public class MailService {
         record.setSubject(subject.length() > 200 ? subject.substring(0, 200) : subject);
         record.setKind(kind.name());
         record.setBodyHtml(sensitive ? null : html);
+        if (sensitive && devConsole) {
+            log.info("════════════════════════════════════════");
+            log.info("[MAIL sécurité — démonstration locale] à {} — {}\n{}", to, subject, text);
+            log.info("════════════════════════════════════════");
+        }
         if (smtpConfigured()) {
             try {
                 MimeMessage message = sender.getObject().createMimeMessage();
@@ -168,7 +173,9 @@ public class MailService {
             }
         } else {
             record.setStatus(SentEmail.Status.LOGGED);
-            log.info("[MAIL non envoyé : SMTP absent] à {} — {}{}", to, subject, sensitive && devConsole ? "\n" + text : "");
+            if (!(sensitive && devConsole)) {
+                log.info("[MAIL non envoyé : SMTP absent] à {} — {}", to, subject);
+            }
         }
         try {
             outbox.save(record);
