@@ -384,7 +384,7 @@ const collection = {
           ],
           description:
             "Contrat PaymentService : candidat payant = PERFORMANCE uniquement. " +
-            "ESSENTIEL est une formule RECRUTEUR → 400 « Formule candidat payante : Performance uniquement. » (comportement métier normal, pas un bug).",
+            "ESSENTIEL est une formule RECRUTEUR → 400 « Formule candidat payante : Pro uniquement. » (comportement métier normal, pas un bug).",
           tests: [
             statusTest(200),
             jsonOk,
@@ -400,7 +400,7 @@ const collection = {
           description: "Preuve du refus métier documenté (requête Postman initiale incorrecte pour le rôle).",
           tests: [
             statusTest(400),
-            `pm.test("message Performance uniquement", () => pm.expect(String(pm.response.json().message || "")).to.match(/Performance uniquement/i));`,
+            `pm.test("message Pro uniquement", () => pm.expect(String(pm.response.json().message || "")).to.match(/Pro uniquement/i));`,
           ],
         }),
         req("GET /billing/quote (recruteur → PROFESSIONNEL)", "GET", "/billing/quote", {

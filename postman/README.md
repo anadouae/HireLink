@@ -82,7 +82,7 @@ Couverture **représentative** (smoke + authz), pas exhaustive de tous les endpo
 | CANDIDAT | `PERFORMANCE` (défaut si omis) | `ESSENTIEL` → **400** métier |
 | RECRUTEUR (OWNER) | `PROFESSIONNEL` / `ENTREPRISE` | `ESSENTIEL` catalogue gratuit → **400** si passé à `/quote` |
 
-Message candidat : `Formule candidat payante : Performance uniquement.`
+Message candidat : `Formule candidat payante : Pro uniquement.`
 
 ## Non automatisés (manuel)
 

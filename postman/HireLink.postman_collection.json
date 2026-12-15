@@ -192,7 +192,7 @@
                 "login"
               ]
             },
-            "description": "{{hl_password}} /auth/login — rôle CANDIDAT seed.",
+            "description": "POST /auth/login — rôle CANDIDAT seed.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"{{candidateEmail}}\",\n  \"password\": \"{{candidatePassword}}\"\n}"
@@ -246,7 +246,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"{{recruiterEmail}}\",\n  \"password\": \"{{candidatePassword}}\"\n}"
+              "raw": "{\n  \"email\": \"{{recruiterEmail}}\",\n  \"password\": \"{{recruiterPassword}}\"\n}"
             }
           },
           "event": [
@@ -296,7 +296,7 @@
             "description": "Si MFA admin activé : 200 + mfaRequired sans accessToken. Ne pas appeler /mfa/verify sans TOTP manuel.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{candidatePassword}}\"\n}"
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
             }
           },
           "event": [
@@ -346,7 +346,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"{{candidateEmail}}\",\n  \"password\": \"{{candidatePassword}}\"\n}"
+              "raw": "{\n  \"email\": \"{{candidateEmail}}\",\n  \"password\": \"WrongPassword-NotSeed-000!\"\n}"
             }
           },
           "event": [
@@ -1903,7 +1903,7 @@
                 }
               ]
             },
-            "description": "Contrat PaymentService : candidat payant = PERFORMANCE uniquement. ESSENTIEL est une formule RECRUTEUR → 400 « Formule candidat payante : Performance uniquement. » (comportement métier normal, pas un bug)."
+            "description": "Contrat PaymentService : candidat payant = PERFORMANCE uniquement. ESSENTIEL est une formule RECRUTEUR → 400 « Formule candidat payante : Pro uniquement. » (comportement métier normal, pas un bug)."
           },
           "event": [
             {
@@ -1969,7 +1969,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });",
-                  "pm.test(\"message Performance uniquement\", () => pm.expect(String(pm.response.json().message || \"\")).to.match(/Performance uniquement/i));"
+                  "pm.test(\"message Pro uniquement\", () => pm.expect(String(pm.response.json().message || \"\")).to.match(/Pro uniquement/i));"
                 ]
               }
             }
