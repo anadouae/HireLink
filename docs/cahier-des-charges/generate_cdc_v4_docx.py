@@ -713,7 +713,7 @@ def build():
     )
     add_para(
         doc,
-        "Modules : notification · ai-copilot (+ credit-ledger) · reliability · growth · pipeline / auth.",
+        "Modules : notification · ai-assistant (+ credit-ledger) · reliability · growth · pipeline / auth.",
     )
 
     # ——— 13 Data model DETAILED ———

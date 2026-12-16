@@ -5,7 +5,7 @@ Dernière mise à jour : 17 novembre 2026 (qualité recherche offres candidat).
 
 ## État au 17 novembre 2026 — qualité recherche candidat
 
-Branche : `cursor/candidate-search-quality-aa39` (suite de `main`). Objectifs livrés sans wipe DB ni publication forcée.
+Branche : `main`. Objectifs livrés sans wipe DB ni publication forcée.
 
 ### Phase 1 — qualité locale
 - Filtres LinkedIn-like stables (contrat, mode, date, expérience, entreprise, source…) + puces actives + Réinitialiser.
